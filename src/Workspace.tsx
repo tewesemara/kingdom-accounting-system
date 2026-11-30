@@ -71,7 +71,7 @@ function DashboardCard({ title, description, action, onOpen }: {
   </section>
 }
 
-export function Workspace({ user }: { user: string }) {
+export function Workspace({ user, entryEdition }: { user: string; entryEdition?: Edition }) {
   const db = supabase!
   const t = useT()
   const [section, setSection] = useState<Section>('home')
@@ -87,12 +87,9 @@ export function Workspace({ user }: { user: string }) {
   const [loading, setLoading] = useState(true)
   const [version, setVersion] = useState(0)
   const refresh = () => setVersion(v => v + 1)
-  const edition = editionOverride ?? profile?.edition
+  const edition = editionOverride ?? entryEdition ?? profile?.edition
   const education = edition === 'education'
   const alternate = education ? 'business' : 'education'
-  const hasAlternate = Boolean(profile && (profile.edition === alternate
-    || members.some(member => membershipEdition(member.role_id) === alternate)
-    || (alternate === 'education' && (schools.length > 0 || classes.length > 0))))
   const companies = availableCompanies.filter(company => members.some(member =>
     member.company_id === company.id && membershipEdition(member.role_id) === edition))
   const currentId = companies.some(c => c.id === selected) ? selected : companies[0]?.id ?? ''
@@ -140,11 +137,11 @@ export function Workspace({ user }: { user: string }) {
   return <div className="workspace" data-edition={edition}>
     <aside className="sidebar">
       <div className="edition-identity"><EditionIcon size={22} aria-hidden="true"/><strong>KAS {education ? 'Education' : 'Business'}</strong></div>
-      {hasAlternate && <button className="edition-switch" onClick={() => {
+      <button className="edition-switch" onClick={() => {
         setEditionOverride(alternate)
         setSelected('')
         setSection('home')
-      }}>{education ? t('Buka ruang Business','Open Business workspace') : t('Buka ruang Education','Open Education workspace')}</button>}
+      }}>{education ? t('Buka ruang Business','Open Business workspace') : t('Buka ruang Education','Open Education workspace')}</button>
       <Field label={education ? t('Ruang praktik aktif','Active practice workspace') : t('Perusahaan aktif','Active company')}><select value={currentId} onChange={e => setSelected(e.target.value)}>
         {!companies.length && <option value="">{education ? t('Belum ada ruang praktik','No practice workspace yet') : t('Belum ada perusahaan','No company yet')}</option>}
         {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}

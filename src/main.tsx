@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { Globe, LogOut } from 'lucide-react'
 import { Auth } from './Auth'
 import { Workspace } from './Workspace'
-import { supabase } from './data'
+import { supabase, type Edition } from './data'
 import { Brand, Language, Notice } from './ui'
 import './styles.css'
 
@@ -12,6 +12,7 @@ function App() {
   const [language, setLanguage] = useState<'id' | 'en'>(() => localStorage.getItem('kas-language') === 'en' ? 'en' : 'id')
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(Boolean(supabase))
+  const [signInEdition, setSignInEdition] = useState<{ user: string; edition: Edition } | null>(null)
   const [recovery, setRecovery] = useState(false)
   const [error, setError] = useState('')
   const t = (id: string, en: string) => language === 'id' ? id : en
@@ -23,7 +24,10 @@ function App() {
     if (!supabase) return
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true)
-      if (event === 'SIGNED_OUT') setRecovery(false)
+      if (event === 'SIGNED_OUT') {
+        setRecovery(false)
+        setSignInEdition(null)
+      }
       setSession(next)
       setLoading(false)
     })
@@ -41,8 +45,8 @@ function App() {
     </div></header>
     {error && <Notice error>{error}</Notice>}
     {loading ? <main className="auth-wrap" role="status">{t('Memuat…','Loading…')}</main>
-      : session && !recovery ? <Workspace key={session.user.id} user={session.user.id}/>
-      : <Auth recovery={recovery} onRecovered={() => setRecovery(false)}/>}
+      : session && !recovery ? <Workspace key={session.user.id} user={session.user.id} entryEdition={signInEdition?.user === session.user.id ? signInEdition.edition : undefined}/>
+      : <Auth recovery={recovery} onRecovered={() => setRecovery(false)} onEditionSignIn={(user, edition) => setSignInEdition({ user, edition })}/>}
   </Language.Provider>
 }
 

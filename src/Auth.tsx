@@ -4,10 +4,13 @@ import { supabase, type Edition } from './data'
 import { Field, Notice, useT } from './ui'
 
 type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset'
-export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered: () => void }) {
+export function Auth({ recovery, onRecovered, onEditionSignIn }: {
+  recovery: boolean; onRecovered: () => void; onEditionSignIn: (user: string, edition: Edition) => void
+}) {
   const t = useT()
   const [mode, setMode] = useState<Mode>('landing')
   const [edition, setEdition] = useState<Edition | null>(null)
+  const [submittedEmail, setSubmittedEmail] = useState('')
   const [notice, setNotice] = useState('')
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -15,6 +18,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
   const redirectTo = window.location.origin + window.location.pathname
   function navigate(next: Mode) { setNotice(''); setMode(next) }
   function openEdition(next: Edition, action: 'register' | 'login') {
+    setSubmittedEmail('')
     setEdition(next)
     navigate(action)
   }
@@ -23,6 +27,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     if (!supabase) return
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') ?? '')
+    setSubmittedEmail(email)
     const password = String(form.get('password') ?? '')
     setNotice('')
     setBusy(true)
@@ -35,8 +40,11 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         if (!edition) return
         const { data, error } = await supabase.auth.signUp({ email, password,
           options: { emailRedirectTo: redirectTo, data: { display_name: form.get('name'), edition } } })
-        if (error) throw error
-        if (!data.session) setNotice(t('Periksa email untuk mengaktifkan akun.', 'Check your email to activate your account.'))
+        if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') throw error
+        if (!data.session) setNotice(t(
+          'Jika ini akun baru, periksa email untuk konfirmasi. Jika sudah punya akun KAS, pilih Masuk dan gunakan email serta kata sandi yang sama.',
+          'If this is a new account, check your email to confirm it. If you already have a KAS account, select Sign in and use the same email and password.',
+        ))
       } else if (activeMode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
         if (error) throw error
@@ -46,8 +54,9 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         if (error) throw error
         onRecovered()
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
+        if (edition && data.user) onEditionSignIn(data.user.id, edition)
       }
     } catch (error) { setFailed(true); setNotice(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
@@ -94,9 +103,13 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     {!recovery && edition && <p className="eyebrow">{edition === 'education' ? 'Education Edition' : 'Business Edition'}</p>}
     <h1>{title}</h1>
     {!supabase && <Notice error>{t('Konfigurasi Supabase belum tersedia.', 'Supabase configuration is missing.')}</Notice>}
-    <form onSubmit={submit}><fieldset disabled={busy || !supabase}>
+    {activeMode === 'register' && <p className="muted">{t(
+      'Sudah punya akun KAS di edisi lain? Pilih Masuk untuk memakai akun yang sama.',
+      'Already have a KAS account in the other edition? Select Sign in to use the same account.',
+    )}</p>}
+    <form key={activeMode} onSubmit={submit}><fieldset disabled={busy || !supabase}>
       {activeMode === 'register' && <Field label={t('Nama lengkap', 'Full name')}><input name="name" required maxLength={120}/></Field>}
-      {activeMode !== 'reset' && <Field label="Email"><input name="email" type="email" autoComplete="email" required/></Field>}
+      {activeMode !== 'reset' && <Field label="Email"><input name="email" type="email" autoComplete="email" defaultValue={submittedEmail} required/></Field>}
       {activeMode !== 'forgot' && <Field label={t('Kata sandi', 'Password')}><input name="password" type="password" required minLength={activeMode === 'login' ? undefined : 8} autoComplete={activeMode === 'login' ? 'current-password' : 'new-password'}/></Field>}
       {(activeMode === 'register' || activeMode === 'reset') && <Field label={t('Konfirmasi kata sandi', 'Confirm password')}><input name="confirm" type="password" autoComplete="new-password" minLength={8} required/></Field>}
       <button type="submit" className="primary">{busy ? t('Memproses…', 'Working…') : activeMode === 'forgot' ? t('Kirim tautan', 'Send link') : title}</button>

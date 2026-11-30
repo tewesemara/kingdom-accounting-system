@@ -51,3 +51,7 @@ Build GitHub Pages dan tiga rangkaian tes akuntansi lulus. Chromium dengan respo
 ### Tombol akun per edisi
 
 Beranda menempatkan tombol Buat akun dan Masuk di kartu Education dan Business. Formulir pendaftaran mengikuti edisi kartu, termasuk saat dibuka dari halaman Masuk. Build dan tiga rangkaian tes akuntansi lulus. Chromium memverifikasi kedua alur dengan API simulasi pada lebar 390 dan 1280 piksel. Tidak ada migrasi Supabase.
+
+### Satu akun untuk kedua edisi
+
+Email yang sudah terdaftar dapat dipakai masuk dari kartu Education maupun Business. Supabase Auth tetap menyimpan satu identitas per email. Edisi yang dipilih saat masuk menentukan dashboard sesi, dan tombol pindah ruang tersedia untuk kedua edisi. Akses data tetap mengikuti keanggotaan dan RLS. Build, tiga rangkaian tes akuntansi, dan uji Chromium dengan respons Auth simulasi lulus untuk kedua arah, termasuk respons pendaftaran email yang sudah dipakai. Tidak ada migrasi atau perubahan data Supabase.
