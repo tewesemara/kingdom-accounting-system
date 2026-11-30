@@ -95,3 +95,11 @@ td{overflow-wrap:anywhere}
   .top-actions{gap:.2rem}
   .top-actions .secondary{padding:.4rem}
 }
+
+.edition-identity{display:flex;align-items:center;gap:.6rem;padding:.35rem .35rem 1rem;color:white}
+.edition-identity svg{color:var(--gold);flex:none}
+.edition-switch{margin:0 .35rem 1rem;text-decoration:underline;text-underline-offset:3px;font-size:.875rem}
+.workspace[data-edition="education"]{--navy:#173d38;--gold:#aee2bd;background:#f1f7f4}
+.workspace[data-edition="education"] .sidebar nav button[aria-current],
+.workspace[data-edition="education"] .sidebar nav button:hover{background:#28544c}
+.workspace[data-edition="education"] .page-heading .eyebrow{color:#32604f}

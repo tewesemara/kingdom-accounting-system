@@ -41,3 +41,9 @@ Build kode `4f6eed89a71cd0d67ee5e752bd7ad3808349a647` diterbitkan melalui commit
 Tes akuntansi dan build lulus secara lokal dan di GitHub Actions. API GitHub menolak perubahan sumber Pages dengan HTTP 403. Job deploy Actions belum berhasil, sementara mekanisme publikasi cabang yang sudah aktif berhasil. Commit `2173705` menyimpan build publik sebelumnya untuk pemulihan.
 
 Chromium di lingkungan pengujian menolak sertifikat proxy ketika membuka URL publik. Konfigurasi Site URL/redirect Supabase Auth, pengiriman email, dan alur login hingga neraca saldo dari browser produksi masih perlu diverifikasi. Skema dan data Supabase tidak diubah.
+
+## Pemisahan Education dan Business V0.1
+
+Pendaftaran meminta pilihan edisi sebelum menampilkan formulir. Dashboard awal mengikuti edisi profil Supabase. Identitas, navigasi, daftar perusahaan, dan pengaturan menyesuaikan ruang yang terbuka. Pengguna dengan keanggotaan lintas edisi dapat membuka ruang lain melalui tombol khusus. Kedua ruang memakai mesin akuntansi dan izin backend yang sama.
+
+Build GitHub Pages dan tiga rangkaian tes akuntansi lulus. Chromium dengan respons Supabase simulasi memverifikasi pilihan sebelum formulir, edisi yang dikirim saat pendaftaran, dashboard awal, pemisahan daftar perusahaan, serta perpindahan ruang untuk akun yang memiliki akses pada lebar 390 dan 1280 piksel. Skema serta data Supabase tidak diubah.
