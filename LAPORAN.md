@@ -1,6 +1,6 @@
 # Laporan implementasi KAS V0.1
 
-**Status:** aplikasi dapat diuji di lingkungan pengembangan dengan backend Supabase khusus KAS. Kode tersedia di GitHub. Publikasi Hostinger masih tertunda.
+**Status:** build KAS V0.1 tersedia di GitHub Pages dengan backend Supabase khusus KAS. Alur autentikasi dan akuntansi menggunakan sesi pengguna di URL publik masih perlu diuji.
 
 | Area | Hasil |
 | --- | --- |
@@ -24,7 +24,7 @@
 | Chrome | Beranda dan perubahan bahasa, navigasi masuk/lupa kata sandi, registrasi Education pada lebar 390 piksel, serta penolakan konfirmasi kata sandi yang berbeda terverifikasi. Ini mencakup layar publik. Dasbor seluler dan alur browser penuh setelah login belum diuji. |
 | Email dan domain publik | Pengiriman email konfirmasi/pemulihan, redirect produksi, dan pengujian end-to-end dari domain akhir masih tertunda. |
 
-URL target adalah https://kas.kingdombali.com/. HTTPS terverifikasi untuk halaman yang sedang tayang.
+URL publik aplikasi adalah https://tewesemara.github.io/kingdom-accounting-system/.
 
 ## Pembaruan beranda dan konsep pengembangan
 
@@ -33,3 +33,11 @@ Baseline aplikasi tetap v0.1.0. Pembaruan ini menambahkan konsep pengembangan bi
 ## Verifikasi master task V0.1
 
 Ringkasan sekolah, guru, siswa, dan bisnis kini tampil berdasarkan profil dan keanggotaan yang dapat dibaca oleh sesi pengguna. Tombol jurnal latihan memilih perusahaan dengan peran siswa. Chromium memverifikasi ringkasan lima peran, login, logout, dan navigasi jurnal latihan pada 390 dan 1280 piksel dengan respons Auth dan Data API simulasi. Tiga rangkaian pengujian PostgreSQL dan build produksi lulus. RLS aktif pada 16 tabel publik di proyek Supabase KAS. Pengiriman email konfirmasi dan pemulihan serta pengujian dari domain produksi masih tertunda.
+
+## Rilis GitHub Pages V0.1
+
+Build kode `4f6eed89a71cd0d67ee5e752bd7ad3808349a647` diterbitkan melalui commit `8f1614c7d5f3944eeb995267543a250d6cdcefca` di cabang `gh-pages`. HTTPS merespons HTTP 200. Aset CSS dan JavaScript identik dengan build yang diuji. Pemeriksaan HTTP dengan Origin GitHub Pages memverifikasi CORS Supabase, penolakan login uji yang sengaja tidak valid, dan penolakan akses anonim ke profil.
+
+Tes akuntansi dan build lulus secara lokal dan di GitHub Actions. API GitHub menolak perubahan sumber Pages dengan HTTP 403. Job deploy Actions belum berhasil, sementara mekanisme publikasi cabang yang sudah aktif berhasil. Commit `2173705` menyimpan build publik sebelumnya untuk pemulihan.
+
+Chromium di lingkungan pengujian menolak sertifikat proxy ketika membuka URL publik. Konfigurasi Site URL/redirect Supabase Auth, pengiriman email, dan alur login hingga neraca saldo dari browser produksi masih perlu diverifikasi. Skema dan data Supabase tidak diubah.
