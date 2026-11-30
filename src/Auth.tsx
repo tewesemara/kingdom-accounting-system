@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpen, Building2, GraduationCap, Layers3 } from 'lucide-react'
 import { supabase, type Edition } from './data'
 import { Field, Notice, useT } from './ui'
@@ -15,6 +15,19 @@ export function Auth({ recovery, onRecovered, onEditionSignIn }: {
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const activeMode = recovery ? 'reset' : mode
+  const title = {
+    landing: '',
+    login: t('Masuk', 'Sign in'), register: t('Buat akun', 'Create account'),
+    forgot: t('Lupa kata sandi', 'Forgot password'), reset: t('Atur kata sandi baru', 'Set a new password'),
+  }[activeMode]
+  const editionName = edition === 'education' ? 'Education' : 'Business'
+  const heading = activeMode === 'login' && edition ? `${title} KAS ${editionName}` : title
+  const browserTitle = activeMode === 'landing'
+    ? 'Kingdom Accounting System'
+    : `${title} · ${!recovery && edition ? `KAS ${editionName}` : 'Kingdom Accounting System'}`
+  useEffect(() => {
+    document.title = browserTitle
+  }, [browserTitle])
   const redirectTo = window.location.origin + window.location.pathname
   function navigate(next: Mode) { setNotice(''); setMode(next) }
   function openEdition(next: Edition, action: 'register' | 'login') {
@@ -94,14 +107,10 @@ export function Auth({ recovery, onRecovered, onEditionSignIn }: {
     </section>
     <footer>Kingdom Accounting System · V0.1</footer>
   </main>
-  const title = {
-    login: t('Masuk', 'Sign in'), register: t('Buat akun', 'Create account'),
-    forgot: t('Lupa kata sandi', 'Forgot password'), reset: t('Atur kata sandi baru', 'Set a new password'),
-  }[activeMode]
   return <main className="auth-wrap"><section className="panel auth-card">
     {!recovery && <button className="link-button" onClick={() => navigate('landing')}>{t('Beranda', 'Home')}</button>}
-    {!recovery && edition && <p className="eyebrow">{edition === 'education' ? 'Education Edition' : 'Business Edition'}</p>}
-    <h1>{title}</h1>
+    {!recovery && edition && activeMode !== 'login' && <p className="eyebrow">{edition === 'education' ? 'Education Edition' : 'Business Edition'}</p>}
+    <h1>{heading}</h1>
     {!supabase && <Notice error>{t('Konfigurasi Supabase belum tersedia.', 'Supabase configuration is missing.')}</Notice>}
     {activeMode === 'register' && <p className="muted">{t(
       'Sudah punya akun KAS di edisi lain? Pilih Masuk untuk memakai akun yang sama.',

@@ -55,3 +55,7 @@ Beranda menempatkan tombol Buat akun dan Masuk di kartu Education dan Business. 
 ### Satu akun untuk kedua edisi
 
 Email yang sudah terdaftar dapat dipakai masuk dari kartu Education maupun Business. Supabase Auth tetap menyimpan satu identitas per email. Edisi yang dipilih saat masuk menentukan dashboard sesi, dan tombol pindah ruang tersedia untuk kedua edisi. Akses data tetap mengikuti keanggotaan dan RLS. Build, tiga rangkaian tes akuntansi, dan uji Chromium dengan respons Auth simulasi lulus untuk kedua arah, termasuk respons pendaftaran email yang sudah dipakai. Tidak ada migrasi atau perubahan data Supabase.
+
+### Judul halaman sesuai edisi
+
+Halaman masuk menampilkan judul KAS Education atau KAS Business. Tab browser dan kepala ruang kerja menunjukkan edisi yang aktif. Build dan tiga rangkaian tes akuntansi lulus. Judul halaman masuk, dashboard, dan jurnal diverifikasi di Chromium untuk kedua edisi dengan respons Supabase simulasi. Tidak ada perubahan database.

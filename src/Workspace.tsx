@@ -127,16 +127,22 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
     return () => { live = false }
   }, [db, user, version])
   const title = links.find(link => link[0] === section)!
+  const editionName = education ? 'Education' : 'Business'
+  const dashboard = education ? t('Dashboard Education','Education dashboard') : t('Dashboard Business','Business dashboard')
+  const heading = section === 'home' ? dashboard : t(title[1],title[2])
+  const browserTitle = profile ? `${heading} · KAS ${editionName}` : 'Kingdom Accounting System'
+  useEffect(() => {
+    document.title = browserTitle
+  }, [browserTitle])
   if (!profile) return <main className="workspace-main">
     {error
       ? <Notice error>{error} <button className="link-button" onClick={refresh}>{t('Coba lagi','Retry')}</button></Notice>
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
   const EditionIcon = education ? GraduationCap : Building2
-  const dashboard = education ? t('Dashboard Education','Education dashboard') : t('Dashboard Business','Business dashboard')
   return <div className="workspace" data-edition={edition}>
     <aside className="sidebar">
-      <div className="edition-identity"><EditionIcon size={22} aria-hidden="true"/><strong>KAS {education ? 'Education' : 'Business'}</strong></div>
+      <div className="edition-identity"><EditionIcon size={22} aria-hidden="true"/><strong>KAS {editionName}</strong></div>
       <button className="edition-switch" onClick={() => {
         setEditionOverride(alternate)
         setSelected('')
@@ -153,8 +159,8 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
       </nav>
     </aside>
     <main className="workspace-main">
-      <header className="page-heading"><p className="eyebrow">{current?.name ?? (education ? 'EDUCATION EDITION' : 'BUSINESS EDITION')}</p>
-        <h1>{section === 'home' ? dashboard : t(title[1],title[2])}</h1></header>
+      <header className="page-heading"><p className="eyebrow">{current ? `KAS ${editionName} · ${current.name}` : `KAS ${editionName}`}</p>
+        <h1>{heading}</h1></header>
       {error && <Notice error>{error} <button className="link-button" onClick={refresh}>{t('Coba lagi','Retry')}</button></Notice>}
       {loading && <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
       {!loading && section === 'home' && <div className="stack">
