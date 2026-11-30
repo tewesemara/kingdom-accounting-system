@@ -58,6 +58,16 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
   </section>
 }
 
+function DashboardCard({ title, description, action, onOpen }: {
+  title: string; description: string; action: string; onOpen: () => void
+}) {
+  return <section className="panel stack">
+    <h2>{title}</h2>
+    <p>{description}</p>
+    <div><button className="secondary" onClick={onOpen}>{action}</button></div>
+  </section>
+}
+
 export function Workspace({ user }: { user: string }) {
   const db = supabase!
   const t = useT()
@@ -78,6 +88,11 @@ export function Workspace({ user }: { user: string }) {
   const role = members.find(m => m.company_id === currentId)?.role_id
   const canManage = role === 'owner' || role === 'school_admin'
   const canPost = Boolean(role && role !== 'viewer')
+  const taughtClasses = classes.filter(room => room.teacher_id === user).length
+  const studentCompanies = companies.filter(company =>
+    members.some(member => member.company_id === company.id && member.role_id === 'student'))
+  const showBusiness = profile?.edition === 'business' || members.some(member =>
+    member.role_id === 'owner' || member.role_id === 'accountant' || member.role_id === 'viewer')
   const showSchool = profile?.edition === 'education' || schools.length > 0 || classes.length > 0
   useEffect(() => {
     let live = true
@@ -133,6 +148,30 @@ export function Workspace({ user }: { user: string }) {
           <code className="account-id">{user}</code>
           {!current && <div><button className="primary" onClick={() => setSection('setup')}>{t('Buka pengaturan','Open setup')}</button></div>}
         </section>
+        {schools.length > 0 && <DashboardCard
+          title={t('Dashboard sekolah', 'School dashboard')}
+          description={t(`Sekolah yang dikelola: ${schools.length}. Kelola kelas dan ruang praktik siswa dari halaman sekolah.`,
+            `Schools managed: ${schools.length}. Manage classes and student practice companies on the school page.`)}
+          action={t('Kelola sekolah dan kelas', 'Manage schools and classes')} onOpen={() => setSection('school')}/>}
+        {taughtClasses > 0 && <DashboardCard
+          title={t('Dashboard guru', 'Teacher dashboard')}
+          description={t(`Kelas yang diajar: ${taughtClasses}. Buka kelas untuk mendaftarkan siswa dan membuat perusahaan latihan.`,
+            `Classes taught: ${taughtClasses}. Open your classes to enroll students and create practice companies.`)}
+          action={t('Buka kelas', 'Open classes')} onOpen={() => setSection('school')}/>}
+        {studentCompanies.length > 0 && <DashboardCard
+          title={t('Dashboard siswa', 'Student dashboard')}
+          description={t(`Perusahaan latihan: ${studentCompanies.length}. Buka jurnal untuk mulai mencatat transaksi latihan.`,
+            `Practice companies: ${studentCompanies.length}. Open the journal to begin recording practice transactions.`)}
+          action={t('Buka jurnal latihan', 'Open practice journal')} onOpen={() => {
+            const practice = studentCompanies.find(company => company.id === currentId) ?? studentCompanies[0]
+            setSelected(practice.id)
+            setSection('journal')
+          }}/>}
+        {showBusiness && <DashboardCard
+          title={t('Dashboard bisnis', 'Business dashboard')}
+          description={t('Gunakan pemilih perusahaan untuk berpindah buku atau buka pengaturan untuk menyiapkan perusahaan.',
+            'Use the company selector to switch books or open setup to configure a company.')}
+          action={t('Buka pengaturan perusahaan', 'Open company setup')} onOpen={() => setSection('setup')}/>}
         {admin && <section className="panel stack"><h2>Super Admin</h2>
           <div className="metrics"><div><span>{t('Perusahaan','Companies')}</span><strong>{admin.companies}</strong></div>
           <div><span>{t('Sekolah','Schools')}</span><strong>{admin.schools}</strong></div>
