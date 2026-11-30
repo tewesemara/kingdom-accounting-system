@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+:root{font-family:Inter,system-ui,sans-serif;color:#16253b;background:#f4f6fa;--navy:#102039;--ink:#16253b;--gold:#edc570;--border:#dbe2ec}
+body{margin:0;min-width:320px}
+button,summary,select{cursor:pointer}
+button:disabled,fieldset:disabled{cursor:default}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #4383c5;outline-offset:3px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(1.75rem,4vw,2.65rem);font-weight:760;letter-spacing:-.045em;line-height:1.09}
+h2{font-size:1.25rem;font-weight:730;letter-spacing:-.02em}
+.topbar{min-height:75px;padding:.7rem clamp(.8rem,4vw,3.5rem);background:white;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.brand{display:flex;align-items:center;gap:.65rem;font-size:1.12rem;font-weight:760;line-height:1.05}
+.brand small{display:block;margin-top:.25rem;font-size:.58rem;letter-spacing:.11em}
+.brand-icon{display:grid;place-items:center;width:42px;height:42px;background:var(--navy);color:var(--gold);border-radius:10px}
+.top-actions,.actions{display:flex;gap:.65rem;flex-wrap:wrap;align-items:center}
+.language{display:flex;gap:.25rem;align-items:center}
+.language select{padding:.42rem;font-size:.875rem}
+.landing{max-width:1260px;margin:auto;padding:clamp(.8rem,4vw,3rem)}
+.hero{display:grid;grid-template-columns:1.65fr 1fr;align-items:center;gap:1.5rem;padding:clamp(1.35rem,6vw,5rem);background:radial-gradient(ellipse at 90% 25%,#244565,#102039 60%);border-radius:24px;color:white}
+.hero h1{font-size:clamp(2rem,5.6vw,4.65rem);max-width:14ch}
+.eyebrow{font-size:.76rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase;margin-bottom:.85rem}
+.hero .eyebrow{color:var(--gold)}
+.hero p:not(.eyebrow){margin:1.3rem 0 1.7rem;color:#d5e0ee;font-size:1.07rem;max-width:44ch}
+.hero-art{position:relative;display:grid;place-items:center;aspect-ratio:1;max-width:340px;width:100%;border-radius:50%;border:1px solid #f1cb7d59;color:var(--gold);background:#ffffff08}
+.hero-art svg:first-child{position:absolute;width:65%;height:65%;stroke-width:.4;opacity:.35;transform:translateY(5%)}
+.hero-art svg:nth-child(2){width:43%;height:43%;stroke-width:.85}
+.hero-art span{position:absolute;bottom:10%;font-size:.9rem;font-weight:700;letter-spacing:.28em}
+.editions{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}
+.editions button{display:grid;gap:.6rem;background:white;border:1px solid var(--border);border-radius:16px;padding:1.4rem;text-align:left}
+.editions button:hover{border-color:#a47a32}
+.editions svg{color:#8b621d}
+.editions strong{font-size:1.1rem}
+.editions span,footer,.muted{color:#52647b}
+footer{padding:1.8rem .2rem;font-size:.875rem}
+.primary,.secondary,.gold-button,.outline-light,.icon-button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;border-radius:9px;font-size:.875rem;font-weight:720;padding:.62rem .9rem;min-height:42px}
+.primary{background:var(--navy);color:white}
+.primary:hover{background:#213b5d}
+.secondary,.icon-button{background:white;border:1px solid var(--border)}
+.secondary:hover,.icon-button:hover{background:#edf2f9}
+.gold-button{background:var(--gold);color:var(--navy)}
+.outline-light{border:1px solid #adc0d5;color:white}
+.link-button{color:#23558c;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.auth-wrap{display:grid;justify-content:center;padding:clamp(1rem,6vw,5rem) 1rem}
+.auth-card{min-width:min(410px,calc(100vw - 2rem));max-width:490px;display:grid;gap:1rem}
+.panel{background:white;border:1px solid var(--border);border-radius:15px;padding:clamp(1rem,2.4vw,1.8rem);min-width:0}
+.stack,.action-form,fieldset{display:grid;gap:1rem;min-width:0}
+fieldset>.primary{justify-self:start}
+.field{display:grid;gap:.35rem;min-width:0;font-size:.875rem;font-weight:650}
+input,select{max-width:100%;min-width:0;padding:.6rem .7rem;border:1px solid #c9d3e2;border-radius:8px;background:white;color:var(--ink);font-size:1rem;font-weight:400}
+.field input,.field select{width:100%}
+.notice{display:flex;align-items:center;gap:.45rem;padding:.8rem;border-radius:8px;background:#eaf4ed;color:#174a2c;overflow-wrap:anywhere}
+.notice.error{background:#fff0ef;color:#852c27}
+.notice svg{flex:none}
+.workspace{display:grid;grid-template-columns:minmax(205px,244px) minmax(0,1fr);min-height:calc(100vh - 75px)}
+.sidebar{background:var(--navy);color:#d9e4f3;padding:1.25rem .9rem}
+.sidebar .field{padding:0 .35rem 1rem}
+.sidebar nav{display:grid;gap:.3rem}
+.sidebar nav button{display:flex;align-items:center;gap:.65rem;text-align:left;padding:.65rem .7rem;border-radius:8px;font-size:.9rem}
+.sidebar nav button[aria-current],.sidebar nav button:hover{background:#283a54;color:#fff}
+.sidebar nav button[aria-current] svg{color:var(--gold)}
+.workspace-main{padding:clamp(.9rem,3vw,2.7rem);min-width:0;max-width:1400px;width:100%}
+.page-heading{margin-bottom:1.25rem}
+.page-heading .eyebrow{color:#74521a;overflow-wrap:anywhere}
+.metrics,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.85rem}
+.metrics div{display:grid;gap:.35rem;background:#f5f7fb;border:1px solid #e5ebf4;border-radius:10px;padding:1rem}
+.metrics strong{font-size:1.3rem}
+.metrics svg{color:#8b621d}
+.account-id{overflow-wrap:anywhere}
+details{padding:.85rem 1rem;border:1px solid var(--border);border-radius:10px}
+summary{font-weight:680}
+details[open] summary{margin-bottom:1rem}
+.journal-line{display:grid;grid-template-columns:2fr 1fr 1fr auto;align-items:end;gap:.55rem}
+.spread{justify-content:space-between}
+.table-scroll{max-width:100%;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem;text-align:left}
+th,td{padding:.75rem;border-bottom:1px solid #e4eaf2;vertical-align:middle}
+th{background:#f3f6fb;font-weight:700}
+td{overflow-wrap:anywhere}
+.empty{padding:1rem;color:#52647b;background:#f5f7fa;border-radius:8px}
+@media(max-width:760px){
+  .workspace{display:block}
+  .sidebar{padding:.75rem}
+  .sidebar nav{display:flex;overflow:auto;padding:.2rem}
+  .sidebar nav button{flex-shrink:0}
+  .sidebar .field{max-width:340px;padding-bottom:.5rem}
+  .hero{grid-template-columns:1fr}
+  .hero-art{display:none}
+}
+@media(max-width:500px){
+  .editions{grid-template-columns:1fr}
+  .journal-line{grid-template-columns:1fr 1fr auto}
+  .journal-line .field:first-child{grid-column:1/-1}
+  .top-actions{gap:.2rem}
+  .top-actions .secondary{padding:.4rem}
+}
