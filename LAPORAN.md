@@ -47,3 +47,7 @@ Chromium di lingkungan pengujian menolak sertifikat proxy ketika membuka URL pub
 Pendaftaran meminta pilihan edisi sebelum menampilkan formulir. Dashboard awal mengikuti edisi profil Supabase. Identitas, navigasi, daftar perusahaan, dan pengaturan menyesuaikan ruang yang terbuka. Pengguna dengan keanggotaan lintas edisi dapat membuka ruang lain melalui tombol khusus. Kedua ruang memakai mesin akuntansi dan izin backend yang sama.
 
 Build GitHub Pages dan tiga rangkaian tes akuntansi lulus. Chromium dengan respons Supabase simulasi memverifikasi pilihan sebelum formulir, edisi yang dikirim saat pendaftaran, dashboard awal, pemisahan daftar perusahaan, serta perpindahan ruang untuk akun yang memiliki akses pada lebar 390 dan 1280 piksel. Skema serta data Supabase tidak diubah.
+
+### Tombol akun per edisi
+
+Beranda menempatkan tombol Buat akun dan Masuk di kartu Education dan Business. Formulir pendaftaran mengikuti edisi kartu, termasuk saat dibuka dari halaman Masuk. Build dan tiga rangkaian tes akuntansi lulus. Chromium memverifikasi kedua alur dengan API simulasi pada lebar 390 dan 1280 piksel. Tidak ada migrasi Supabase.
