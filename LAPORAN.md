@@ -25,3 +25,7 @@
 | Email dan domain publik | Pengiriman email konfirmasi/pemulihan, redirect produksi, dan pengujian end-to-end dari domain akhir masih tertunda. |
 
 Tidak ada URL produksi yang terverifikasi.
+
+## Pembaruan beranda dan konsep pengembangan
+
+Baseline aplikasi tetap v0.1.0. Pembaruan ini menambahkan konsep pengembangan bilingual dan memperjelas jalur pendaftaran Education serta Business. Tiga rangkaian pengujian accounting dan build produksi lulus. Chromium memverifikasi pilihan edisi dan bahasa pada lebar 390 dan 1280 piksel. Pemeriksaan Supabase KAS mengonfirmasi RLS aktif pada 16 tabel publik. Rilis Hostinger menunggu autentikasi akun hosting.

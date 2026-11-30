@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { BookOpen, Building2, GraduationCap, Layers3 } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, GraduationCap, Layers3 } from 'lucide-react'
 import { supabase, type Edition } from './data'
 import { Field, Notice, useT } from './ui'
 
@@ -57,11 +57,26 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
       </div>
       <div className="hero-art" aria-hidden="true"><Layers3/><BookOpen/><span>KAS</span></div>
     </section>
-    <section className="editions" aria-label={t('Edisi', 'Editions')}>
-      <button onClick={() => { setEdition('education'); navigate('register') }}><GraduationCap/><strong>Education Edition</strong>
-        <span>{t('Ruang praktik akuntansi untuk sekolah, guru, dan siswa.', 'Accounting practice for schools, teachers, and students.')}</span></button>
-      <button onClick={() => { setEdition('business'); navigate('register') }}><Building2/><strong>Business Edition</strong>
-        <span>{t('Pembukuan multi-perusahaan untuk usaha jasa, dagang, dan manufaktur.', 'Multi-company bookkeeping for service, trading, and manufacturing businesses.')}</span></button>
+    <section className="edition-section" aria-labelledby="edition-heading">
+      <h2 id="edition-heading">{t('Pilih edisi sesuai kebutuhan Anda', 'Choose the edition that fits your needs')}</h2>
+      <div className="editions">
+        <article className="edition-card">
+          <GraduationCap aria-hidden="true"/>
+          <h3>Education Edition</h3>
+          <p>{t('Ruang praktik akuntansi SMK untuk guru dan siswa kelas X, XI, dan XII.', 'Practical accounting for vocational teachers and students in grades 10–12.')}</p>
+          <button className="secondary" onClick={() => { setEdition('education'); navigate('register') }}>
+            {t('Daftar Education', 'Register for Education')}<ArrowRight size={16} aria-hidden="true"/>
+          </button>
+        </article>
+        <article className="edition-card">
+          <Building2 aria-hidden="true"/>
+          <h3>Business Edition</h3>
+          <p>{t('Pembukuan multi-perusahaan untuk usaha jasa, dagang, dan manufaktur.', 'Multi-company bookkeeping for service, trading, and manufacturing businesses.')}</p>
+          <button className="secondary" onClick={() => { setEdition('business'); navigate('register') }}>
+            {t('Daftar Business', 'Register for Business')}<ArrowRight size={16} aria-hidden="true"/>
+          </button>
+        </article>
+      </div>
     </section>
     <footer>Kingdom Accounting System · V0.1</footer>
   </main>

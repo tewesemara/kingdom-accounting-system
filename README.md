@@ -40,3 +40,5 @@ Nominal disimpan sebagai `numeric(20,2)`. Browser menggunakan string desimal dan
 5. Uji landing, registrasi dan pemulihan email, login/logout, pemilihan perusahaan, jurnal, dan laporan dari domain akhir di desktop serta ponsel. Uji isolasi antarakun sebelum menyatakan deployment selesai.
 
 Lihat [laporan implementasi](LAPORAN.md) untuk hasil pemeriksaan dan status rilis.
+
+Lihat [konsep dan prioritas pengembangan](ROADMAP.md) untuk rencana kedua edisi.
