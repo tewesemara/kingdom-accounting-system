@@ -31,13 +31,14 @@ RLS membatasi data perusahaan melalui keanggotaan dan akses kelas melalui penuga
 
 Nominal disimpan sebagai `numeric(20,2)`. Browser menggunakan string desimal dan BigInt untuk penjumlahan serta format nominal. Jurnal, baris, indeks saldo awal, dan audit disimpan dalam satu transaksi. Penguncian baris periode menyelaraskan posting dan penutupan periode. ID permintaan memungkinkan pengulangan posting tanpa duplikasi. Foreign key gabungan menjaga akun dan jurnal tetap berada di perusahaan yang sama.
 
-## Rilis Hostinger
+## Rilis GitHub Pages
 
-1. Jalankan `npm ci`, `npm test`, dan `npm run build` dengan konfigurasi publik proyek KAS.
-2. Siapkan situs khusus `kas.kingdombali.com` pada paket Hostinger yang sudah dimiliki dan dapat dipakai tanpa biaya baru. Gunakan document root milik subdomain KAS untuk isi `dist/`. Muat ulang halaman utama sebagai langkah verifikasi build statis.
-3. Tambahkan hanya record DNS yang diperlukan untuk subdomain KAS. Aktifkan sertifikat TLS dan pengalihan HTTP ke HTTPS. Periksa resolusi DNS publik dan respons HTTPS.
-4. Di Supabase Auth URL Configuration, gunakan `https://kas.kingdombali.com` sebagai Site URL dan izinkan redirect URL `https://kas.kingdombali.com/`. Verifikasi konfigurasi email konfirmasi dan pemulihan menggunakan akun uji yang berhak menerima email. Parameter URL pengembangan hanya perlu diizinkan pada alur pengujian yang relevan.
-5. Uji landing, registrasi dan pemulihan email, login/logout, pemilihan perusahaan, jurnal, dan laporan dari domain akhir di desktop serta ponsel. Uji isolasi antarakun sebelum menyatakan deployment selesai.
+URL aplikasi: https://tewesemara.github.io/kingdom-accounting-system/
+
+1. Jalankan `npm ci`, `npm test`, dan `npm run build -- --base=/kingdom-accounting-system/` dengan konfigurasi publik proyek KAS.
+2. Workflow GitHub Pages menjalankan tes sebelum menerbitkan `dist/` dari `main` jika sumber Pages diatur ke GitHub Actions. Cabang `gh-pages` menyimpan build statis yang dapat dipilih sebagai sumber pemulihan.
+3. Di Supabase Auth URL Configuration, gunakan URL aplikasi di atas sebagai Site URL dan izinkan URL yang sama untuk redirect email. Uji email konfirmasi dan pemulihan dengan akun uji yang berhak menerima email.
+4. Verifikasi HTTPS, aset, login/logout, pemilihan perusahaan, jurnal, dan laporan dari URL publik.
 
 Lihat [laporan implementasi](LAPORAN.md) untuk hasil pemeriksaan dan status rilis.
 
