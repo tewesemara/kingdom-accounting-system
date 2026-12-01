@@ -1,35 +1,57 @@
-import { useEffect, useState } from 'react'
-import { BookOpen, Building2, CalendarDays, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Scale, ScrollText, Settings } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { BookOpen, Building2, CalendarDays, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText,
+  ShieldCheck, UserCog, Wand2 } from 'lucide-react'
 import { Accounting } from './Accounting'
-import { supabase, today, unwrap, type Classroom, type Company, type Edition, type School } from './data'
+import { CommandCentre } from './CommandCentre'
+import { OwnerConsole } from './OwnerConsole'
+import { SetupAssistant, templateNames, type Settings } from './SetupAssistant'
+import { supabase, today, unwrap, type Classroom, type Edition, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT } from './ui'
 
 const links = [
-  ['home','Ringkasan','Overview',LayoutDashboard], ['accounts','Daftar akun','Chart of accounts',List],
-  ['journal','Jurnal','Journal',BookOpen], ['ledger','Buku besar','General ledger',ClipboardList],
-  ['trial','Neraca saldo','Trial balance',Scale], ['income','Laba rugi','Income statement',FileChartColumn],
-  ['balance','Neraca','Balance sheet',FileChartColumn], ['periods','Periode','Periods',CalendarDays],
-  ['audit','Jejak audit','Audit trail',ScrollText], ['setup','Pengaturan','Company setup',Settings],
-  ['school','Sekolah dan kelas','Schools and classes',GraduationCap],
+  ['home','Command Centre','Command Centre',LayoutDashboard,'main'], ['setup','Setup perusahaan','Company setup',Wand2,'main'],
+  ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
+  ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
+  ['income','Laba rugi','Income statement',FileChartColumn,'reports'], ['balance','Neraca','Balance sheet',FileChartColumn,'reports'],
+  ['periods','Periode','Periods',CalendarDays,'settings'], ['members','Pengguna dan hak akses','Users and permissions',UserCog,'settings'],
+  ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['company','Perusahaan baru','New company',Plus,'settings'],
+  ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
+  ['owner','Konsol Owner','Owner console',ShieldCheck,'platform'],
 ] as const
+const groups: Record<string, [string, string]> = {
+  main: ['', ''], accounts: ['Accounts', 'Accounts'], reports: ['Reports', 'Reports'],
+  settings: ['Settings & Utilities', 'Settings & Utilities'], platform: ['Platform', 'Platform'],
+}
 type Section = typeof links[number][0]
+type Company = { id: string; name: string; organization_id: string; template: string }
 type Membership = { company_id: string; role_id: string }
+type Member = { user_id: string; display_name: string; role_id: string }
 type Profile = { display_name: string; edition: Edition }
-type Admin = { companies: number; schools: number; profiles: number }
+const reports: Section[] = ['trial', 'income', 'balance', 'ledger']
 const uuidPattern = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const get = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
-const roleNames: Record<string, [string,string]> = {
-  owner: ['Pemilik','Owner'], accountant: ['Akuntan','Accountant'], viewer: ['Pembaca','Viewer'],
+export const roleNames: Record<string, [string,string]> = {
+  owner: ['Owner Perusahaan','Company Owner'], manager: ['Manager','Manager'], accountant: ['Accounting','Accounting'],
+  cashier: ['Kasir','Cashier'], staff: ['Staff','Staff'], auditor: ['Auditor','Auditor'], viewer: ['Pembaca','Viewer'],
   school_admin: ['Admin Sekolah','School Admin'], teacher: ['Guru','Teacher'], student: ['Siswa','Student'],
+}
+const businessRoles = ['manager','accountant','cashier','staff','auditor','viewer'] as const
+const roleHelp: Record<string, [string, string]> = {
+  manager: ['Pengawasan dan persetujuan; dapat posting.', 'Oversight and approval; can post.'],
+  accountant: ['Pencatatan dan laporan.', 'Recording and reports.'],
+  cashier: ['Penerimaan dan pembayaran; dapat posting.', 'Receipts and payments; can post.'],
+  staff: ['Pencatatan sesuai tugas; dapat posting.', 'Task-based recording; can post.'],
+  auditor: ['Pemeriksaan dengan akses baca.', 'Read-only review.'],
+  viewer: ['Hanya melihat.', 'View only.'],
 }
 function membershipEdition(role: string): Edition {
   return role === 'school_admin' || role === 'teacher' || role === 'student' ? 'education' : 'business'
 }
-function Templates() {
+function Templates({ education }: { education: boolean }) {
   const t = useT()
-  return <Field label={t('Template akun', 'Account template')}><select name="template">
-    <option value="service">{t('Jasa','Service')}</option><option value="trading">{t('Dagang','Trading')}</option>
-    <option value="manufacturing">{t('Manufaktur','Manufacturing')}</option></select></Field>
+  const options = education ? ['service','trading','manufacturing'] : Object.keys(templateNames)
+  return <Field label={t('Jenis usaha / template akun', 'Business type / account template')}><select name="template">
+    {options.map(key => <option key={key} value={key}>{t(templateNames[key][0], templateNames[key][1])}</option>)}</select></Field>
 }
 function SchoolTools({ user, schools, classes, refresh }: { user: string; schools: School[]; classes: Classroom[]; refresh: () => void }) {
   const db = supabase!
@@ -55,9 +77,48 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
         <Field label={t('Kelas','Class')}><select name="classroom">{manageable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         <Field label={t('ID akun siswa','Student account ID')}><input name="student" required pattern={uuidPattern}/></Field>
         <Field label={t('Nama perusahaan latihan','Practice company name')}><input name="name" required maxLength={120}/></Field>
-        <Templates/>
+        <Templates education/>
         <Field label={t('Tahun buku','Fiscal year')}><input name="year" type="number" required min={1900} max={9998} defaultValue={today().slice(0,4)}/></Field>
       </div></ActionForm></details>}
+  </section>
+}
+
+function Members({ company, canManage, me }: { company: string; canManage: boolean; me: string }) {
+  const db = supabase!
+  const t = useT()
+  const [members, setMembers] = useState<Member[]>([])
+  const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try { const data = unwrap(await db.rpc('kas_members', { target: company })) as Member[]; if (live) setMembers(data) }
+      catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
+    })()
+    return () => { live = false }
+  }, [company, db, version])
+  return <section className="panel stack">
+    {error && <Notice error>{error}</Notice>}
+    <DataTable headers={[t('Pengguna', 'User'), t('Peran', 'Role'), '']} rows={members.map(member => ({ key: member.user_id, cells: [
+      member.display_name + (member.user_id === me ? ' (' + t('Anda', 'you') + ')' : ''),
+      roleNames[member.role_id] ? t(...roleNames[member.role_id]) : member.role_id,
+      canManage && (businessRoles as readonly string[]).includes(member.role_id) ? <button className="link-button" onClick={async () => {
+        if (!window.confirm(t('Cabut akses pengguna ini?', 'Remove this user\'s access?'))) return
+        try { unwrap(await db.rpc('kas_member_remove', { target: company, member: member.user_id })); setVersion(v => v + 1) }
+        catch (error) { setError(error instanceof Error ? error.message : String(error)) }
+      }}>{t('Cabut akses', 'Remove')}</button> : '—',
+    ] }))}/>
+    {canManage && <details><summary>{t('Tambah atau ubah pengguna', 'Add or change a user')}</summary>
+      <ActionForm label={t('Simpan peran', 'Save role')} onSubmit={async form => {
+        const who = get(form, 'member')
+        unwrap(who.includes('@')
+          ? await db.rpc('kas_member_email', { target: company, member_email: who, member_role: get(form, 'role') })
+          : await db.rpc('kas_member', { target: company, member: who, member_role: get(form, 'role') }))
+        setVersion(v => v + 1)
+      }}><div className="fields">
+        <Field label={t('Email atau ID akun pengguna terdaftar', 'Registered user email or account ID')}><input name="member" required/></Field>
+        <Field label={t('Peran', 'Role')}><select name="role">{businessRoles.map(role => <option key={role} value={role}>{t(...roleNames[role])}</option>)}</select></Field>
+      </div><ul className="role-help">{businessRoles.map(role => <li key={role}><strong>{t(...roleNames[role])}</strong> — {t(...roleHelp[role])}</li>)}</ul></ActionForm></details>}
   </section>
 }
 
@@ -80,9 +141,10 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
   const [profile, setProfile] = useState<Profile | null>(null)
   const [availableCompanies, setAvailableCompanies] = useState<Company[]>([])
   const [members, setMembers] = useState<Membership[]>([])
+  const [settings, setSettings] = useState<Pick<Settings, 'company_id' | 'setup_step' | 'setup_completed_at'>[]>([])
   const [schools, setSchools] = useState<School[]>([])
   const [classes, setClasses] = useState<Classroom[]>([])
-  const [admin, setAdmin] = useState<Admin | null>(null)
+  const [admin, setAdmin] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [version, setVersion] = useState(0)
@@ -94,32 +156,46 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
     member.company_id === company.id && membershipEdition(member.role_id) === edition))
   const currentId = companies.some(c => c.id === selected) ? selected : companies[0]?.id ?? ''
   const current = companies.find(c => c.id === currentId)
+  const currentSettings = settings.find(s => s.company_id === currentId)
   const role = members.find(m => m.company_id === currentId)?.role_id
   const canManage = role === 'owner' || role === 'school_admin'
-  const canPost = Boolean(role && role !== 'viewer')
+  const canPost = Boolean(role && !['viewer', 'auditor'].includes(role))
   const taughtClasses = classes.filter(room => room.teacher_id === user).length
   const studentCompanies = companies.filter(company =>
     members.some(member => member.company_id === company.id && member.role_id === 'student'))
+  const logged = useRef('')
+  const log = (event: string, target: string | null = null, info: Record<string, string> = {}) => {
+    void db.rpc('kas_log_activity', { event_name: event, target, info }).then(() => undefined, () => undefined)
+  }
+  useEffect(() => { log('login', null, { edition: entryEdition ?? '' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (currentId && logged.current !== currentId) { logged.current = currentId; log('open_company', currentId) }
+  }, [currentId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (currentId && reports.includes(section)) log('view_report', currentId, { report: section })
+  }, [section, currentId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true
     async function load() {
       setError('')
       try {
-        const [person, available, membership, campus, grade, platform] = await Promise.all([
+        const [person, available, membership, campus, grade, platform, setup, owned] = await Promise.all([
           db.from('profiles').select('display_name,edition').eq('id',user).single(),
-          db.from('companies').select('id,name,organization_id').order('name'),
+          db.from('companies').select('id,name,organization_id,template').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
-          db.from('schools').select('id,name').order('name'), db.from('classes').select('id,name,teacher_id,school_id').order('name'),
-          db.rpc('kas_admin'),
+          db.from('schools').select('id,name,organization_id').order('name'), db.from('classes').select('id,name,teacher_id,school_id').order('name'),
+          db.rpc('kas_is_admin'), db.from('company_settings').select('company_id,setup_step,setup_completed_at'),
+          db.from('organizations').select('id'),
         ])
         if (!live) return
         const personData = unwrap(person) as Profile
         const membershipData = unwrap(membership)
-        const availableData = unwrap(available).filter(c => membershipData.some(m => m.company_id === c.id))
-        const campusData = unwrap(campus)
-        const platformData = (unwrap(platform) as Admin[])[0] ?? null
+        const availableData = (unwrap(available) as Company[]).filter(c => membershipData.some(m => m.company_id === c.id))
+        const isAdmin = platform.data === true
         setProfile(personData); setAvailableCompanies(availableData); setMembers(membershipData)
-        setSchools(platformData ? [] : campusData); setClasses(unwrap(grade)); setAdmin(platformData)
+        const ownedIds = new Set(unwrap(owned).map(org => org.id))
+        setSchools(unwrap(campus).filter(school => ownedIds.has(school.organization_id)))
+        setClasses(unwrap(grade)); setAdmin(isAdmin); setSettings(setup.data ?? [])
       } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
       finally { if (live) setLoading(false) }
     }
@@ -128,8 +204,7 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
   }, [db, user, version])
   const title = links.find(link => link[0] === section)!
   const editionName = education ? 'Education' : 'Business'
-  const dashboard = education ? t('Dashboard Education','Education dashboard') : t('Dashboard Business','Business dashboard')
-  const heading = section === 'home' ? dashboard : t(title[1],title[2])
+  const heading = section === 'home' ? t('Command Centre','Command Centre') : t(title[1],title[2])
   const browserTitle = profile ? `${heading} · KAS ${editionName}` : 'Kingdom Accounting System'
   useEffect(() => {
     document.title = browserTitle
@@ -139,7 +214,15 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
       ? <Notice error>{error} <button className="link-button" onClick={refresh}>{t('Coba lagi','Retry')}</button></Notice>
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
+  const visible = links.filter(([key]) => {
+    if (key === 'school') return education
+    if (key === 'members') return !education
+    if (key === 'setup') return !education
+    if (key === 'owner') return admin
+    return true
+  })
   const EditionIcon = education ? GraduationCap : Building2
+  const accountingSection = !['home','setup','company','school','members','owner'].includes(section)
   return <div className="workspace" data-edition={edition}>
     <aside className="sidebar">
       <div className="edition-identity"><EditionIcon size={22} aria-hidden="true"/><strong>KAS {editionName}</strong></div>
@@ -153,9 +236,15 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
         {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
       </select></Field>
       <nav aria-label={t('Ruang kerja','Workspace')}>
-        {links.filter(link => link[0] !== 'school' || education).map(([key,id,en,Icon]) =>
-          <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => setSection(key)}><Icon size={18}/>{key === 'setup' && education ? t('Pengaturan Education','Education setup') : t(id,en)}</button>
-        )}
+        {Object.keys(groups).map(group => {
+          const items = visible.filter(link => link[4] === group)
+          if (!items.length) return null
+          return <div key={group} className="nav-group">
+            {groups[group][0] && <p className="nav-label">{t(...groups[group])}</p>}
+            {items.map(([key,id,en,Icon]) => <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => setSection(key)}>
+              <Icon size={18}/>{key === 'company' && education ? t('Pengaturan Education','Education setup') : t(id,en)}</button>)}
+          </div>
+        })}
       </nav>
     </aside>
     <main className="workspace-main">
@@ -164,15 +253,17 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
       {error && <Notice error>{error} <button className="link-button" onClick={refresh}>{t('Coba lagi','Retry')}</button></Notice>}
       {loading && <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
       {!loading && section === 'home' && <div className="stack">
-        <section className="panel stack"><h2>{t('Selamat datang','Welcome')}, {profile?.display_name}</h2>
-          <div className="metrics">
-            <div><Building2/><span>{t('Perusahaan','Companies')}</span><strong>{companies.length}</strong></div>
-            <div><GraduationCap/><span>{t('Peran aktif','Active role')}</span><strong>{roleNames[role ?? ''] ? t(...roleNames[role!]) : '—'}</strong></div>
-          </div>
-          <p className="muted">{t('ID akun untuk keanggotaan perusahaan atau kelas','Account ID for company or class membership')}</p>
-          <code className="account-id">{user}</code>
-          {!current && <div><button className="primary" onClick={() => setSection('setup')}>{t('Buka pengaturan','Open setup')}</button></div>}
-        </section>
+        <section className="welcome"><div><h2>{t('Selamat datang','Welcome')}, {profile.display_name}</h2>
+          <p>{current ? `${current.name} · ${roleNames[role ?? ''] ? t(...roleNames[role!]) : '—'}` : t('Belum ada perusahaan aktif.','No active company yet.')}</p></div>
+          <details className="account-id"><summary>{t('ID akun','Account ID')}</summary><code>{user}</code></details></section>
+        {!current && <div className="panel stack"><p>{education
+          ? t('Buat sekolah atau minta guru mendaftarkan Anda ke kelas untuk memulai.', 'Create a school or ask a teacher to enroll you to get started.')
+          : t('Buat perusahaan pertama Anda untuk memulai Company Setup Assistant.', 'Create your first company to start the Company Setup Assistant.')}</p>
+          <div><button className="primary" onClick={() => setSection('company')}>{education ? t('Buka pengaturan','Open setup') : t('Buat perusahaan','Create company')}</button></div></div>}
+        {current && !education && currentSettings && !currentSettings.setup_completed_at && <section className="setup-banner">
+          <div><strong>Company Setup Assistant</strong><p>{t(`Langkah ${currentSettings.setup_step} dari 9 — lengkapi setup sebelum mulai bertransaksi.`,
+            `Step ${currentSettings.setup_step} of 9 — finish setup before you start transacting.`)}</p></div>
+          <button className="primary" onClick={() => setSection('setup')}>{t('Lanjutkan setup','Continue setup')}</button></section>}
         {education && schools.length > 0 && <DashboardCard
           title={t('Dashboard sekolah', 'School dashboard')}
           description={t(`Sekolah yang dikelola: ${schools.length}. Kelola kelas dan ruang praktik siswa dari halaman sekolah.`,
@@ -192,39 +283,37 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
             setSelected(practice.id)
             setSection('journal')
           }}/>}
-        {!education && <DashboardCard
-          title={t('Pembukuan perusahaan', 'Company bookkeeping')}
-          description={t('Gunakan pemilih perusahaan untuk berpindah buku atau buka pengaturan untuk menyiapkan perusahaan.',
-            'Use the company selector to switch books or open setup to configure a company.')}
-          action={t('Buka pengaturan perusahaan', 'Open company setup')} onOpen={() => setSection('setup')}/>}
-        {admin && <section className="panel stack"><h2>Super Admin</h2>
-          <div className="metrics"><div><span>{t('Perusahaan','Companies')}</span><strong>{admin.companies}</strong></div>
-          <div><span>{t('Sekolah','Schools')}</span><strong>{admin.schools}</strong></div>
-          <div><span>{t('Pengguna','Users')}</span><strong>{admin.profiles}</strong></div></div>
-        </section>}
+        {admin && <DashboardCard title={t('Konsol Owner', 'Owner console')}
+          description={t('Pantau pengguna, aktivitas, dan pertumbuhan seluruh platform KAS.', 'Monitor users, activity, and growth across the KAS platform.')}
+          action={t('Buka konsol owner', 'Open owner console')} onOpen={() => setSection('owner')}/>}
+        {current && <CommandCentre key={currentId} company={currentId} education={education}
+          onNavigate={target => setSection(education && (target === 'members' || target === 'setup') ? 'home' : target)}/>}
       </div>}
-      {!loading && section === 'setup' && <section className="panel stack">
+      {!loading && section === 'setup' && !education && (current
+        ? <SetupAssistant key={currentId} company={currentId} name={current.name} template={current.template} canManage={canManage}
+            onChange={refresh} onNavigate={target => setSection(target)}/>
+        : <div className="panel stack"><p>{t('Buat perusahaan terlebih dahulu.', 'Create a company first.')}</p>
+          <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan','Create company')}</button></div></div>)}
+      {!loading && section === 'members' && !education && (current
+        ? <Members key={currentId} company={currentId} canManage={role === 'owner'} me={user}/>
+        : <Notice>{t('Pilih perusahaan terlebih dahulu.', 'Select a company first.')}</Notice>)}
+      {!loading && section === 'company' && <section className="panel stack">
         <h2>{education ? t('Siapkan ruang kerja sekolah','Set up a school workspace') : t('Buat perusahaan','Create a company')}</h2>
         <ActionForm label={t('Buat ruang kerja','Create workspace')} onSubmit={async form => {
           const id = unwrap(await db.rpc('kas_company', { company_name: get(form,'name'), account_template: get(form,'template'), edition_name: edition }))
           setSelected(id)
           refresh()
+          if (!education) setSection('setup')
         }}><div className="fields">
           <Field label={education ? t('Nama sekolah','School name') : t('Nama perusahaan','Company name')}><input name="name" required maxLength={120}/></Field>
-          <Templates/>
+          <Templates education={education}/>
         </div></ActionForm>
-        {!education && role === 'owner' && <details key={currentId}><summary>{t('Atur anggota perusahaan','Assign company member')}</summary>
-          <ActionForm label={t('Simpan peran','Save role')} onSubmit={async form => {
-            unwrap(await db.rpc('kas_member', { target: currentId, member: get(form,'member'), member_role: get(form,'role') }))
-          }}><div className="fields">
-            <Field label={t('ID akun anggota','Member account ID')}><input name="member" required pattern={uuidPattern}/></Field>
-            <Field label={t('Peran','Role')}><select name="role"><option value="accountant">{t('Akuntan','Accountant')}</option><option value="viewer">{t('Pembaca','Viewer')}</option></select></Field>
-          </div></ActionForm></details>}
       </section>}
       {!loading && section === 'school' && education && <SchoolTools user={user} schools={schools} classes={classes} refresh={refresh}/>}
-      {section !== 'home' && section !== 'setup' && section !== 'school' && (current
-        ? <Accounting key={currentId + ':' + section} company={currentId} section={section} canManage={canManage} canPost={canPost}/>
-        : !loading && <div className="panel stack"><p>{t('Buat perusahaan atau minta akses dari pengelola untuk memulai.', 'Create a company or request access from its manager to get started.')}</p><div><button className="primary" onClick={() => setSection('setup')}>{t('Buka pengaturan','Open setup')}</button></div></div>)}
+      {!loading && section === 'owner' && admin && <OwnerConsole me={user}/>}
+      {accountingSection && (current
+        ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
+        : !loading && <div className="panel stack"><p>{t('Buat perusahaan atau minta akses dari pengelola untuk memulai.', 'Create a company or request access from its manager to get started.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buka pengaturan','Open setup')}</button></div></div>)}
     </main>
   </div>
 }

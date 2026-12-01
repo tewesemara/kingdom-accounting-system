@@ -6,13 +6,18 @@ import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 
 type Section = 'accounts' | 'journal' | 'ledger' | 'trial' | 'income' | 'balance' | 'periods' | 'audit'
 type Props = { company: string; section: Section; canPost: boolean; canManage: boolean }
-const kinds = [
-  ['asset', 'Aset', 'Assets'], ['liability', 'Liabilitas', 'Liabilities'], ['equity', 'Ekuitas', 'Equity'],
-  ['revenue', 'Pendapatan', 'Revenue'], ['expense', 'Beban', 'Expenses'],
+export const kinds = [
+  ['asset', 'Aset', 'Assets'], ['liability', 'Kewajiban', 'Liabilities'], ['equity', 'Ekuitas', 'Equity'],
+  ['revenue', 'Pendapatan', 'Income'], ['cost_of_sales', 'Harga pokok penjualan', 'Cost of sales'],
+  ['expense', 'Beban', 'Expenses'], ['other_income', 'Pendapatan lain-lain', 'Other income'],
+  ['other_expense', 'Beban lain-lain', 'Other expenses'],
 ] as const
 const transactionKinds = [
-  ['general', 'Jurnal umum', 'General journal'], ['opening', 'Saldo awal', 'Opening balance'], ['reversal', 'Jurnal pembalik', 'Reversal'],
+  ['general', 'Jurnal umum', 'General journal'], ['opening', 'Saldo awal', 'Opening balance'],
+  ['adjusting', 'Jurnal penyesuaian', 'Adjusting entry'], ['closing', 'Jurnal penutup', 'Closing entry'],
+  ['reversal', 'Jurnal pembalik', 'Reversal'],
 ] as const
+const postable = (account: Account) => !account.is_header && account.is_active !== false
 const formText = (form: FormData, field: string) => String(form.get(field) ?? '').trim()
 
 type PostedLine = { line_no: number; account_code: string; debit: string; credit: string }
@@ -32,12 +37,14 @@ const newLine = (): Line => ({ key: crypto.randomUUID(), account_code: '', debit
 const validAmount = /^[0-9]{1,18}([.,][0-9]{1,2})?$/
 const normalizeAmount = (amount: string) => (amount || '0').replace(',', '.')
 
-function JournalForm({ company, accounts, onChange }: { company: string; accounts: Account[]; onChange: () => void }) {
+export function JournalForm({ company, accounts, onChange, initialKind = 'general', defaultDate }: {
+  company: string; accounts: Account[]; onChange: () => void; initialKind?: string; defaultDate?: string
+}) {
   const t = useT()
   const language = useContext(Language)
   const [lines, setLines] = useState(() => [newLine(), newLine()])
   const [request, setRequest] = useState(() => crypto.randomUUID())
-  const [opening, setOpening] = useState(false)
+  const [kind, setKind] = useState(initialKind)
   const total = (side: 'debit' | 'credit') => lines.reduce((sum, line) => (
     line[side] && validAmount.test(line[side]) ? sum + cents(normalizeAmount(line[side])) : sum
   ), 0n)
@@ -52,23 +59,23 @@ function JournalForm({ company, accounts, onChange }: { company: string; account
       throw new Error(t('Isi debit atau kredit pada setiap baris.', 'Enter either a debit or a credit on each line.'))
     }
     if (total('debit') !== total('credit') || total('debit') === 0n) throw new Error('unbalanced')
-    unwrap(await supabase!.rpc('kas_post', { target: company, request_id: request, booked_on: formText(form, 'date'),
+    unwrap(await supabase!.rpc('kas_post_entry', { target: company, request_id: request, booked_on: formText(form, 'date'),
       description: formText(form, 'memo'), items: lines.map(line => ({
         account_code: line.account_code, debit: normalizeAmount(line.debit), credit: normalizeAmount(line.credit),
-      })), opening }))
+      })), entry_kind: kind }))
     setLines([newLine(), newLine()])
     setRequest(crypto.randomUUID())
     onChange()
   }}>
     <div className="fields">
-      <Field label={t('Jenis jurnal', 'Journal type')}><select value={String(opening)} onChange={e => setOpening(e.target.value === 'true')}>
-        <option value="false">{t('Jurnal umum', 'General journal')}</option><option value="true">{t('Saldo awal', 'Opening balance')}</option></select></Field>
-      <Field label={t('Tanggal', 'Date')}><input type="date" name="date" required defaultValue={today()}/></Field>
+      <Field label={t('Jenis jurnal', 'Journal type')}><select value={kind} onChange={e => setKind(e.target.value)}>
+        {transactionKinds.filter(k => k[0] !== 'reversal').map(([value, id, en]) => <option key={value} value={value}>{t(id, en)}</option>)}</select></Field>
+      <Field label={t('Tanggal', 'Date')}><input type="date" name="date" required defaultValue={defaultDate ?? today()}/></Field>
       <Field label={t('Keterangan', 'Description')}><input name="memo" maxLength={240} required/></Field>
     </div>
     {lines.map((line, index) => <div className="journal-line" key={line.key}>
       <Field label={t('Akun', 'Account') + ' ' + (index + 1)}><select required value={line.account_code} onChange={e => update(line.key, 'account_code', e.target.value)}>
-        <option value="">{t('Pilih akun', 'Choose account')}</option>{accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name, a.name_en)}</option>)}</select></Field>
+        <option value="">{t('Pilih akun', 'Choose account')}</option>{accounts.filter(postable).map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name, a.name_en)}</option>)}</select></Field>
       <Field label={t('Debit', 'Debit')}><input inputMode="decimal" value={line.debit} onChange={e => update(line.key, 'debit', e.target.value)} placeholder="0"/></Field>
       <Field label={t('Kredit', 'Credit')}><input inputMode="decimal" value={line.credit} onChange={e => update(line.key, 'credit', e.target.value)} placeholder="0"/></Field>
       <button className="icon-button" type="button" disabled={lines.length <= 2} aria-label={t('Hapus baris', 'Remove line') + ' ' + (index + 1)}
@@ -79,6 +86,47 @@ function JournalForm({ company, accounts, onChange }: { company: string; account
       <span>{t('Total debit', 'Debit total')} <strong>{formatMoney(total('debit'), language)}</strong> · {t('Total kredit', 'Credit total')} <strong>{formatMoney(total('credit'), language)}</strong></span>
     </div>
   </ActionForm>
+}
+
+type StatementRow = { key: string; label: string; amount: string; style?: 'group' | 'total' | 'grand' }
+type Translate = (id: string, en: string) => string
+export function buildStatement(kind: 'income' | 'balance', rows: Trial[], t: Translate, money: (value: bigint) => string): StatementRow[] {
+  const sum = (group: string) => rows.filter(row => row.kind === group).reduce((total, row) => total + cents(row.net), 0n)
+  const detail = (group: string, sign: bigint) => rows.filter(row => row.kind === group && cents(row.net) !== 0n)
+    .map(row => ({ key: row.code, label: row.code + ' · ' + t(row.name, row.name_en), amount: money(cents(row.net) * sign) }))
+  const revenue = -sum('revenue'), cost = sum('cost_of_sales'), expense = sum('expense')
+  const otherIncome = -sum('other_income'), otherExpense = sum('other_expense')
+  const gross = revenue - cost, operating = gross - expense, net = operating + otherIncome - otherExpense
+  if (kind === 'income') return [
+    { key: 'g-r', label: t('Pendapatan', 'Income'), amount: '', style: 'group' }, ...detail('revenue', -1n),
+    { key: 't-r', label: t('Total pendapatan', 'Total income'), amount: money(revenue), style: 'total' },
+    { key: 'g-c', label: t('Harga pokok penjualan', 'Cost of sales'), amount: '', style: 'group' }, ...detail('cost_of_sales', 1n),
+    { key: 't-c', label: t('Total harga pokok penjualan', 'Total cost of sales'), amount: money(cost), style: 'total' },
+    { key: 'gross', label: t('Laba kotor', 'Gross profit'), amount: money(gross), style: 'grand' },
+    { key: 'g-e', label: t('Beban operasional', 'Operating expenses'), amount: '', style: 'group' }, ...detail('expense', 1n),
+    { key: 't-e', label: t('Total beban operasional', 'Total operating expenses'), amount: money(expense), style: 'total' },
+    { key: 'op', label: t('Laba operasional', 'Operating profit'), amount: money(operating), style: 'grand' },
+    { key: 'g-oi', label: t('Pendapatan lain-lain', 'Other income'), amount: '', style: 'group' }, ...detail('other_income', -1n),
+    { key: 'g-oe', label: t('Beban lain-lain', 'Other expenses'), amount: '', style: 'group' }, ...detail('other_expense', 1n),
+    { key: 'net', label: t('Laba (rugi) bersih', 'Net profit (loss)'), amount: money(net), style: 'grand' },
+  ]
+  const assets = sum('asset'), liabilities = -sum('liability'), equity = -sum('equity')
+  return [
+    { key: 'g-a', label: t('Aset', 'Assets'), amount: '', style: 'group' }, ...detail('asset', 1n),
+    { key: 't-a', label: t('Total aset', 'Total assets'), amount: money(assets), style: 'grand' },
+    { key: 'g-l', label: t('Kewajiban', 'Liabilities'), amount: '', style: 'group' }, ...detail('liability', -1n),
+    { key: 't-l', label: t('Total kewajiban', 'Total liabilities'), amount: money(liabilities), style: 'total' },
+    { key: 'g-q', label: t('Ekuitas', 'Equity'), amount: '', style: 'group' }, ...detail('equity', -1n),
+    { key: 'p', label: t('Laba (rugi) yang belum ditutup', 'Unclosed profit (loss)'), amount: money(net) },
+    { key: 't-q', label: t('Total ekuitas', 'Total equity'), amount: money(equity + net), style: 'total' },
+    { key: 'sum', label: t('Total kewajiban dan ekuitas', 'Total liabilities and equity'), amount: money(liabilities + equity + net), style: 'grand' },
+  ]
+}
+function StatementTable({ rows, headers }: { rows: StatementRow[]; headers: string[] }) {
+  return <div className="table-scroll" tabIndex={0} role="region" aria-label={headers[0]}><table className="statement">
+    <thead><tr><th scope="col">{headers[0]}</th><th scope="col" className="num">{headers[1]}</th></tr></thead>
+    <tbody>{rows.map(row => <tr key={row.key} className={row.style}><td>{row.label}</td><td className="num">{row.amount}</td></tr>)}</tbody>
+  </table></div>
 }
 
 export function Accounting({ company, section, canPost, canManage }: Props) {
@@ -113,12 +161,13 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
       setError('')
       setLoading(true)
       try {
-        if (['accounts', 'journal', 'ledger'].includes(section)) {
+        {
           const data = await allRows<Account>((start,end) => db.from('chart_of_accounts')
-            .select('code,name,name_en,kind').eq('company_id', company).order('code').range(start,end), () => active)
+            .select('code,name,name_en,kind,is_header,is_active,normal_balance').eq('company_id', company).order('code').range(start,end), () => active)
           if (!active) return
           setAccounts(data)
-          if (section === 'ledger' && !account && data.length) setAccount(data[0].code)
+          const first = data.find(item => !item.is_header)
+          if (section === 'ledger' && !account && first) setAccount(first.code)
         }
         if (section === 'journal') {
           const data = unwrap(await db.from('journal_entries').select('id,entry_date,memo,kind,reverses').eq('company_id', company).order('entry_date', { ascending: false }).order('created_at', { ascending: false }).limit(100))
@@ -175,25 +224,15 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
   const date = t('Tanggal', 'Date')
   const memo = t('Keterangan', 'Description')
   const type = t('Jenis', 'Type')
-  const total = (kind: string) => trial.filter(row => row.kind === kind).reduce((sum, row) => sum + cents(row.net), 0n)
-  const netProfit = -total('revenue') - total('expense')
-  const statementRows: { key: string; cells: string[] }[] = section === 'income' ? [
-    { key: 'r', cells: [t('Pendapatan', 'Revenue'), money(-total('revenue'))] },
-    { key: 'e', cells: [t('Beban', 'Expenses'), money(total('expense'))] },
-    { key: 'p', cells: [t('Laba (rugi) bersih', 'Net income (loss)'), money(netProfit)] },
-  ] : [
-    { key: 'a', cells: [t('Aset', 'Assets'), money(total('asset'))] },
-    { key: 'l', cells: [t('Liabilitas', 'Liabilities'), money(-total('liability'))] },
-    { key: 'eq', cells: [t('Ekuitas sebelum laba yang belum ditutup', 'Equity before unclosed profit'), money(-total('equity'))] },
-    { key: 'p', cells: [t('Laba (rugi) yang belum ditutup', 'Unclosed income (loss)'), money(netProfit)] },
-    { key: 'sum', cells: [t('Liabilitas dan ekuitas', 'Liabilities and equity'), money(-total('liability') - total('equity') + netProfit)] },
-  ]
+  const headers = new Set(accounts.filter(a => a.is_header).map(a => a.code))
+  const reportRows = trial.filter(row => !headers.has(row.code))
+  const statement = buildStatement(section === 'income' ? 'income' : 'balance', reportRows, t, money)
   return <section className="panel stack">
     {dateFiltered && <div className="fields">
       {startFiltered && <Field label={t('Dari tanggal', 'Start date')}><input type="date" value={from} onChange={e => setFrom(e.target.value)}/></Field>}
       <Field label={t('Sampai tanggal', 'Through date')}><input type="date" value={through} onChange={e => setThrough(e.target.value)}/></Field>
       {section === 'ledger' && <Field label={t('Akun', 'Account')}><select value={account} onChange={e => setAccount(e.target.value)}>
-        {accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name,a.name_en)}</option>)}</select></Field>}
+        {accounts.filter(a => !a.is_header).map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name,a.name_en)}</option>)}</select></Field>}
     </div>}
     {error && <Notice error>{error}</Notice>}
     {!validRange && dateFiltered && <Notice error>{t('Pilih rentang tanggal yang valid.', 'Choose a valid date range.')}</Notice>}
@@ -201,16 +240,24 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
     {section === 'accounts' && <>
       {canManage && <details><summary>{t('Tambah akun', 'Add account')}</summary><ActionForm label={t('Simpan akun', 'Save account')} onSubmit={async form => {
         unwrap(await db.rpc('kas_account', { target: company, account_code: formText(form, 'code'), name_id: formText(form, 'name'),
-          name_en: formText(form, 'english'), account_kind: formText(form, 'kind') }))
+          name_en: formText(form, 'english'), account_kind: formText(form, 'kind'), header: form.get('header') === 'on' }))
         refresh()
       }}><div className="fields">
-        <Field label={code}><input name="code" pattern="[0-9]{3,12}" required/></Field>
+        <Field label={code}><input name="code" pattern="[0-9]-?[0-9]{2,11}" placeholder="1-1150" required/></Field>
         <Field label={t('Nama Indonesia', 'Indonesian name')}><input name="name" maxLength={120} required/></Field>
         <Field label={t('Nama Inggris', 'English name')}><input name="english" maxLength={120} required/></Field>
         <Field label={type}><select name="kind">{kinds.map(([value, id, en]) => <option key={value} value={value}>{t(id,en)}</option>)}</select></Field>
+        <label className="check"><input type="checkbox" name="header"/>{t('Akun induk (header, tidak bisa diposting)', 'Header account (not postable)')}</label>
       </div></ActionForm></details>}
-      {!loading && !error && <DataTable headers={[code,label,type]} rows={accounts.map(a => ({
-        key: a.code, cells: [a.code, t(a.name,a.name_en), kinds.find(k => k[0] === a.kind)?.slice(1)[language === 'id' ? 0 : 1] ?? a.kind],
+      {!loading && !error && <DataTable headers={[code,label,type,t('Saldo normal', 'Normal balance'),'Status']} rows={accounts.map(a => ({
+        key: a.code, cells: [a.is_header ? <strong>{a.code}</strong> : a.code,
+          a.is_header ? <strong>{t(a.name,a.name_en)}</strong> : <span className="indent">{t(a.name,a.name_en)}</span>,
+          kinds.find(k => k[0] === a.kind)?.slice(1)[language === 'id' ? 0 : 1] ?? a.kind,
+          a.normal_balance === 'debit' ? debit : credit,
+          a.is_header ? t('Induk', 'Header') : canManage ? <button className="link-button" onClick={async () => {
+            try { unwrap(await db.rpc('kas_account_active', { target: company, account_code: a.code, active: !a.is_active })); refresh() }
+            catch (error) { setError(error instanceof Error ? error.message : String(error)) }
+          }}>{a.is_active ? t('Aktif', 'Active') : t('Nonaktif', 'Inactive')}</button> : a.is_active ? t('Aktif', 'Active') : t('Nonaktif', 'Inactive')],
       }))}/>}
     </>}
     {section === 'journal' && <>
@@ -230,7 +277,7 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
         key: entry.id, cells: [entry.entry_date, <button className="link-button" aria-expanded={expanded === entry.id}
           onClick={() => setExpanded(value => value === entry.id ? '' : entry.id)}>{entry.memo}</button>,
           transactionKinds.find(k => k[0] === entry.kind)?.[language === 'id' ? 1 : 2] ?? entry.kind,
-          canPost && entry.kind === 'general' && !entries.some(e => e.reverses === entry.id)
+          canPost && (entry.kind === 'general' || entry.kind === 'adjusting') && !entries.some(e => e.reverses === entry.id)
             ? <button className="secondary" onClick={() => { setReverse(entry); setReverseRequest(crypto.randomUUID()) }}>{t('Balik jurnal', 'Reverse')}</button> : '—'],
       }))}/></>}
       {expanded && <section className="stack">
@@ -244,12 +291,12 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
     {section === 'ledger' && !loading && !error && validRange && <DataTable headers={[date,memo,debit,credit,t('Saldo berjalan (D−K)', 'Running balance (D−C)')]}
       rows={ledger.map(line => ({ key: line.entry_id + ':' + line.line_no, cells: [line.entry_date,line.memo,money(line.debit),money(line.credit),money(line.running)] }))}/>}
     {section === 'trial' && !loading && !error && validRange && <DataTable headers={[code,label,debit,credit]} rows={[
-      ...trial.map(a => ({ key: a.code, cells: [a.code,t(a.name,a.name_en),money(a.debit),money(a.credit)] })),
+      ...reportRows.map(a => ({ key: a.code, cells: [a.code,t(a.name,a.name_en),money(a.debit),money(a.credit)] })),
       ...(trial.length ? [{ key: 'total', cells: ['',t('Total', 'Total'),
         money(trial.reduce((sum,a) => sum + cents(a.debit), 0n)),money(trial.reduce((sum,a) => sum + cents(a.credit), 0n))] }] : []),
     ]}/>}
     {(section === 'income' || section === 'balance') && !loading && !error && validRange && <>
-      <DataTable headers={[t('Pos laporan', 'Statement item'),t('Jumlah', 'Amount')]} rows={statementRows}/>
+      <StatementTable rows={statement} headers={[t('Pos laporan', 'Statement item'),t('Jumlah', 'Amount')]}/>
       {section === 'balance' && <p className="muted">{t('Posisi kumulatif sampai tanggal laporan.', 'Cumulative position through the reporting date.')}</p>}
     </>}
     {section === 'periods' && <>

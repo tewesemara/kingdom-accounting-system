@@ -1,4 +1,4 @@
-# Kingdom Accounting System V0.1
+# Kingdom Accounting System V0.2
 
 KAS menyediakan pembukuan multi-perusahaan untuk Business Edition dan perusahaan latihan per siswa untuk Education Edition. Antarmuka tersedia dalam bahasa Indonesia dan Inggris. Frontend memakai React, TypeScript, Vite, dan Tailwind CSS. Penyimpanan, autentikasi, serta otorisasi transaksi memakai Supabase PostgreSQL.
 
@@ -14,16 +14,17 @@ npm run build
 npm run preview
 ```
 
-Untuk proyek kosong, terapkan migrasi di `supabase/migrations`. Migrasi ini sudah tercatat pada proyek KAS hosted dengan versi `20261130142247`. Gunakan proyek KAS untuk setiap operasi migrasi, pengujian, dan konfigurasi. Dua variabel Vite sengaja terbaca browser. Simpan kata sandi, service-role key, dan secret key di luar frontend, riwayat Git, serta artefak.
+Untuk proyek kosong, terapkan migrasi di `supabase/migrations` secara berurutan. Keempat migrasi sudah tercatat pada proyek KAS hosted dengan versi yang sama dengan nama berkasnya (`20261130142247`, `20261201005711`, `20261201020707`, `20261201025020`). Gunakan proyek KAS untuk setiap operasi migrasi, pengujian, dan konfigurasi. Dua variabel Vite sengaja terbaca browser. Simpan kata sandi, service-role key, dan secret key di luar frontend, riwayat Git, serta artefak.
 
 ## Penggunaan
 
-- **Business.** Daftar, masuk, lalu buat perusahaan melalui Pengaturan. Buka tahun buku di Periode. Template jasa, dagang, dan manufaktur membentuk daftar akun awal. Pemilik dapat menambahkan akun dan memberikan peran akuntan atau pembaca dengan ID akun yang ditampilkan pada Ringkasan.
+- **Business.** Daftar, masuk, lalu buat perusahaan melalui Perusahaan baru. Template jasa, dagang, manufaktur, hotel, restoran, travel, dan umum membentuk Chart of Accounts format MYOB. Company Setup Assistant memandu sembilan langkah: identitas, jenis usaha, tahun buku, mata uang dan PPN, COA, saldo awal, saldo pelanggan/pemasok dan persediaan (menyusul bersama modulnya), lalu aktivasi. Command Centre menampilkan Business Insights dan pintu masuk tiap modul. Pemilik menambahkan pengguna dengan email atau ID akun sebagai Manager, Accounting, Kasir, Staff, Auditor, atau Pembaca.
 - **Education.** Buat sekolah dari Pengaturan. Gunakan ID akun guru untuk membuat kelas. Admin sekolah atau guru kelas mendaftarkan akun siswa dan membuat ruang praktik beserta tahun buku. Setiap siswa mendapat perusahaan terpisah untuk setiap kelas yang diikutinya. Tampilan Ringkasan, daftar perusahaan, dan kontrol kelas mengikuti keanggotaan.
-- **Super Admin.** Operator database dapat menetapkan akun yang sudah terdaftar melalui `kas_private.platform_admins`. Dashboard menunjukkan jumlah perusahaan, sekolah, dan profil. Akses jurnal tetap mengikuti keanggotaan perusahaan.
+- **Konsol Owner.** Email owner di `kas_private.platform_owner_emails` otomatis menjadi Super Admin setelah email dikonfirmasi. Konsol Owner menampilkan jumlah pengguna, pengguna aktif, perusahaan, sekolah, dan jurnal; tren harian pendaftaran, pengguna aktif, dan jurnal; daftar pengguna dengan pencarian, filter, status konfirmasi, login terakhir, aktivitas terakhir, dan ekspor CSV; serta log aktivitas sesi dan transaksi. Super Admin dapat memberi atau mencabut akses Admin KAS berdasarkan email. Akses jurnal tetap mengikuti keanggotaan perusahaan.
 - **Periode.** Tahun buku mengikuti kalender Januari–Desember. Saldo awal diajukan sebagai jurnal pertama pada 1 Januari dengan akun neraca dan jumlah debit serta kredit yang seimbang. Periode dapat dikunci oleh pengelola dan penguncian berlaku permanen melalui aplikasi.
-- **Koreksi.** Jurnal yang sudah diposting bersifat tetap. Balik jurnal umum satu kali pada tanggal yang sama atau sesudahnya dalam periode terbuka. Posting pengganti sebagai jurnal baru bila diperlukan.
-- **Laporan.** Neraca saldo dan neraca dihitung kumulatif sampai tanggal laporan. Laba rugi menggunakan rentang tanggal. Neraca memasukkan laba atau rugi yang belum ditutup ke ekuitas. Buku besar menampilkan saldo berjalan debit dikurangi kredit, termasuk transaksi sebelum awal rentang. Jurnal dan audit menampilkan 100 entri terbaru. V0.1 menggunakan satu satuan mata uang pembukuan per perusahaan tanpa konversi mata uang.
+- **Jurnal.** Jenis jurnal: umum, saldo awal, penyesuaian, penutup (31 Desember), dan pembalik. Akun induk dan akun nonaktif tidak dapat diposting.
+- **Koreksi.** Jurnal yang sudah diposting bersifat tetap. Balik jurnal umum atau penyesuaian satu kali pada tanggal yang sama atau sesudahnya dalam periode terbuka. Posting pengganti sebagai jurnal baru bila diperlukan.
+- **Laporan.** Neraca saldo dan neraca dihitung kumulatif sampai tanggal laporan. Laba rugi menggunakan rentang tanggal dan bertingkat: pendapatan, HPP, laba kotor, beban operasional, laba operasional, pendapatan dan beban lain-lain, laba bersih. Neraca memasukkan laba atau rugi yang belum ditutup ke ekuitas. Buku besar menampilkan saldo berjalan debit dikurangi kredit, termasuk transaksi sebelum awal rentang. Jurnal dan audit menampilkan 100 entri terbaru. V0.1 menggunakan satu satuan mata uang pembukuan per perusahaan tanpa konversi mata uang.
 
 ## Otorisasi dan konsistensi
 

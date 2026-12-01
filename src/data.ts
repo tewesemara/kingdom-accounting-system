@@ -6,10 +6,10 @@ export const supabase = url && key ? createClient(url, key) : null
 
 export type Edition = 'business' | 'education'
 export type Company = { id: string; name: string; organization_id: string }
-export type Account = { code: string; name: string; name_en: string; kind: string }
+export type Account = { code: string; name: string; name_en: string; kind: string; is_header?: boolean; is_active?: boolean; normal_balance?: 'debit' | 'credit' }
 export type Entry = { id: string; entry_date: string; memo: string; kind: string; reverses: string | null }
 export type Period = { year: number; month: number; locked: boolean }
-export type Trial = Account & { debit: string; credit: string; net: string }
+export type Trial = { code: string; name: string; name_en: string; kind: string; debit: string; credit: string; net: string }
 export type LedgerLine = {
   entry_id: string; entry_date: string; memo: string; line_no: number; debit: string; credit: string; running: string
 }
