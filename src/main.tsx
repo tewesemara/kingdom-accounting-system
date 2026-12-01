@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Session } from '@supabase/supabase-js'
-import { Globe, LogOut } from 'lucide-react'
+import { Globe, LogOut, ShieldCheck } from 'lucide-react'
 import { Auth } from './Auth'
+import { OwnerHome, OwnerLogin, ownerHash } from './OwnerGate'
 import { Workspace } from './Workspace'
 import { supabase, type Edition } from './data'
 import { Brand, Language, Notice } from './ui'
@@ -15,6 +16,22 @@ function App() {
   const [signInEdition, setSignInEdition] = useState<{ user: string; edition: Edition } | null>(null)
   const [recovery, setRecovery] = useState(false)
   const [error, setError] = useState('')
+  const [owner, setOwner] = useState(() => window.location.hash === ownerHash)
+  const [admin, setAdmin] = useState<boolean | null>(null)
+  useEffect(() => {
+    const sync = () => setOwner(window.location.hash === ownerHash)
+    window.addEventListener('hashchange', sync)
+    window.addEventListener('popstate', sync)
+    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
+  }, [])
+  const userId = session?.user.id
+  useEffect(() => {
+    setAdmin(null)
+    if (!userId || !supabase) return
+    let live = true
+    void supabase.rpc('kas_is_admin').then(({ data }) => { if (live) setAdmin(data === true) })
+    return () => { live = false }
+  }, [userId])
   const t = (id: string, en: string) => language === 'id' ? id : en
   useEffect(() => {
     document.documentElement.lang = language
@@ -38,6 +55,7 @@ function App() {
       <label className="language"><Globe size={17}/><select aria-label={t('Bahasa','Language')} value={language} onChange={e => setLanguage(e.target.value as 'id' | 'en')}>
         <option value="id">Indonesia</option><option value="en">English</option>
       </select></label>
+      {session && !recovery && admin && !owner && <a className="secondary" href={ownerHash}><ShieldCheck size={16}/>{t('Konsol Owner','Owner console')}</a>}
       {session && <button className="secondary" onClick={async () => {
         await supabase!.rpc('kas_log_activity', { event_name: 'logout' }).then(() => undefined, () => undefined)
         const result = await supabase!.auth.signOut({ scope: 'local' })
@@ -46,6 +64,7 @@ function App() {
     </div></header>
     {error && <Notice error>{error}</Notice>}
     {loading ? <main className="auth-wrap" role="status">{t('Memuat…','Loading…')}</main>
+      : owner && !recovery ? (session ? <OwnerHome user={session.user.id} admin={admin}/> : <OwnerLogin/>)
       : session && !recovery ? <Workspace key={session.user.id} user={session.user.id} entryEdition={signInEdition?.user === session.user.id ? signInEdition.edition : undefined}/>
       : <Auth recovery={recovery} onRecovered={() => setRecovery(false)} onEditionSignIn={(user, edition) => setSignInEdition({ user, edition })}/>}
   </Language.Provider>

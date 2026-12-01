@@ -105,7 +105,8 @@ export function Auth({ recovery, onRecovered, onEditionSignIn }: {
         </article>
       </div>
     </section>
-    <footer>Kingdom Accounting System · V0.1</footer>
+    <footer className="landing-footer"><span>Kingdom Accounting System · V0.2</span>
+      <a className="link-button" href="#owner">{t('Login Owner', 'Owner sign-in')}</a></footer>
   </main>
   return <main className="auth-wrap"><section className="panel auth-card">
     {!recovery && <button className="link-button" onClick={() => navigate('landing')}>{t('Beranda', 'Home')}</button>}

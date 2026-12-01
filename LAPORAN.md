@@ -82,3 +82,7 @@ Pembaruan ini mengikuti *KAS Master Blueprint V1.0* (1 Desember 2026) dan menamb
 | Security Advisor | Tiga temuan INFO untuk tabel yang sengaja hanya diakses lewat fungsi admin. Satu WARN: *Leaked Password Protection* di Supabase Auth belum aktif (pengaturan dasbor). |
 
 Publikasi ke GitHub Pages terjadi setelah perubahan digabungkan ke `main`. Pengiriman email konfirmasi dan pemulihan serta pengujian dari domain produksi masih tertunda.
+
+### Login Owner terpisah
+
+Konsol Owner dipindahkan keluar dari ruang kerja perusahaan. Beranda memiliki tautan Login Owner menuju halaman login khusus di alamat `#owner`; setelah masuk, konsol tampil penuh tanpa sidebar perusahaan. Akun non-admin melihat pesan akses ditolak. Admin yang berada di ruang kerja memakai tombol Konsol Owner di bilah atas. Tes (6/6) dan build lulus. Chromium dengan respons Supabase simulasi memverifikasi tautan beranda, login gagal, kembali ke beranda, konsol admin tanpa sidebar, penolakan non-admin, dan tombol bilah atas pada lebar 1280 dan 390 piksel. Tidak ada perubahan database.

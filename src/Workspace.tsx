@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Building2, CalendarDays, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText,
-  ShieldCheck, UserCog, Wand2 } from 'lucide-react'
+  UserCog, Wand2 } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { CommandCentre } from './CommandCentre'
-import { OwnerConsole } from './OwnerConsole'
 import { SetupAssistant, templateNames, type Settings } from './SetupAssistant'
 import { supabase, today, unwrap, type Classroom, type Edition, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT } from './ui'
@@ -16,11 +15,10 @@ const links = [
   ['periods','Periode','Periods',CalendarDays,'settings'], ['members','Pengguna dan hak akses','Users and permissions',UserCog,'settings'],
   ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['company','Perusahaan baru','New company',Plus,'settings'],
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
-  ['owner','Konsol Owner','Owner console',ShieldCheck,'platform'],
 ] as const
 const groups: Record<string, [string, string]> = {
   main: ['', ''], accounts: ['Accounts', 'Accounts'], reports: ['Reports', 'Reports'],
-  settings: ['Settings & Utilities', 'Settings & Utilities'], platform: ['Platform', 'Platform'],
+  settings: ['Settings & Utilities', 'Settings & Utilities'],
 }
 type Section = typeof links[number][0]
 type Company = { id: string; name: string; organization_id: string; template: string }
@@ -144,7 +142,6 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
   const [settings, setSettings] = useState<Pick<Settings, 'company_id' | 'setup_step' | 'setup_completed_at'>[]>([])
   const [schools, setSchools] = useState<School[]>([])
   const [classes, setClasses] = useState<Classroom[]>([])
-  const [admin, setAdmin] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [version, setVersion] = useState(0)
@@ -179,23 +176,22 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
     async function load() {
       setError('')
       try {
-        const [person, available, membership, campus, grade, platform, setup, owned] = await Promise.all([
+        const [person, available, membership, campus, grade, setup, owned] = await Promise.all([
           db.from('profiles').select('display_name,edition').eq('id',user).single(),
           db.from('companies').select('id,name,organization_id,template').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
           db.from('schools').select('id,name,organization_id').order('name'), db.from('classes').select('id,name,teacher_id,school_id').order('name'),
-          db.rpc('kas_is_admin'), db.from('company_settings').select('company_id,setup_step,setup_completed_at'),
+          db.from('company_settings').select('company_id,setup_step,setup_completed_at'),
           db.from('organizations').select('id'),
         ])
         if (!live) return
         const personData = unwrap(person) as Profile
         const membershipData = unwrap(membership)
         const availableData = (unwrap(available) as Company[]).filter(c => membershipData.some(m => m.company_id === c.id))
-        const isAdmin = platform.data === true
         setProfile(personData); setAvailableCompanies(availableData); setMembers(membershipData)
         const ownedIds = new Set(unwrap(owned).map(org => org.id))
         setSchools(unwrap(campus).filter(school => ownedIds.has(school.organization_id)))
-        setClasses(unwrap(grade)); setAdmin(isAdmin); setSettings(setup.data ?? [])
+        setClasses(unwrap(grade)); setSettings(setup.data ?? [])
       } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
       finally { if (live) setLoading(false) }
     }
@@ -218,11 +214,10 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
     if (key === 'school') return education
     if (key === 'members') return !education
     if (key === 'setup') return !education
-    if (key === 'owner') return admin
     return true
   })
   const EditionIcon = education ? GraduationCap : Building2
-  const accountingSection = !['home','setup','company','school','members','owner'].includes(section)
+  const accountingSection = !['home','setup','company','school','members'].includes(section)
   return <div className="workspace" data-edition={edition}>
     <aside className="sidebar">
       <div className="edition-identity"><EditionIcon size={22} aria-hidden="true"/><strong>KAS {editionName}</strong></div>
@@ -283,9 +278,6 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
             setSelected(practice.id)
             setSection('journal')
           }}/>}
-        {admin && <DashboardCard title={t('Konsol Owner', 'Owner console')}
-          description={t('Pantau pengguna, aktivitas, dan pertumbuhan seluruh platform KAS.', 'Monitor users, activity, and growth across the KAS platform.')}
-          action={t('Buka konsol owner', 'Open owner console')} onOpen={() => setSection('owner')}/>}
         {current && <CommandCentre key={currentId} company={currentId} education={education}
           onNavigate={target => setSection(education && (target === 'members' || target === 'setup') ? 'home' : target)}/>}
       </div>}
@@ -310,7 +302,6 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
         </div></ActionForm>
       </section>}
       {!loading && section === 'school' && education && <SchoolTools user={user} schools={schools} classes={classes} refresh={refresh}/>}
-      {!loading && section === 'owner' && admin && <OwnerConsole me={user}/>}
       {accountingSection && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
         : !loading && <div className="panel stack"><p>{t('Buat perusahaan atau minta akses dari pengelola untuk memulai.', 'Create a company or request access from its manager to get started.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buka pengaturan','Open setup')}</button></div></div>)}
