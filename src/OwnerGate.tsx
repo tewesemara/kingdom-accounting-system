@@ -4,11 +4,17 @@ import { OwnerConsole } from './OwnerConsole'
 import { supabase } from './data'
 import { Field, Notice, useT } from './ui'
 
-export const ownerHash = '#owner'
-export function leaveOwner() {
-  history.pushState(null, '', window.location.pathname + window.location.search)
-  window.dispatchEvent(new HashChangeEvent('hashchange'))
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/'
+export const ownerPath = base + 'owner'
+export const homePath = base
+export function isOwnerRoute() {
+  return /\/owner\/?$/.test(window.location.pathname) || window.location.hash === '#owner'
 }
+export function navigateTo(path: string) {
+  history.pushState(null, '', path)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}
+export function leaveOwner() { navigateTo(homePath) }
 
 export function OwnerLogin() {
   const t = useT()
@@ -24,7 +30,7 @@ export function OwnerLogin() {
     try {
       const email = String(form.get('email') ?? '')
       if (form.get('mode') === 'forgot') {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname })
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + homePath })
         if (error) throw error
         setNotice(t('Jika akun terdaftar, tautan pemulihan dikirim ke email tersebut.', 'If the account exists, a reset link will be sent.'))
         return
