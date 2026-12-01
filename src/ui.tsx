@@ -39,6 +39,11 @@ export function ActionForm({ children, onSubmit, label, className }: {
         missing_period: t('Buka tahun buku untuk tanggal ini terlebih dahulu.', 'Open the fiscal year for this date first.'),
         invalid_opening: t('Saldo awal harus menjadi jurnal pertama pada 1 Januari dan hanya memakai akun neraca.', 'Opening balances must be the first entry on January 1 and use balance-sheet accounts only.'),
         not_allowed: t('Peran Anda tidak memiliki izin untuk tindakan ini.', 'Your role does not allow this action.'),
+        invalid_account: t('Akun tidak ditemukan, merupakan akun induk, atau nonaktif.', 'The account is missing, a header account, or inactive.'),
+        invalid_closing: t('Jurnal penutup harus bertanggal 31 Desember.', 'Closing entries must be dated December 31.'),
+        invalid_original: t('Jurnal ini tidak dapat dibalik atau sudah pernah dibalik.', 'This entry cannot be reversed or was already reversed.'),
+        before_opening: t('Tanggal jurnal sebelum saldo awal.', 'The entry date is before the opening balance.'),
+        user_not_found: t('Pengguna dengan email atau ID tersebut belum terdaftar di KAS.', 'No registered KAS user has that email or ID.'),
       }
       setMessage(translated[message] ?? message)
     } finally { setBusy(false) }

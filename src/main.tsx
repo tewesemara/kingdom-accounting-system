@@ -39,6 +39,7 @@ function App() {
         <option value="id">Indonesia</option><option value="en">English</option>
       </select></label>
       {session && <button className="secondary" onClick={async () => {
+        await supabase!.rpc('kas_log_activity', { event_name: 'logout' }).then(() => undefined, () => undefined)
         const result = await supabase!.auth.signOut({ scope: 'local' })
         setError(result.error?.message ?? '')
       }}><LogOut size={16}/>{t('Keluar','Sign out')}</button>}

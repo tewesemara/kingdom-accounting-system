@@ -59,3 +59,26 @@ Email yang sudah terdaftar dapat dipakai masuk dari kartu Education maupun Busin
 ### Judul halaman sesuai edisi
 
 Halaman masuk menampilkan judul KAS Education atau KAS Business. Tab browser dan kepala ruang kerja menunjukkan edisi yang aktif. Build dan tiga rangkaian tes akuntansi lulus. Judul halaman masuk, dashboard, dan jurnal diverifikasi di Chromium untuk kedua edisi dengan respons Supabase simulasi. Tidak ada perubahan database.
+
+## V0.2 — Master Blueprint KAS V1.0 dan Konsol Owner
+
+Pembaruan ini mengikuti *KAS Master Blueprint V1.0* (1 Desember 2026) dan menambahkan dashboard khusus owner aplikasi.
+
+| Area | Hasil |
+| --- | --- |
+| Sinkronisasi skema | Dua migrasi yang sudah diterapkan di Supabase tetapi belum ada di repositori, `20261201005711` (COA format MYOB, delapan kelompok akun, akun induk/nonaktif, jurnal penyesuaian/penutup) dan `20261201020707` (log aktivitas dan RPC monitoring admin), kini disimpan apa adanya. Hash isinya identik dengan yang tercatat di Supabase. |
+| Migrasi baru | `20261201025020`: tabel `company_settings` dan RPC Company Setup Assistant, template hotel/restoran/travel/umum, peran Manager/Kasir/Staff/Auditor, kelola anggota via email, dan level Admin KAS. Diterapkan ke proyek KAS; isi berkas identik dengan yang tercatat. |
+| Antarmuka | Tema biru terinspirasi MYOB. Command Centre dengan Business Insights dari buku besar dan sepuluh Command Centre (modul yang belum tersedia ditandai dengan versi targetnya). Company Setup Assistant sembilan langkah. Laba rugi bertingkat dan neraca rinci per akun. Halaman pengguna dan hak akses. |
+| Konsol Owner | KPI platform, tren harian 7/30/90 hari, daftar pengguna dengan filter dan ekspor CSV, log aktivitas per pengguna, kelola Admin KAS. Login, logout, membuka perusahaan, dan melihat laporan dicatat ke `activity_logs`. |
+
+### Pengujian
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| `npm test` (PGlite, keempat migrasi) | Enam rangkaian lulus, termasuk COA blueprint, jurnal penyesuaian/penutup, akun induk/nonaktif, setup assistant, template industri, peran bisnis, serta Konsol Owner yang hanya dapat diakses admin dan pengelolaan level admin oleh Super Admin. |
+| `npm run build` | Lulus. |
+| Chromium dengan respons Supabase simulasi | Command Centre, Konsol Owner (termasuk tooltip grafik), setup assistant, laba rugi, neraca, daftar akun, dan pengguna pada lebar 1280 dan 390 piksel tanpa error konsol dan tanpa overflow horizontal. Neraca simulasi seimbang. |
+| Supabase hosted (transaksi di-rollback) | Akun owner terbaca sebagai Super Admin dan dapat membaca ringkasan, daftar pengguna, dan tren harian. Akun lain ditolak dengan `not_allowed`. RLS aktif pada semua tabel publik. |
+| Security Advisor | Tiga temuan INFO untuk tabel yang sengaja hanya diakses lewat fungsi admin. Satu WARN: *Leaked Password Protection* di Supabase Auth belum aktif (pengaturan dasbor). |
+
+Publikasi ke GitHub Pages terjadi setelah perubahan digabungkan ke `main`. Pengiriman email konfirmasi dan pemulihan serta pengujian dari domain produksi masih tertunda.

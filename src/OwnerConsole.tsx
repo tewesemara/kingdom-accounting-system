@@ -1,0 +1,242 @@
+import { useContext, useEffect, useMemo, useState } from 'react'
+import { Activity, BookOpen, Building2, Download, GraduationCap, RefreshCw, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { supabase, unwrap } from './data'
+import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
+
+type Overview = {
+  users: number; users_confirmed: number; users_business: number; users_education: number; signups_7d: number
+  active_today: number; active_7d: number; companies: number; practice_companies: number; schools: number
+  classes: number; students: number; journals: number; journals_7d: number
+}
+type Daily = { day: string; signups: number; active_users: number; journals: number }
+type PlatformUser = {
+  user_id: string; email: string | null; display_name: string; edition: 'business' | 'education'; confirmed: boolean
+  created_at: string | null; last_sign_in_at: string | null; last_activity: string | null; companies: number
+  journals: number; is_admin: boolean; admin_level: 'super_admin' | 'admin' | null; roles: string[]
+}
+type ActivityRow = {
+  occurred_at: string; user_id: string; email: string | null; display_name: string | null; source: string
+  action: string; company_name: string | null; details: Record<string, unknown>
+}
+
+const actionNames: Record<string, [string, string]> = {
+  login: ['Masuk', 'Signed in'], logout: ['Keluar', 'Signed out'], open_company: ['Membuka perusahaan', 'Opened company'],
+  view_report: ['Melihat laporan', 'Viewed report'], company_created: ['Membuat perusahaan', 'Created company'],
+  account_created: ['Menambah akun', 'Added account'], year_opened: ['Membuka tahun buku', 'Opened fiscal year'],
+  period_locked: ['Mengunci periode', 'Locked period'], member_set: ['Mengatur anggota', 'Set member'],
+  member_removed: ['Menghapus anggota', 'Removed member'], student_enrolled: ['Mendaftarkan siswa', 'Enrolled student'],
+  setup_saved: ['Menyimpan setup', 'Saved setup'], setup_completed: ['Menyelesaikan setup', 'Completed setup'],
+  journal_general: ['Posting jurnal umum', 'Posted general journal'], journal_opening: ['Posting saldo awal', 'Posted opening balance'],
+  journal_adjusting: ['Posting penyesuaian', 'Posted adjusting entry'], journal_closing: ['Posting jurnal penutup', 'Posted closing entry'],
+  journal_reversal: ['Posting pembalik', 'Posted reversal'], account_activated: ['Mengaktifkan akun', 'Activated account'],
+  account_deactivated: ['Menonaktifkan akun', 'Deactivated account'],
+}
+
+function BarChart({ title, data, value, unit }: { title: string; data: Daily[]; value: (row: Daily) => number; unit: string }) {
+  const language = useContext(Language)
+  const [hover, setHover] = useState<number | null>(null)
+  const max = Math.max(1, ...data.map(value))
+  const width = 600, height = 150, top = 12, bottom = 22
+  const step = width / Math.max(data.length, 1)
+  const bar = Math.max(step - 2, 1)
+  const plot = height - top - bottom
+  const label = (day: string) => new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(day + 'T00:00:00Z'))
+  const total = data.reduce((sum, row) => sum + value(row), 0)
+  const active = hover === null ? null : data[hover]
+  return <figure className="chart">
+    <figcaption><strong>{title}</strong><span>{total} {unit}</span></figcaption>
+    <div className="chart-plot">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${title}: ${total} ${unit}`}
+        onMouseLeave={() => setHover(null)}>
+        <line x1="0" x2={width} y1={top + plot} y2={top + plot} className="chart-axis"/>
+        <line x1="0" x2={width} y1={top} y2={top} className="chart-grid"/>
+        {data.map((row, index) => {
+          const h = value(row) === 0 ? 0 : Math.max(2, (value(row) / max) * plot)
+          const x = index * step + 1
+          const y = top + plot - h
+          const r = Math.min(4, bar / 2, h)
+          return <g key={row.day} onMouseEnter={() => setHover(index)} onFocus={() => setHover(index)} tabIndex={-1}>
+            <rect x={index * step} y={0} width={step} height={height} fill="transparent"/>
+            {h > 0 && <path className="chart-bar" d={`M${x},${top + plot} V${y + r} Q${x},${y} ${x + r},${y} H${x + bar - r} Q${x + bar},${y} ${x + bar},${y + r} V${top + plot} Z`}/>}
+          </g>
+        })}
+      </svg>
+      <span className="chart-max">{max}</span>
+      {active && <div className="chart-tip" style={{ left: `${((hover! + 0.5) / data.length) * 100}%` }}>
+        <strong>{label(active.day)}</strong>{value(active)} {unit}</div>}
+    </div>
+    <div className="chart-x"><span>{data[0] && label(data[0].day)}</span><span>{data.at(-1) && label(data.at(-1)!.day)}</span></div>
+  </figure>
+}
+
+function csvValue(value: unknown) {
+  const text = value === null || value === undefined ? '' : String(value)
+  return /[",\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text
+}
+
+export function OwnerConsole({ me }: { me: string }) {
+  const db = supabase!
+  const t = useT()
+  const language = useContext(Language)
+  const [overview, setOverview] = useState<Overview | null>(null)
+  const [daily, setDaily] = useState<Daily[]>([])
+  const [people, setPeople] = useState<PlatformUser[]>([])
+  const [activity, setActivity] = useState<ActivityRow[]>([])
+  const [level, setLevel] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [edition, setEdition] = useState('all')
+  const [status, setStatus] = useState('all')
+  const [focus, setFocus] = useState<string>('')
+  const [days, setDays] = useState(30)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [updated, setUpdated] = useState<Date | null>(null)
+  const [version, setVersion] = useState(0)
+  const refresh = () => setVersion(v => v + 1)
+
+  useEffect(() => {
+    let live = true
+    async function load() {
+      setError('')
+      try {
+        const [o, d, u, a, l] = await Promise.all([
+          db.rpc('kas_admin_overview'), db.rpc('kas_admin_daily', { days }), db.rpc('kas_admin_users'),
+          db.rpc('kas_admin_activity', { max_rows: 300, only_user: focus || null }), db.rpc('kas_admin_level'),
+        ])
+        if (!live) return
+        setOverview(unwrap(o) as Overview); setDaily(unwrap(d) as Daily[]); setPeople(unwrap(u) as PlatformUser[])
+        setActivity(unwrap(a) as ActivityRow[]); setLevel((l.data as string | null) ?? null); setUpdated(new Date())
+      } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
+      finally { if (live) setLoading(false) }
+    }
+    void load()
+    const timer = window.setInterval(load, 60_000)
+    return () => { live = false; window.clearInterval(timer) }
+  }, [db, days, focus, version])
+
+  const time = (value: string | null) => value ? new Date(value).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+  const ago = (value: string | null) => {
+    if (!value) return t('Belum pernah', 'Never')
+    const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000)
+    const format = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+    if (minutes < 60) return format.format(-minutes, 'minute')
+    if (minutes < 60 * 48) return format.format(-Math.round(minutes / 60), 'hour')
+    return format.format(-Math.round(minutes / 1440), 'day')
+  }
+  const filtered = useMemo(() => people.filter(person => {
+    const text = (person.display_name + ' ' + (person.email ?? '')).toLowerCase()
+    if (query && !text.includes(query.toLowerCase())) return false
+    if (edition !== 'all' && person.edition !== edition) return false
+    if (status === 'unconfirmed' && person.confirmed) return false
+    if (status === 'inactive' && person.last_activity && Date.now() - new Date(person.last_activity).getTime() < 14 * 86400000) return false
+    if (status === 'admin' && !person.is_admin) return false
+    return true
+  }), [people, query, edition, status])
+  const focused = people.find(person => person.user_id === focus)
+
+  function exportUsers() {
+    const header = ['name','email','edition','confirmed','registered','last_sign_in','last_activity','companies','journals','roles','admin']
+    const lines = filtered.map(p => [p.display_name,p.email,p.edition,p.confirmed,p.created_at,p.last_sign_in_at,p.last_activity,
+      p.companies,p.journals,p.roles.join(' '),p.admin_level ?? ''].map(csvValue).join(','))
+    const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `kas-users-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
+
+  if (loading && !overview) return <p role="status">{t('Memuat konsol owner…', 'Loading owner console…')}</p>
+  return <div className="stack">
+    <div className="actions spread">
+      <p className="muted">{level === 'super_admin' ? 'Super Admin KAS' : 'Admin KAS'} · {t('Diperbarui', 'Updated')} {updated?.toLocaleTimeString(language)} · {t('otomatis tiap 60 detik', 'auto-refreshes every 60s')}</p>
+      <button className="secondary" onClick={refresh}><RefreshCw size={16}/>{t('Muat ulang', 'Refresh')}</button>
+    </div>
+    {error && <Notice error>{error}</Notice>}
+    {overview && <section className="kpis" aria-label={t('Ringkasan platform', 'Platform summary')}>
+      <div className="kpi"><Users/><span>{t('Pengguna terdaftar', 'Registered users')}</span><strong>{overview.users}</strong>
+        <small>{overview.users_confirmed} {t('email terkonfirmasi', 'confirmed')} · +{overview.signups_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
+      <div className="kpi"><Activity/><span>{t('Pengguna aktif', 'Active users')}</span><strong>{overview.active_today}</strong>
+        <small>{t('hari ini', 'today')} · {overview.active_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
+      <div className="kpi"><Building2/><span>{t('Perusahaan Business', 'Business companies')}</span><strong>{overview.companies}</strong>
+        <small>{overview.users_business} {t('pengguna Business', 'Business users')}</small></div>
+      <div className="kpi"><GraduationCap/><span>{t('Sekolah', 'Schools')}</span><strong>{overview.schools}</strong>
+        <small>{overview.classes} {t('kelas', 'classes')} · {overview.students} {t('siswa', 'students')} · {overview.practice_companies} {t('ruang praktik', 'practice books')}</small></div>
+      <div className="kpi"><BookOpen/><span>{t('Jurnal diposting', 'Journals posted')}</span><strong>{overview.journals}</strong>
+        <small>+{overview.journals_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
+    </section>}
+
+    <section className="panel stack">
+      <div className="actions spread"><h2>{t('Tren harian', 'Daily trend')}</h2>
+        <Field label={t('Rentang', 'Range')}><select value={days} onChange={e => setDays(Number(e.target.value))}>
+          <option value={7}>7 {t('hari', 'days')}</option><option value={30}>30 {t('hari', 'days')}</option><option value={90}>90 {t('hari', 'days')}</option>
+        </select></Field></div>
+      <div className="charts">
+        <BarChart title={t('Pendaftaran baru', 'New sign-ups')} data={daily} value={row => Number(row.signups)} unit={t('pengguna', 'users')}/>
+        <BarChart title={t('Pengguna aktif per hari', 'Daily active users')} data={daily} value={row => Number(row.active_users)} unit={t('pengguna-hari', 'user-days')}/>
+        <BarChart title={t('Jurnal diposting', 'Journals posted')} data={daily} value={row => Number(row.journals)} unit={t('jurnal', 'journals')}/>
+      </div>
+      <details><summary>{t('Tabel data harian', 'Daily data table')}</summary>
+        <DataTable headers={[t('Tanggal', 'Date'),t('Pendaftaran', 'Sign-ups'),t('Aktif', 'Active'),t('Jurnal', 'Journals')]}
+          rows={[...daily].reverse().map(row => ({ key: row.day, cells: [row.day,row.signups,row.active_users,row.journals] }))}/></details>
+    </section>
+
+    <section className="panel stack">
+      <div className="actions spread"><h2>{t('Pengguna aplikasi', 'App users')} <span className="muted">({filtered.length}/{people.length})</span></h2>
+        <button className="secondary" onClick={exportUsers} disabled={!filtered.length}><Download size={16}/>{t('Ekspor CSV', 'Export CSV')}</button></div>
+      <div className="fields">
+        <Field label={t('Cari nama atau email', 'Search name or email')}><input type="search" value={query} onChange={e => setQuery(e.target.value)}/></Field>
+        <Field label={t('Edisi', 'Edition')}><select value={edition} onChange={e => setEdition(e.target.value)}>
+          <option value="all">{t('Semua', 'All')}</option><option value="business">Business</option><option value="education">Education</option></select></Field>
+        <Field label="Status"><select value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="all">{t('Semua', 'All')}</option><option value="unconfirmed">{t('Email belum dikonfirmasi', 'Email unconfirmed')}</option>
+          <option value="inactive">{t('Tidak aktif 14 hari', 'Inactive 14 days')}</option><option value="admin">Admin KAS</option></select></Field>
+      </div>
+      <DataTable headers={[t('Pengguna', 'User'),t('Edisi', 'Edition'),'Status',t('Terdaftar', 'Registered'),t('Login terakhir', 'Last sign-in'),
+        t('Aktivitas terakhir', 'Last activity'),t('Perusahaan', 'Companies'),t('Jurnal', 'Journals'),t('Peran', 'Roles'),'']}
+        rows={filtered.map(person => ({ key: person.user_id, cells: [
+          <span className="user-cell"><strong>{person.display_name}</strong><small>{person.email ?? '—'}</small></span>,
+          person.edition === 'education' ? 'Education' : 'Business',
+          <span className="badges">{person.confirmed
+            ? <span className="badge good">{t('Terkonfirmasi', 'Confirmed')}</span>
+            : <span className="badge warn">{t('Belum konfirmasi', 'Unconfirmed')}</span>}
+            {person.admin_level && <span className="badge admin"><ShieldCheck size={13}/>{person.admin_level === 'super_admin' ? 'Super Admin' : 'Admin'}</span>}</span>,
+          time(person.created_at), ago(person.last_sign_in_at), ago(person.last_activity), person.companies, person.journals,
+          person.roles.length ? person.roles.join(', ') : '—',
+          <button className="link-button" onClick={() => setFocus(person.user_id)}>{t('Aktivitas', 'Activity')}</button>,
+        ] }))}/>
+    </section>
+
+    <section className="panel stack">
+      <div className="actions spread"><h2>{focused ? t('Aktivitas ', 'Activity of ') + focused.display_name : t('Aktivitas terbaru (30 hari)', 'Recent activity (30 days)')}</h2>
+        {focused && <button className="secondary" onClick={() => setFocus('')}>{t('Tampilkan semua pengguna', 'Show all users')}</button>}</div>
+      <DataTable headers={[t('Waktu', 'Time'),t('Pengguna', 'User'),t('Jenis', 'Type'),t('Aktivitas', 'Action'),t('Perusahaan', 'Company')]}
+        rows={activity.map((row, index) => ({ key: row.occurred_at + index, cells: [
+          time(row.occurred_at),
+          <span className="user-cell"><strong>{row.display_name ?? '—'}</strong><small>{row.email ?? ''}</small></span>,
+          row.source === 'sesi' ? t('Sesi', 'Session') : t('Transaksi', 'Transaction'),
+          (actionNames[row.action] ? t(...actionNames[row.action]) : row.action)
+            + (row.action === 'view_report' && typeof row.details.report === 'string' ? ' · ' + row.details.report : ''),
+          row.company_name ?? '—',
+        ] }))}/>
+    </section>
+
+    {level === 'super_admin' && <section className="panel stack">
+      <h2><UserPlus size={19}/> {t('Kelola Admin KAS', 'Manage KAS admins')}</h2>
+      <p className="muted">{t('Admin KAS dapat melihat konsol ini (operasional dan layanan). Super Admin juga dapat mengelola admin. Akses jurnal tetap mengikuti keanggotaan perusahaan.',
+        'KAS admins can view this console (operations and support). Super Admins can also manage admins. Journal access still follows company membership.')}</p>
+      <ActionForm label={t('Simpan akses', 'Save access')} onSubmit={async form => {
+        const level = String(form.get('level'))
+        unwrap(await db.rpc('kas_admin_set', { member_email: String(form.get('email') ?? '').trim(), member_level: level === 'none' ? null : level }))
+        refresh()
+      }}><div className="fields">
+        <Field label={t('Email pengguna terdaftar', 'Registered user email')}><input name="email" type="email" required/></Field>
+        <Field label={t('Akses', 'Access')}><select name="level"><option value="admin">Admin KAS</option><option value="super_admin">Super Admin KAS</option>
+          <option value="none">{t('Cabut akses admin', 'Revoke admin access')}</option></select></Field>
+      </div></ActionForm>
+      <DataTable headers={[t('Admin', 'Admin'),t('Level', 'Level')]} rows={people.filter(p => p.is_admin).map(p => ({
+        key: p.user_id, cells: [<span className="user-cell"><strong>{p.display_name}{p.user_id === me ? ' (' + t('Anda', 'you') + ')' : ''}</strong><small>{p.email}</small></span>,
+          p.admin_level === 'super_admin' ? 'Super Admin KAS' : 'Admin KAS'] }))}/>
+    </section>}
+  </div>
+}
