@@ -27,7 +27,7 @@ before(async () => {
     create role anon; create role authenticated; create role service_role;
     create schema auth;
     create table auth.users(id uuid primary key,raw_user_meta_data jsonb,email text,
-      email_confirmed_at timestamptz,created_at timestamptz not null default now(),last_sign_in_at timestamptz);
+      email_confirmed_at timestamptz,created_at timestamptz not null default now(),last_sign_in_at timestamptz,banned_until timestamptz);
     create function auth.uid() returns uuid language sql as $$
       select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
     $$;
@@ -210,4 +210,43 @@ test('owner console: monitoring RPCs are admin-only and admin levels are managed
   await assert.rejects(db.query('select kas_admin_overview()'),/not_allowed/)
   await acting('anon')
   await assert.rejects(db.query('select kas_admin_overview()'),/permission denied/)
+})
+
+test('owner console user management: admins manage regular users only; accounts with data cannot be deleted', async () => {
+  await db.exec('reset role')
+  await db.query("insert into auth.users(id,raw_user_meta_data,email,email_confirmed_at) values('00000000-0000-4000-8000-000000000099','{\"display_name\":\"Spare\"}','spare@example.test',now())")
+  const spare = '00000000-0000-4000-8000-000000000099'
+  await acting('authenticated','owner')
+  await assert.rejects(db.query("select kas_admin_update_user($1,'X','business')",[spare]),/not_allowed/)
+  await acting('authenticated','admin')
+  await db.query("select kas_admin_set('accountant@example.test','admin')")
+  await db.query("select kas_admin_set('viewer@example.test','super_admin')")
+  let list = await rows('select email,manageable,blocked from kas_admin_users()')
+  const flag = email => list.find(u => u.email === email)
+  assert.equal(flag('admin@example.test').manageable,false)
+  assert.equal(flag('accountant@example.test').manageable,true)
+  await acting('authenticated','accountant')
+  list = await rows('select email,manageable,blocked from kas_admin_users()')
+  assert.equal(flag('viewer@example.test').manageable,false)
+  assert.equal(flag('admin@example.test').manageable,false)
+  assert.equal(flag('spare@example.test').manageable,true)
+  await assert.rejects(db.query("select kas_admin_set('other@example.test','admin')"),/not_allowed/)
+  await assert.rejects(db.query('select kas_admin_delete_user($1)',[users.admin]),/not_allowed/)
+  await assert.rejects(db.query('select kas_admin_block_user($1,true)',[users.viewer]),/not_allowed/)
+  await assert.rejects(db.query("select kas_admin_update_user($1,'Hacked','business')",[users.admin]),/not_allowed/)
+  await db.query("select kas_admin_update_user($1,'Spare Renamed','education')",[spare])
+  await db.query('select kas_admin_block_user($1,true)',[spare])
+  list = await rows('select email,manageable,blocked from kas_admin_users()')
+  assert.equal(flag('spare@example.test').blocked,true)
+  await db.query('select kas_admin_block_user($1,false)',[spare])
+  await assert.rejects(db.query('select kas_admin_delete_user($1)',[users.owner]),/user_has_data/)
+  await db.query('select kas_admin_delete_user($1)',[spare])
+  assert.equal((await rows('select * from kas_admin_users() where email=$1',['spare@example.test'])).length,0)
+  const log = await rows("select action from kas_admin_activity(50,$1) where action='admin_action'",[users.accountant])
+  assert.equal(log.length,4)
+  await acting('authenticated','admin')
+  await db.query("select kas_admin_set('accountant@example.test',null)")
+  await db.query("select kas_admin_set('viewer@example.test',null)")
+  await acting('authenticated','owner')
+  await assert.rejects(db.query("select kas_log_activity('admin_action')"),/invalid_event/)
 })
