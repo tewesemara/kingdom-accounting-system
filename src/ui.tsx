@@ -43,6 +43,8 @@ export function ActionForm({ children, onSubmit, label, className }: {
         invalid_closing: t('Jurnal penutup harus bertanggal 31 Desember.', 'Closing entries must be dated December 31.'),
         invalid_original: t('Jurnal ini tidak dapat dibalik atau sudah pernah dibalik.', 'This entry cannot be reversed or was already reversed.'),
         before_opening: t('Tanggal jurnal sebelum saldo awal.', 'The entry date is before the opening balance.'),
+        user_has_data: t('Akun ini sudah memiliki data akuntansi atau keanggotaan, jadi tidak dapat dihapus.', 'This account has accounting data or memberships and cannot be deleted.'),
+        invalid_input: t('Data yang dimasukkan tidak valid.', 'The entered data is invalid.'),
         user_not_found: t('Pengguna dengan email atau ID tersebut belum terdaftar di KAS.', 'No registered KAS user has that email or ID.'),
       }
       setMessage(translated[message] ?? message)

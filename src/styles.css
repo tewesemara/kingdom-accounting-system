@@ -203,3 +203,11 @@ a.secondary{text-decoration:none;color:inherit}
 .owner-main{max-width:1400px;margin:auto;padding:clamp(.9rem,3vw,2.7rem)}
 .owner-heading{display:flex;justify-content:space-between;align-items:end;gap:1rem;flex-wrap:wrap}
 .owner-heading .eyebrow{color:var(--blue)}
+.row-actions{display:flex;align-items:center;gap:.35rem;white-space:nowrap}
+.row-actions .icon-button{min-height:34px;padding:.35rem .5rem}
+.icon-button.danger{color:#a12b25}
+.icon-button.danger:hover{background:#fff0ef}
+.badge.danger{background:#fde8e6;color:#8f241e}
+.edit-user{border:1px solid #b9d3f5;background:var(--sky);border-radius:12px;padding:1rem;display:grid;gap:.6rem}
+.edit-user h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+.nowrap{white-space:nowrap}

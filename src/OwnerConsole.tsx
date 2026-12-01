@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, BookOpen, Building2, Download, GraduationCap, RefreshCw, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BookOpen, Building2, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 
@@ -13,6 +13,7 @@ type PlatformUser = {
   user_id: string; email: string | null; display_name: string; edition: 'business' | 'education'; confirmed: boolean
   created_at: string | null; last_sign_in_at: string | null; last_activity: string | null; companies: number
   journals: number; is_admin: boolean; admin_level: 'super_admin' | 'admin' | null; roles: string[]
+  blocked: boolean; manageable: boolean
 }
 type ActivityRow = {
   occurred_at: string; user_id: string; email: string | null; display_name: string | null; source: string
@@ -30,6 +31,10 @@ const actionNames: Record<string, [string, string]> = {
   journal_adjusting: ['Posting penyesuaian', 'Posted adjusting entry'], journal_closing: ['Posting jurnal penutup', 'Posted closing entry'],
   journal_reversal: ['Posting pembalik', 'Posted reversal'], account_activated: ['Mengaktifkan akun', 'Activated account'],
   account_deactivated: ['Menonaktifkan akun', 'Deactivated account'],
+}
+const adminActions: Record<string, [string, string]> = {
+  user_updated: ['Admin mengubah data pengguna', 'Admin edited a user'], user_blocked: ['Admin menonaktifkan login pengguna', 'Admin blocked a user'],
+  user_unblocked: ['Admin mengaktifkan kembali pengguna', 'Admin unblocked a user'], user_deleted: ['Admin menghapus akun', 'Admin deleted an account'],
 }
 
 function BarChart({ title, data, value, unit }: { title: string; data: Daily[]; value: (row: Daily) => number; unit: string }) {
@@ -69,10 +74,6 @@ function BarChart({ title, data, value, unit }: { title: string; data: Daily[]; 
   </figure>
 }
 
-function csvValue(value: unknown) {
-  const text = value === null || value === undefined ? '' : String(value)
-  return /[",\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text
-}
 
 export function OwnerConsole({ me }: { me: string }) {
   const db = supabase!
@@ -88,6 +89,8 @@ export function OwnerConsole({ me }: { me: string }) {
   const [status, setStatus] = useState('all')
   const [focus, setFocus] = useState<string>('')
   const [days, setDays] = useState(30)
+  const [editing, setEditing] = useState<PlatformUser | null>(null)
+  const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [updated, setUpdated] = useState<Date | null>(null)
@@ -134,16 +137,49 @@ export function OwnerConsole({ me }: { me: string }) {
   }), [people, query, edition, status])
   const focused = people.find(person => person.user_id === focus)
 
-  function exportUsers() {
-    const header = ['name','email','edition','confirmed','registered','last_sign_in','last_activity','companies','journals','roles','admin']
-    const lines = filtered.map(p => [p.display_name,p.email,p.edition,p.confirmed,p.created_at,p.last_sign_in_at,p.last_activity,
-      p.companies,p.journals,p.roles.join(' '),p.admin_level ?? ''].map(csvValue).join(','))
-    const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = `kas-users-${new Date().toISOString().slice(0, 10)}.csv`
-    link.click()
-    URL.revokeObjectURL(link.href)
+  const date = (value: string | null) => value ? new Date(value) : null
+  const describe = (row: ActivityRow) => {
+    if (row.action === 'admin_action') {
+      const action = String(row.details.action ?? '')
+      const target = people.find(p => p.user_id === row.details.target)
+      return (adminActions[action] ? t(...adminActions[action]) : action)
+        + ' · ' + (target?.display_name ?? (typeof row.details.email === 'string' ? row.details.email : t('akun terhapus', 'deleted account')))
+    }
+    return (actionNames[row.action] ? t(...actionNames[row.action]) : row.action)
+      + (row.action === 'view_report' && typeof row.details.report === 'string' ? ' · ' + row.details.report : '')
+  }
+  async function exportExcel() {
+    setExporting(true)
+    try {
+      const { workbook, download } = await import('./excel')
+      const yes = t('Ya', 'Yes'), no = t('Tidak', 'No')
+      const bytes = workbook([
+        { name: t('Pengguna', 'Users'), header: [t('Nama', 'Name'), 'Email', t('Edisi', 'Edition'), t('Email terkonfirmasi', 'Email confirmed'),
+            t('Login diblokir', 'Sign-in blocked'), t('Terdaftar', 'Registered'), t('Login terakhir', 'Last sign-in'), t('Aktivitas terakhir', 'Last activity'),
+            t('Perusahaan', 'Companies'), t('Jurnal', 'Journals'), t('Peran', 'Roles'), 'Admin KAS'],
+          rows: filtered.map(p => [p.display_name, p.email, p.edition === 'education' ? 'Education' : 'Business', p.confirmed ? yes : no,
+            p.blocked ? yes : no, date(p.created_at), date(p.last_sign_in_at), date(p.last_activity), Number(p.companies), Number(p.journals),
+            p.roles.join(', '), p.admin_level === 'super_admin' ? 'Super Admin' : p.admin_level === 'admin' ? 'Admin' : '']) },
+        { name: t('Aktivitas', 'Activity'), header: [t('Waktu', 'Time'), t('Nama', 'Name'), 'Email', t('Jenis', 'Type'), t('Aktivitas', 'Action'), t('Perusahaan', 'Company')],
+          rows: activity.map(row => [date(row.occurred_at), row.display_name, row.email,
+            row.action === 'admin_action' ? 'Admin' : row.source === 'sesi' ? t('Sesi', 'Session') : t('Transaksi', 'Transaction'), describe(row), row.company_name]) },
+      ])
+      download(bytes, `KAS-pengguna-${new Date().toISOString().slice(0, 10)}.xlsx`)
+    } catch (error) { setError(error instanceof Error ? error.message : String(error)) }
+    finally { setExporting(false) }
+  }
+  async function act(run: () => PromiseLike<{ error: { message: string } | null }>, confirmText?: string) {
+    if (confirmText && !window.confirm(confirmText)) return
+    setError('')
+    const { error } = await run()
+    if (error) {
+      const messages: Record<string, string> = {
+        not_allowed: t('Anda tidak berwenang mengelola akun ini.', 'You are not allowed to manage this account.'),
+        user_has_data: t('Akun ini sudah memiliki data akuntansi atau keanggotaan, jadi tidak dapat dihapus. Gunakan Nonaktifkan.',
+          'This account already has accounting data or memberships and cannot be deleted. Use Block instead.'),
+      }
+      setError(messages[error.message] ?? error.message)
+    } else refresh()
   }
 
   if (loading && !overview) return <p role="status">{t('Memuat konsol owner…', 'Loading owner console…')}</p>
@@ -183,7 +219,21 @@ export function OwnerConsole({ me }: { me: string }) {
 
     <section className="panel stack">
       <div className="actions spread"><h2>{t('Pengguna aplikasi', 'App users')} <span className="muted">({filtered.length}/{people.length})</span></h2>
-        <button className="secondary" onClick={exportUsers} disabled={!filtered.length}><Download size={16}/>{t('Ekspor CSV', 'Export CSV')}</button></div>
+        <button className="secondary" onClick={() => void exportExcel()} disabled={exporting || !filtered.length}><FileSpreadsheet size={16}/>{exporting ? t('Menyiapkan…', 'Preparing…') : t('Ekspor Excel', 'Export to Excel')}</button></div>
+      {editing && <section className="edit-user">
+        <h3>{t('Edit pengguna', 'Edit user')} · {editing.email}</h3>
+        <ActionForm key={editing.user_id} label={t('Simpan perubahan', 'Save changes')} onSubmit={async form => {
+          const { error } = await db.rpc('kas_admin_update_user', { target: editing.user_id,
+            new_name: String(form.get('name') ?? '').trim(), new_edition: String(form.get('edition')) })
+          if (error) throw new Error(error.message)
+          setEditing(null)
+          refresh()
+        }}><div className="fields">
+          <Field label={t('Nama tampilan', 'Display name')}><input name="name" defaultValue={editing.display_name} required maxLength={120}/></Field>
+          <Field label={t('Edisi awal', 'Default edition')}><select name="edition" defaultValue={editing.edition}>
+            <option value="business">Business</option><option value="education">Education</option></select></Field>
+        </div><button type="button" className="secondary" onClick={() => setEditing(null)}>{t('Batal', 'Cancel')}</button></ActionForm>
+      </section>}
       <div className="fields">
         <Field label={t('Cari nama atau email', 'Search name or email')}><input type="search" value={query} onChange={e => setQuery(e.target.value)}/></Field>
         <Field label={t('Edisi', 'Edition')}><select value={edition} onChange={e => setEdition(e.target.value)}>
@@ -196,14 +246,29 @@ export function OwnerConsole({ me }: { me: string }) {
         t('Aktivitas terakhir', 'Last activity'),t('Perusahaan', 'Companies'),t('Jurnal', 'Journals'),t('Peran', 'Roles'),'']}
         rows={filtered.map(person => ({ key: person.user_id, cells: [
           <span className="user-cell"><strong>{person.display_name}</strong><small>{person.email ?? '—'}</small></span>,
-          person.edition === 'education' ? 'Education' : 'Business',
+          <span className="nowrap">{person.edition === 'education' ? 'Education' : 'Business'}</span>,
           <span className="badges">{person.confirmed
             ? <span className="badge good">{t('Terkonfirmasi', 'Confirmed')}</span>
             : <span className="badge warn">{t('Belum konfirmasi', 'Unconfirmed')}</span>}
+            {person.blocked && <span className="badge danger"><Ban size={13}/>{t('Diblokir', 'Blocked')}</span>}
             {person.admin_level && <span className="badge admin"><ShieldCheck size={13}/>{person.admin_level === 'super_admin' ? 'Super Admin' : 'Admin'}</span>}</span>,
           time(person.created_at), ago(person.last_sign_in_at), ago(person.last_activity), person.companies, person.journals,
           person.roles.length ? person.roles.join(', ') : '—',
-          <button className="link-button" onClick={() => setFocus(person.user_id)}>{t('Aktivitas', 'Activity')}</button>,
+          <span className="row-actions">
+            <button className="link-button" onClick={() => setFocus(person.user_id)}>{t('Aktivitas', 'Activity')}</button>
+            {person.manageable && <>
+              <button className="icon-button" title={t('Edit', 'Edit')} aria-label={t('Edit ', 'Edit ') + person.display_name}
+                onClick={() => setEditing(person)}><Pencil size={15}/></button>
+              <button className="icon-button" title={person.blocked ? t('Aktifkan kembali', 'Unblock') : t('Nonaktifkan login', 'Block sign-in')}
+                aria-label={(person.blocked ? t('Aktifkan kembali ', 'Unblock ') : t('Nonaktifkan ', 'Block ')) + person.display_name}
+                onClick={() => void act(() => db.rpc('kas_admin_block_user', { target: person.user_id, blocked: !person.blocked }),
+                  person.blocked ? undefined : t(`Nonaktifkan login ${person.display_name}? Data akuntansinya tetap tersimpan.`, `Block ${person.display_name} from signing in? Their accounting data is kept.`))}>
+                {person.blocked ? <RotateCcw size={15}/> : <Ban size={15}/>}</button>
+              <button className="icon-button danger" title={t('Hapus akun', 'Delete account')} aria-label={t('Hapus ', 'Delete ') + person.display_name}
+                onClick={() => void act(() => db.rpc('kas_admin_delete_user', { target: person.user_id }),
+                  t(`Hapus akun ${person.display_name} (${person.email}) secara permanen?`, `Permanently delete ${person.display_name} (${person.email})?`))}><Trash2 size={15}/></button>
+            </>}
+          </span>,
         ] }))}/>
     </section>
 
@@ -214,18 +279,19 @@ export function OwnerConsole({ me }: { me: string }) {
         rows={activity.map((row, index) => ({ key: row.occurred_at + index, cells: [
           time(row.occurred_at),
           <span className="user-cell"><strong>{row.display_name ?? '—'}</strong><small>{row.email ?? ''}</small></span>,
-          row.source === 'sesi' ? t('Sesi', 'Session') : t('Transaksi', 'Transaction'),
-          (actionNames[row.action] ? t(...actionNames[row.action]) : row.action)
-            + (row.action === 'view_report' && typeof row.details.report === 'string' ? ' · ' + row.details.report : ''),
+          row.action === 'admin_action' ? 'Admin' : row.source === 'sesi' ? t('Sesi', 'Session') : t('Transaksi', 'Transaction'),
+          describe(row),
           row.company_name ?? '—',
         ] }))}/>
     </section>
 
-    {level === 'super_admin' && <section className="panel stack">
+    <section className="panel stack">
       <h2><UserPlus size={19}/> {t('Kelola Admin KAS', 'Manage KAS admins')}</h2>
       <p className="muted">{t('Admin KAS dapat melihat konsol ini (operasional dan layanan). Super Admin juga dapat mengelola admin. Akses jurnal tetap mengikuti keanggotaan perusahaan.',
         'KAS admins can view this console (operations and support). Super Admins can also manage admins. Journal access still follows company membership.')}</p>
-      <ActionForm label={t('Simpan akses', 'Save access')} onSubmit={async form => {
+      {level !== 'super_admin' && <p className="notice">{t('Hanya Super Admin yang dapat menambah, mengubah, atau mencabut Admin KAS. Admin KAS juga tidak dapat mengubah atau menghapus akun admin lain.',
+        'Only a Super Admin can add, change, or revoke KAS admins. KAS admins also cannot edit or delete other admin accounts.')}</p>}
+      {level === 'super_admin' && <ActionForm label={t('Simpan akses', 'Save access')} onSubmit={async form => {
         const level = String(form.get('level'))
         unwrap(await db.rpc('kas_admin_set', { member_email: String(form.get('email') ?? '').trim(), member_level: level === 'none' ? null : level }))
         refresh()
@@ -233,10 +299,10 @@ export function OwnerConsole({ me }: { me: string }) {
         <Field label={t('Email pengguna terdaftar', 'Registered user email')}><input name="email" type="email" required/></Field>
         <Field label={t('Akses', 'Access')}><select name="level"><option value="admin">Admin KAS</option><option value="super_admin">Super Admin KAS</option>
           <option value="none">{t('Cabut akses admin', 'Revoke admin access')}</option></select></Field>
-      </div></ActionForm>
+      </div></ActionForm>}
       <DataTable headers={[t('Admin', 'Admin'),t('Level', 'Level')]} rows={people.filter(p => p.is_admin).map(p => ({
         key: p.user_id, cells: [<span className="user-cell"><strong>{p.display_name}{p.user_id === me ? ' (' + t('Anda', 'you') + ')' : ''}</strong><small>{p.email}</small></span>,
           p.admin_level === 'super_admin' ? 'Super Admin KAS' : 'Admin KAS'] }))}/>
-    </section>}
+    </section>
   </div>
 }
