@@ -189,3 +189,17 @@ td{overflow-wrap:anywhere}
 .user-cell{min-width:170px}
 .user-cell small{overflow-wrap:anywhere}
 td .link-button{white-space:nowrap}
+
+/* Owner sign-in and standalone console */
+.landing-footer{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
+a.secondary{text-decoration:none;color:inherit}
+.owner-login{min-height:calc(100vh - 75px);display:grid;place-items:center;padding:2rem 1rem;background:radial-gradient(ellipse at 80% 10%,#2f78d6,#0b3a78 55%,#071f44)}
+.owner-login-card{width:min(430px,100%);background:white;border-radius:18px;padding:clamp(1.3rem,4vw,2.2rem);display:grid;gap:1rem;box-shadow:0 20px 60px #0007}
+.owner-login-card .eyebrow{color:var(--blue);margin:0}
+.owner-login-card h1{font-size:clamp(1.6rem,4vw,2.1rem)}
+.owner-login-card fieldset>.link-button{justify-self:start}
+.owner-badge{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:var(--sky);color:var(--blue)}
+.owner-login-card .back{display:inline-flex;align-items:center;gap:.3rem;justify-self:start}
+.owner-main{max-width:1400px;margin:auto;padding:clamp(.9rem,3vw,2.7rem)}
+.owner-heading{display:flex;justify-content:space-between;align-items:end;gap:1rem;flex-wrap:wrap}
+.owner-heading .eyebrow{color:var(--blue)}
