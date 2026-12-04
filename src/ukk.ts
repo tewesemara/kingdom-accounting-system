@@ -103,3 +103,49 @@ export function ukkDagang(year: number) {
     items,
   }
 }
+
+// Paket latihan akuntansi instansi pemerintah (SAP akrual, PP 71/2010) — Tahap 5b blueprint KAS Education.
+// Kelas harus memakai template "Instansi pemerintah". 8 kasus × 8 + 4 pilihan ganda × 4 + 2 isian × 4 = 88, cek saldo akhir 12.
+export function ukkPemerintah(year: number) {
+  const day = (d: number) => `${year}-01-${String(d).padStart(2, '0')}`
+  const lines = (...entries: [string, string, string][]): Line[] => entries.map(([account_code, debit, credit]) => ({ account_code, debit, credit }))
+  const both = (lo: [string, string], lra: [string, string], amount: string) =>
+    lines([lo[0], amount, '0'], [lo[1], '0', amount], [lra[0], amount, '0'], [lra[1], '0', amount])
+  const tx = (d: number, prompt: string, answer: Line[], kind: 'general' | 'adjusting' = 'general'): PackageItem =>
+    ({ kind: 'case', prompt, tx_date: day(d), points: '8', cp_element: 'F3', entry_kind: kind, answer: { lines: answer } })
+  const items: PackageItem[] = [
+    tx(5, 'Dinas membayar gaji pegawai bulan Januari dari Kas di Kas Daerah Rp120.000.000. Catat jurnal finansial dan jurnal anggaran (LRA).',
+      both(['6-1000', '1-1100'], ['8-1000', '9-1000'], '120000000')),
+    tx(8, 'Bendahara pengeluaran membeli alat tulis kantor yang langsung habis dipakai secara tunai Rp4.500.000.',
+      both(['6-2000', '1-1110'], ['8-2000', '9-1000'], '4500000')),
+    tx(10, 'Dinas membeli 3 unit komputer (belanja modal) dibayar dari Kas di Kas Daerah Rp36.000.000.',
+      both(['1-2100', '1-1100'], ['8-3000', '9-1000'], '36000000')),
+    tx(12, 'Bendahara penerimaan menerima retribusi parkir secara tunai Rp8.000.000.',
+      both(['1-1120', '4-2000'], ['9-1000', '7-2000'], '8000000')),
+    tx(15, 'Diterbitkan surat ketetapan pajak hotel Rp25.000.000 yang belum diterima kasnya.', pair('1-1300', '4-1000', '25000000')),
+    tx(25, 'Bendahara penerimaan menerima pelunasan pajak hotel yang ditetapkan tanggal 15 Januari Rp25.000.000.',
+      lines(['1-1120', '25000000', '0'], ['1-1300', '0', '25000000'], ['9-1000', '25000000', '0'], ['7-1000', '0', '25000000'])),
+    tx(31, 'Penyesuaian 31 Januari: penyusutan komputer bulan Januari Rp750.000.', pair('6-3000', '1-2110', '750000'), 'adjusting'),
+    tx(31, 'Penyesuaian 31 Januari: tagihan listrik bulan Januari Rp3.200.000 belum dibayar (utang belanja).', pair('6-2000', '2-1100', '3200000'), 'adjusting'),
+    { kind: 'choice', prompt: 'Dalam SAP berbasis akrual, Laporan Realisasi Anggaran (LRA) disusun dengan basis…', points: '4', cp_element: 'F3',
+      options: ['Akrual', 'Kas', 'Kas menuju akrual', 'Komitmen'], answer: { choice: 1 } },
+    { kind: 'choice', prompt: 'Laporan yang menyajikan pendapatan-LO, beban, dan surplus/defisit operasional dengan basis akrual adalah…', points: '4', cp_element: 'F3',
+      options: ['Laporan Realisasi Anggaran', 'Laporan Arus Kas', 'Laporan Operasional', 'Laporan Perubahan SAL'], answer: { choice: 2 } },
+    { kind: 'choice', prompt: 'Standar Akuntansi Pemerintahan berbasis akrual ditetapkan dengan…', points: '4', cp_element: 'F3',
+      options: ['PP Nomor 24 Tahun 2005', 'PP Nomor 71 Tahun 2010', 'UU Nomor 17 Tahun 2003', 'PMK Nomor 131 Tahun 2024'], answer: { choice: 1 } },
+    { kind: 'choice', prompt: 'Pada jurnal anggaran pemerintah daerah, akun lawan Belanja adalah…', points: '4', cp_element: 'F3',
+      options: ['Kas di Kas Daerah', 'Beban', 'Estimasi Perubahan SAL', 'Ekuitas'], answer: { choice: 2 } },
+    { kind: 'short', prompt: 'Berapa total realisasi belanja (LRA) bulan Januari? (tulis angka tanpa "Rp")', points: '4', cp_element: 'F3',
+      answer: { accepted: ['160500000', '160.500.000', '160,500,000', 'Rp160.500.000', 'Rp 160.500.000'] } },
+    { kind: 'short', prompt: 'Berapa surplus/(defisit)-LO bulan Januari? Tulis defisit dengan tanda minus, contoh -1250000.', points: '4', cp_element: 'F3',
+      answer: { accepted: ['-95450000', '-95.450.000', '(95.450.000)', '(95450000)', 'defisit 95450000', 'defisit 95.450.000', '-Rp95.450.000'] } },
+  ]
+  return {
+    title: `Latihan Akuntansi Instansi Pemerintah — Dinas Contoh (Januari ${year})`,
+    instructions: 'Catat transaksi Dinas Contoh bulan Januari sesuai SAP berbasis akrual (PP 71/2010). Untuk transaksi kas, buat jurnal finansial (LO/neraca) '
+      + 'dan jurnal anggaran (LRA, berpasangan dengan 9-1000 Estimasi Perubahan SAL) dalam satu jurnal. Perusahaan latihan harus memakai template Instansi pemerintah. '
+      + 'Hasilnya dapat dilihat di menu Keuangan › Instansi pemerintah (LRA, LO, Perubahan Ekuitas, Neraca).',
+    final_points: '12',
+    items,
+  }
+}

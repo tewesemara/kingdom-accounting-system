@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
 import { Ledgers, type LedgerSection } from './Ledgers'
 import { Finance, type FinanceSection } from './Finance'
 import { Tahap5, type Tahap5Section } from './Tahap5'
+import { Government } from './Government'
 import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
@@ -24,6 +25,7 @@ const links = [
   ['pettycash','Kas kecil','Petty cash',Receipt,'finance'], ['bankrec','Rekonsiliasi bank','Bank reconciliation',Banknote,'finance'],
   ['assets','Aset tetap','Fixed assets',Building2,'finance'], ['longterm','Utang jangka panjang','Long-term liabilities',Landmark,'finance'],
   ['costing','Manufaktur','Manufacturing',Factory,'finance'], ['tax','Perpajakan','Taxation',Percent,'finance'],
+  ['government','Instansi pemerintah','Government entity',SchoolIcon,'finance'],
   ['periods','Periode','Periods',CalendarDays,'settings'],
   ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['companyinfo','Informasi perusahaan','Company information',Building2,'settings'],
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
@@ -48,6 +50,7 @@ export const roleNames: Record<string, [string,string]> = {
 // Template akun yang dipakai kurikulum AKL: perusahaan jasa, dagang, dan manufaktur.
 const templateNames: Record<string, [string, string]> = {
   service: ['Perusahaan jasa', 'Service company'], trading: ['Perusahaan dagang', 'Trading company'], manufacturing: ['Perusahaan manufaktur', 'Manufacturing company'],
+  government: ['Instansi pemerintah (SAP)', 'Government entity (SAP)'],
 }
 function Templates() {
   const t = useT()
@@ -225,7 +228,7 @@ export function Workspace({ user }: { user: string }) {
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
   const visible = links
-  const accountingSection = !['home','company','companyinfo','school','tasks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section)
+  const accountingSection = !['home','company','companyinfo','school','tasks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -294,7 +297,8 @@ export function Workspace({ user }: { user: string }) {
       {ledgerSections.includes(section) && current && <Ledgers key={currentId + ':' + section} company={currentId} section={section as LedgerSection} canPost={canPost}/>}
       {financeSections.includes(section) && current && <Finance key={currentId + ':' + section} company={currentId} section={section as FinanceSection} canPost={canPost}/>}
       {tahap5Sections.includes(section) && current && <Tahap5 key={currentId + ':' + section} company={currentId} section={section as Tahap5Section} canPost={canPost}/>}
-      {(cycleSections.includes(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section)) && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
+      {section === 'government' && current && <Government key={currentId} company={currentId} template={current.template} canPost={canPost}/>}
+      {(cycleSections.includes(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government') && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
       {accountingSection && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
         : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat perusahaan baru.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>)}

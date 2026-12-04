@@ -15,6 +15,9 @@ const templates: { key: string; id: [string, string]; en: [string, string]; acco
   { key: 'manufacturing', id: ['Perusahaan manufaktur', 'Untuk usaha yang mengolah bahan baku menjadi barang jadi.'],
     en: ['Manufacturing company', 'For businesses that turn raw materials into finished goods.'],
     accounts: ['1-1710 Persediaan Bahan Baku', '1-1720 Persediaan Barang Dalam Proses', '1-1700 Persediaan Barang Jadi', '5-2000 Biaya Tenaga Kerja Langsung', '5-3000 Biaya Overhead Pabrik'] },
+  { key: 'government', id: ['Instansi pemerintah (SAP)', 'Untuk dinas/SKPD: akun LO berbasis akrual dan akun LRA (pendapatan-LRA, belanja) sesuai SAP PP 71/2010.'],
+    en: ['Government entity (SAP)', 'For agencies: accrual LO accounts and budgetary LRA accounts under SAP (PP 71/2010).'],
+    accounts: ['1-1110 Kas di Bendahara Pengeluaran', '4-2000 Pendapatan Retribusi-LO', '6-2000 Beban Barang dan Jasa', '7-2000 Pendapatan Retribusi-LRA', '8-2000 Belanja Barang dan Jasa', '9-1000 Estimasi Perubahan SAL'] },
 ]
 const steps: [string, string][] = [['Informasi perusahaan', 'Company information'], ['Informasi akuntansi', 'Accounting information'],
   ['Daftar akun', 'Accounts list'], ['Konfirmasi', 'Confirmation']]
