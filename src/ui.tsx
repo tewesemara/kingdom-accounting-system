@@ -39,6 +39,8 @@ export function errorText(t: (id: string, en: string) => string, message: string
     not_submitted: t('Siswa belum mengumpulkan tugas ini.', 'The student has not submitted this assignment.'),
     exam_not_started: t('Tekan Mulai ujian terlebih dahulu.', 'Press Start exam first.'),
     time_up: t('Waktu ujian sudah habis.', 'The exam time is up.'),
+    invalid_contact: t('Pelanggan atau pemasok tidak ditemukan di perusahaan ini.', 'The customer or supplier does not belong to this company.'),
+    insufficient_stock: t('Persediaan tidak cukup untuk dikeluarkan pada tanggal tersebut.', 'Not enough stock on hand to issue on that date.'),
   }
   return translated[message] ?? message
 }

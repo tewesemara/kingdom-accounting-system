@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
+import { Ledgers, type LedgerSection } from './Ledgers'
 import { CommandCentre } from './CommandCentre'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT } from './ui'
@@ -15,12 +16,14 @@ const links = [
   ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'reports'],
   ['income','Laba rugi','Income statement',FileChartColumn,'reports'], ['equity','Perubahan ekuitas','Changes in equity',FileChartColumn,'reports'],
   ['balance','Neraca','Balance sheet',FileChartColumn,'reports'], ['cashflow','Arus kas','Cash flow',FileChartColumn,'reports'],
+  ['contacts','Buku pembantu','Subsidiary ledgers',Users,'trading'], ['specialjournal','Jurnal khusus','Special journals',BookOpen,'trading'],
+  ['inventory','Kartu persediaan','Stock cards',Package,'trading'],
   ['periods','Periode','Periods',CalendarDays,'settings'],
   ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['company','Sekolah baru','New school',Plus,'settings'],
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
 ] as const
 const groups: Record<string, [string, string]> = {
-  main: ['', ''], education: ['Kelas', 'Classroom'], accounts: ['Accounts', 'Accounts'], reports: ['Reports', 'Reports'],
+  main: ['', ''], education: ['Kelas', 'Classroom'], accounts: ['Accounts', 'Accounts'], reports: ['Reports', 'Reports'], trading: ['Dagang', 'Trading'],
   settings: ['Settings & Utilities', 'Settings & Utilities'],
 }
 type Section = typeof links[number][0]
@@ -29,6 +32,7 @@ type Membership = { company_id: string; role_id: string }
 type Profile = { display_name: string }
 const reports: Section[] = ['trial', 'income', 'balance', 'ledger', 'worksheet', 'equity', 'cashflow']
 const cycleSections: Section[] = ['worksheet', 'equity', 'cashflow']
+const ledgerSections: Section[] = ['contacts', 'specialjournal', 'inventory']
 const uuidPattern = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const get = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 export const roleNames: Record<string, [string,string]> = {
@@ -202,7 +206,7 @@ export function Workspace({ user }: { user: string }) {
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
   const visible = links
-  const accountingSection = !['home','company','school','tasks'].includes(section) && !cycleSections.includes(section)
+  const accountingSection = !['home','company','school','tasks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section)
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -278,7 +282,8 @@ export function Workspace({ user }: { user: string }) {
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} classes={classes} refresh={refresh}/>}
       {cycleSections.includes(section) && current && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
-      {cycleSections.includes(section) && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
+      {ledgerSections.includes(section) && current && <Ledgers key={currentId + ':' + section} company={currentId} section={section as LedgerSection} canPost={canPost}/>}
+      {(cycleSections.includes(section) || ledgerSections.includes(section)) && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
       {accountingSection && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
         : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat sekolah.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buka pengaturan','Open setup')}</button></div></div>)}

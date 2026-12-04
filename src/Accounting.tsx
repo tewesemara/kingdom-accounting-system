@@ -32,8 +32,10 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   return rows
 }
 
-type Line = { key: string; account_code: string; debit: string; credit: string }
-const newLine = (): Line => ({ key: crypto.randomUUID(), account_code: '', debit: '', credit: '' })
+type Line = { key: string; account_code: string; debit: string; credit: string; contact_id: string }
+const newLine = (): Line => ({ key: crypto.randomUUID(), account_code: '', debit: '', credit: '', contact_id: '' })
+// Baris akun kontrol piutang (1-13xx) memakai pelanggan, utang usaha (2-11xx) memakai pemasok.
+const contactKind = (code: string) => code.startsWith('1-13') ? 'customer' : code.startsWith('2-11') ? 'supplier' : null
 const validAmount = /^[0-9]{1,18}([.,][0-9]{1,2})?$/
 const normalizeAmount = (amount: string) => (amount || '0').replace(',', '.')
 
@@ -45,10 +47,17 @@ export function JournalForm({ company, accounts, onChange, initialKind = 'genera
   const [lines, setLines] = useState(() => [newLine(), newLine()])
   const [request, setRequest] = useState(() => crypto.randomUUID())
   const [kind, setKind] = useState(initialKind)
+  const [contacts, setContacts] = useState<{ id: string; kind: string; code: string; name: string }[]>([])
+  useEffect(() => {
+    let live = true
+    void supabase!.from('contacts').select('id,kind,code,name').eq('company_id', company).order('code')
+      .then(r => { if (live && !r.error) setContacts(r.data ?? []) })
+    return () => { live = false }
+  }, [company])
   const total = (side: 'debit' | 'credit') => lines.reduce((sum, line) => (
     line[side] && validAmount.test(line[side]) ? sum + cents(normalizeAmount(line[side])) : sum
   ), 0n)
-  const update = (key: string, field: 'account_code' | 'debit' | 'credit', value: string) => {
+  const update = (key: string, field: 'account_code' | 'debit' | 'credit' | 'contact_id', value: string) => {
     setLines(current => current.map(line => line.key === key ? { ...line, [field]: value } : line))
   }
   return <ActionForm label={t('Posting jurnal', 'Post journal')} onSubmit={async form => {
@@ -62,6 +71,7 @@ export function JournalForm({ company, accounts, onChange, initialKind = 'genera
     unwrap(await supabase!.rpc('kas_post_entry', { target: company, request_id: request, booked_on: formText(form, 'date'),
       description: formText(form, 'memo'), items: lines.map(line => ({
         account_code: line.account_code, debit: normalizeAmount(line.debit), credit: normalizeAmount(line.credit),
+        ...(contactKind(line.account_code) && line.contact_id ? { contact_id: line.contact_id } : {}),
       })), entry_kind: kind }))
     setLines([newLine(), newLine()])
     setRequest(crypto.randomUUID())
@@ -78,6 +88,9 @@ export function JournalForm({ company, accounts, onChange, initialKind = 'genera
         <option value="">{t('Pilih akun', 'Choose account')}</option>{accounts.filter(postable).map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name, a.name_en)}</option>)}</select></Field>
       <Field label={t('Debit', 'Debit')}><input inputMode="decimal" value={line.debit} onChange={e => update(line.key, 'debit', e.target.value)} placeholder="0"/></Field>
       <Field label={t('Kredit', 'Credit')}><input inputMode="decimal" value={line.credit} onChange={e => update(line.key, 'credit', e.target.value)} placeholder="0"/></Field>
+      {contactKind(line.account_code) && contacts.some(c => c.kind === contactKind(line.account_code)) && <Field label={contactKind(line.account_code) === 'customer' ? t('Pelanggan', 'Customer') : t('Pemasok', 'Supplier')}>
+        <select value={line.contact_id} onChange={e => update(line.key, 'contact_id', e.target.value)}><option value="">—</option>
+          {contacts.filter(c => c.kind === contactKind(line.account_code)).map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></Field>}
       <button className="icon-button" type="button" disabled={lines.length <= 2} aria-label={t('Hapus baris', 'Remove line') + ' ' + (index + 1)}
         onClick={() => setLines(current => current.filter(item => item.key !== line.key))}><Trash2 size={17}/></button>
     </div>)}

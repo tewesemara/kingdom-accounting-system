@@ -11,7 +11,8 @@ KAS fokus sebagai aplikasi praktik akuntansi untuk SMK program keahlian Akuntans
 | 1. Fokus Education | Business dihapus; label elemen CP dan laporan capaian; tingkat dan tahun ajaran kelas; impor siswa dari daftar email | Selesai (V0.3) |
 | 2. Asesmen | Ujian berwaktu, bank soal per elemen, ekspor nilai ke Excel | Selesai (V0.4) |
 | 3. Siklus jasa lengkap | Kertas kerja, perubahan ekuitas, arus kas, latihan mandiri, simulasi UKK jasa | Selesai (V0.5) |
-| 4. Dagang dan keuangan | Jurnal khusus, buku pembantu, persediaan dan HPP, kas kecil, rekonsiliasi bank, aset tetap, utang jangka panjang | Berikutnya |
+| 4a. Dagang | Akun dagang (pembelian, retur, potongan, beban angkut), kas kecil, pelanggan dan pemasok, buku pembantu piutang/utang, jurnal khusus, kartu persediaan FIFO dan rata-rata | Selesai (V0.6) |
+| 4b. Keuangan | Dana kas kecil, rekonsiliasi bank, aset tetap dan penyusutan, utang jangka panjang, simulasi UKK dagang | Berikutnya |
 | 5. Manufaktur dan pajak | Harga pokok pesanan dan proses, akuntansi instansi pemerintah, PPh, PPN, KUP | Direncanakan |
 | 6. Uji coba dan rilis 1.0 | Sekolah percontohan, simulasi TKA AKL, domain kas.kingdombali.com | Direncanakan |
 
@@ -21,7 +22,7 @@ KAS fokus sebagai aplikasi praktik akuntansi untuk SMK program keahlian Akuntans
 | --- | --- | --- |
 | E1–E4 | Dasar-dasar AKL fase E (nama elemen perlu dicocokkan dengan dokumen resmi) | Soal pilihan ganda dan isian |
 | F1 | Ekonomi bisnis dan administrasi umum | Soal pilihan ganda dan isian |
-| F2 | Akuntansi perusahaan jasa, dagang, dan manufaktur | Perusahaan latihan dan studi kasus jurnal; dagang dan manufaktur di Tahap 4–5 |
+| F2 | Akuntansi perusahaan jasa, dagang, dan manufaktur | Perusahaan latihan dan studi kasus jurnal; dagang (buku pembantu, jurnal khusus, persediaan) sejak V0.6; manufaktur di Tahap 5 |
 | F3 | Akuntansi lembaga/instansi pemerintah | Tahap 5 |
 | F4 | Akuntansi keuangan | Tahap 4 |
 | F5 | Komputer akuntansi | Seluruh aplikasi KAS |
