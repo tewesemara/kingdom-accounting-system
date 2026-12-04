@@ -60,8 +60,8 @@ test('exam settings are locked after publishing and need a duration', async () =
 test('students must start the exam, and answers stop after the time is up', async () => {
   await acting('ani')
   await assert.rejects(db.query("select kas_answer_save($1,'{}')",[exam]),/exam_not_started/)
-  const began = await scalar('select kas_exam_start($1)',[exam])
-  assert.equal(await scalar('select kas_exam_start($1)',[exam]),began)
+  const began = await scalar('select kas_exam_start($1)::text',[exam])
+  assert.equal(await scalar('select kas_exam_start($1)::text',[exam]),began)
   await db.query('select kas_answer_save($1,$2)',[exam,JSON.stringify({ 2:{ choice:0 } })])
   await acting('budi')
   await db.query('select kas_exam_start($1)',[exam])
