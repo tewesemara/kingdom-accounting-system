@@ -14,7 +14,7 @@ npm run build
 npm run preview
 ```
 
-Untuk proyek kosong, terapkan migrasi di `supabase/migrations` secara berurutan. Keempat migrasi sudah tercatat pada proyek KAS hosted dengan versi yang sama dengan nama berkasnya (`20261130142247`, `20261201005711`, `20261201020707`, `20261201025020`). Migrasi `20261201033544` (manajemen pengguna) dan `20261204100659` (tugas dan penilaian) juga sudah tercatat pada proyek hosted. Migrasi 007 (Tahap 1 Education) dan 008 (penghapusan Business) harus diterapkan sebelum kode versi ini dipakai. Gunakan proyek KAS untuk setiap operasi migrasi, pengujian, dan konfigurasi. Dua variabel Vite sengaja terbaca browser. Simpan kata sandi, service-role key, dan secret key di luar frontend, riwayat Git, serta artefak.
+Untuk proyek kosong, terapkan migrasi di `supabase/migrations` secara berurutan. Keempat migrasi sudah tercatat pada proyek KAS hosted dengan versi yang sama dengan nama berkasnya (`20261130142247`, `20261201005711`, `20261201020707`, `20261201025020`). Migrasi `20261201033544` (manajemen pengguna) dan `20261204100659` (tugas dan penilaian) juga sudah tercatat pada proyek hosted. Migrasi `20261204113302` (Tahap 1 Education) dan `20261204113349` (penghapusan Business) juga sudah tercatat pada proyek hosted. Gunakan proyek KAS untuk setiap operasi migrasi, pengujian, dan konfigurasi. Dua variabel Vite sengaja terbaca browser. Simpan kata sandi, service-role key, dan secret key di luar frontend, riwayat Git, serta artefak.
 
 ## Penggunaan
 
