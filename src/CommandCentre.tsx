@@ -4,15 +4,16 @@ import { supabase, today, unwrap, type Trial } from './data'
 import { cents, formatMoney } from './money'
 import { Language, Notice, useT } from './ui'
 
-type Target = 'accounts' | 'journal' | 'ledger' | 'trial' | 'income' | 'balance' | 'periods' | 'audit'
+type Target = 'accounts' | 'journal' | 'ledger' | 'trial' | 'income' | 'balance' | 'periods' | 'audit' | 'worksheet' | 'equity' | 'cashflow'
 type Centre = { icon: LucideIcon; id: string; en: string; items: [string, string, Target?][]; version?: string }
 // Modul mengikuti rencana rilis Blueprint KAS Education (Tahap 3-5).
 const centres: Centre[] = [
   { icon: BookOpen, id: 'Akun dan jurnal', en: 'Accounts and journals', items: [['Daftar akun', 'Accounts list', 'accounts'], ['Catat jurnal', 'Record journal entry', 'journal'],
     ['Buku besar', 'General ledger', 'ledger'], ['Neraca saldo', 'Trial balance', 'trial']] },
-  { icon: BarChart3, id: 'Laporan keuangan', en: 'Financial statements', items: [['Laba rugi', 'Income statement', 'income'], ['Neraca', 'Balance sheet', 'balance'], ['Neraca saldo', 'Trial balance', 'trial']] },
+  { icon: BarChart3, id: 'Laporan keuangan', en: 'Financial statements', items: [['Laba rugi', 'Income statement', 'income'], ['Perubahan ekuitas', 'Changes in equity', 'equity'],
+    ['Neraca', 'Balance sheet', 'balance'], ['Arus kas', 'Cash flow', 'cashflow']] },
   { icon: Wrench, id: 'Pengaturan', en: 'Settings', items: [['Periode dan penguncian', 'Periods and locking', 'periods'], ['Jejak audit', 'Audit trail', 'audit']] },
-  { icon: FileChartColumn, id: 'Kertas kerja', en: 'Worksheet', version: 'Tahap 3', items: [['Neraca lajur', 'Worksheet'], ['Perubahan ekuitas', 'Changes in equity'], ['Arus kas', 'Cash flow']] },
+  { icon: FileChartColumn, id: 'Kertas kerja', en: 'Worksheet', items: [['Neraca lajur (kertas kerja)', 'Worksheet', 'worksheet'], ['Neraca saldo', 'Trial balance', 'trial']] },
   { icon: Receipt, id: 'Perusahaan dagang', en: 'Trading company', version: 'Tahap 4', items: [['Jurnal khusus', 'Special journals'], ['Buku pembantu piutang/utang', 'Receivable/payable ledgers']] },
   { icon: Boxes, id: 'Persediaan', en: 'Inventory', version: 'Tahap 4', items: [['Kartu persediaan', 'Inventory cards'], ['FIFO / rata-rata', 'FIFO / average'], ['HPP', 'Cost of goods sold']] },
   { icon: Landmark, id: 'Kas dan bank', en: 'Cash and bank', version: 'Tahap 4', items: [['Kas kecil', 'Petty cash'], ['Rekonsiliasi bank', 'Bank reconciliation']] },

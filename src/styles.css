@@ -230,3 +230,6 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .exam-timer.warn{background:#fff3dc;color:#7a4a05}
 .exam-start{padding:1rem;border:1px solid var(--border);border-radius:12px;background:#f5f7fb}
 .bank{padding:1rem;border:1px solid var(--border);border-radius:12px;background:#fbfcfe}
+.worksheet table{font-size:.8rem}
+.worksheet th,.worksheet td{padding:.45rem .5rem;white-space:nowrap}
+.worksheet thead th{text-align:center}

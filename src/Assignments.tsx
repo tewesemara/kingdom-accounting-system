@@ -2,14 +2,15 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus, Trash2 } from 'lucide-react'
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
+import { ukkJasa } from './ukk'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
-  mode: 'task' | 'exam'; duration_minutes: number | null; shuffle: boolean }
+  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean }
 const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle'
 type ItemKind = 'case' | 'choice' | 'short'
-type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null }
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting' }
 type KeyLine = { account_code: string; debit: string; credit: string }
 type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; accepted?: string[] } }
 type Answer = { lines?: KeyLine[]; choice?: number; text?: string }
@@ -25,12 +26,12 @@ type Result = {
   started_at: string | null
 }
 type BankRow = { id: string; owner_id: string; kind: ItemKind; cp_element: string | null; prompt: string; item: Payload; shared: boolean; created_at: string }
-type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]
+type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'
   answer: { lines?: KeyLine[]; choice?: number; accepted?: string[] } }
 type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
   key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
-  options: string[]; choice: number; accepted: string; cp_element: string
+  options: string[]; choice: number; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'
 }
 type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
@@ -45,19 +46,19 @@ const fromLines = (lines: Line[]): KeyLine[] => lines
   .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
 const newDraft = (kind: ItemKind): Draft => ({
   key: crypto.randomUUID(), kind, prompt: '', points: kind === 'case' ? '10' : '5', tx_date: '', lines: [newLine(), newLine()],
-  options: ['', '', '', ''], choice: 0, accepted: '', cp_element: '',
+  options: ['', '', '', ''], choice: 0, accepted: '', cp_element: '', entry_kind: 'general',
 })
-const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element'
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind'
 const toPayload = (d: Draft): Payload => ({
   kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
-  ...(d.kind === 'case' ? { tx_date: d.tx_date, answer: { lines: fromLines(d.lines) } } : {}),
+  ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, answer: { lines: fromLines(d.lines) } } : {}),
   ...(d.kind === 'choice' ? { options: d.options.map(o => o.trim()).filter(Boolean), answer: { choice: d.choice } } : {}),
   ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
 } as Payload)
 const fromPayload = (p: Payload): Draft => ({
   key: crypto.randomUUID(), kind: p.kind, prompt: p.prompt, points: String(Number(p.points)), tx_date: p.tx_date ?? '',
   lines: toLines(p.answer.lines), options: p.options?.length ? [...p.options] : ['', '', '', ''], choice: p.answer.choice ?? 0,
-  accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '',
+  accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general',
 })
 // Urutan acak yang tetap untuk satu siswa (ujian dengan opsi acak).
 function seeded(seed: string) {
@@ -159,7 +160,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
   const [instructions, setInstructions] = useState(assignment?.instructions ?? '')
   const [due, setDue] = useState(assignment?.due_at ? toLocalInput(assignment.due_at) : '')
   const [finalPoints, setFinalPoints] = useState(assignment ? String(Number(assignment.final_points)) : '10')
-  const [mode, setMode] = useState<'task' | 'exam'>(assignment?.mode ?? 'task')
+  const [mode, setMode] = useState<Assignment['mode']>(assignment?.mode ?? 'task')
   const [minutes, setMinutes] = useState(String(assignment?.duration_minutes ?? 60))
   const [shuffle, setShuffle] = useState(assignment?.shuffle ?? false)
   const [picking, setPicking] = useState(false)
@@ -191,7 +192,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
             return {
               key: crypto.randomUUID(), kind: item.kind, prompt: item.prompt, points: String(Number(item.points)),
               tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
-              choice: key.choice ?? 0, accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '',
+              choice: key.choice ?? 0, accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general',
             }
           }))
           setReady(true)
@@ -227,9 +228,10 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
     }}>
       <div className="fields">
         <Field label={t('Judul', 'Title')}><input required maxLength={160} value={title} onChange={e => setTitle(e.target.value)}/></Field>
-        <Field label={t('Jenis', 'Type')}><select value={mode} onChange={e => setMode(e.target.value as 'task' | 'exam')}>
+        <Field label={t('Jenis', 'Type')}><select value={mode} onChange={e => setMode(e.target.value as Assignment['mode'])}>
           <option value="task">{t('Tugas (tanpa batas durasi)', 'Assignment (no time limit)')}</option>
-          <option value="exam">{t('Ujian berwaktu', 'Timed exam')}</option></select></Field>
+          <option value="exam">{t('Ujian berwaktu', 'Timed exam')}</option>
+          <option value="practice">{t('Latihan mandiri (boleh diulang)', 'Self-practice (retryable)')}</option></select></Field>
         {mode === 'exam' && <Field label={t('Durasi ujian (menit)', 'Exam duration (minutes)')}><input type="number" min={5} max={600} required value={minutes} onChange={e => setMinutes(e.target.value)}/></Field>}
         <Field label={t('Batas waktu (opsional)', 'Deadline (optional)')}><input type="datetime-local" value={due} onChange={e => setDue(e.target.value)}/></Field>
         <Field label={t('Poin cek hasil akhir (saldo per akun)', 'Final result check points (balance per account)')}>
@@ -237,6 +239,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
       </div>
       <label className="choice"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)}/>
         <span>{t('Acak urutan soal dan pilihan jawaban untuk setiap siswa', 'Shuffle question and option order for each student')}</span></label>
+      {mode === 'practice' && <p className="muted">{t('Latihan mandiri: kunci jawaban langsung terlihat setelah siswa mengumpulkan, siswa boleh mengulang, dan jurnal tidak diposting ke buku besar perusahaan latihan.',
+        'Self-practice: the answer key shows right after submitting, students may retry, and journals are not posted to the practice company ledger.')}</p>}
       {mode === 'exam' && <p className="muted">{t('Waktu siswa dihitung sejak menekan Mulai. Jawaban tersimpan otomatis dan dikumpulkan saat waktu habis atau saat ujian ditutup.',
         'Each student\'s time starts when they press Start. Answers autosave and are submitted when time runs out or when the exam is closed.')}</p>}
       <Field label={t('Petunjuk untuk siswa', 'Instructions for students')}><textarea rows={3} maxLength={4000} value={instructions} onChange={e => setInstructions(e.target.value)}/></Field>
@@ -247,6 +251,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
             {(Object.keys(kindNames) as ItemKind[]).map(k => <option key={k} value={k}>{t(...kindNames[k])}</option>)}</select></Field>
           <Field label={t('Poin', 'Points')}><input inputMode="decimal" required value={d.points} onChange={e => change(d.key, { points: e.target.value })}/></Field>
           {d.kind === 'case' && <Field label={t('Tanggal transaksi', 'Transaction date')}><input type="date" required value={d.tx_date} onChange={e => change(d.key, { tx_date: e.target.value })}/></Field>}
+          {d.kind === 'case' && <Field label={t('Jenis jurnal', 'Journal type')}><select value={d.entry_kind} onChange={e => change(d.key, { entry_kind: e.target.value as Draft['entry_kind'] })}>
+            <option value="general">{t('Jurnal umum', 'General journal')}</option><option value="adjusting">{t('Jurnal penyesuaian', 'Adjusting entry')}</option></select></Field>}
           <CpSelect value={d.cp_element} elements={elements} onChange={v => change(d.key, { cp_element: v })}/>
         </div>
         <Field label={d.kind === 'case' ? t('Transaksi', 'Transaction') : t('Pertanyaan', 'Question')}>
@@ -534,6 +540,21 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
           {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.academic_year ? ` (${c.academic_year})` : ''}</option>)}</select></Field>
         <button className="secondary" type="button" onClick={() => setMode({ view: 'bank' })}><Library size={16}/>{t('Bank soal', 'Question bank')}</button>
         <button className="secondary" type="button" onClick={() => setMode({ view: 'cp' })}>{t('Capaian per elemen', 'Achievement by element')}</button>
+        <button className="secondary" type="button" onClick={() => void act(async () => {
+          if (!window.confirm(t('Buat draf ujian "Simulasi UKK Perusahaan Jasa" (20 soal, 120 menit) untuk kelas ini? Draf masih bisa diubah sebelum diterbitkan.',
+            'Create a draft "Service company UKK simulation" exam (20 questions, 120 minutes) for this class? The draft can still be edited before publishing.')))
+            return { data: null, error: null }
+          const practice = unwrap(await db.from('companies').select('id').eq('practice_class', classroom).limit(1)) as { id: string }[]
+          let year = new Date().getFullYear()
+          if (practice.length) {
+            const years = unwrap(await db.from('fiscal_years').select('year').eq('company_id', practice[0].id).order('year', { ascending: false }).limit(1)) as { year: number }[]
+            if (years.length) year = years[0].year
+          }
+          const pkg = ukkJasa(year)
+          const id = unwrap(await db.rpc('kas_assignment_save', { target: null, classroom, assignment_title: pkg.title, body: pkg.instructions,
+            due: null, final_check: pkg.final_points, items: pkg.items })) as string
+          return db.rpc('kas_assignment_mode', { target: id, new_mode: 'exam', minutes: 120, shuffled: false })
+        })}>{t('Paket UKK jasa', 'Service UKK package')}</button>
         <button className="primary" type="button" onClick={() => setMode({ view: 'edit', assignment: null })}><Plus size={16}/>{t('Tugas baru', 'New assignment')}</button>
       </div>
     </div>
@@ -541,7 +562,8 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
     <DataTable headers={[t('Judul', 'Title'), t('Jenis', 'Type'), t('Status', 'Status'), t('Batas waktu', 'Deadline'), t('Aksi', 'Actions')]}
       rows={list.map(a => ({ key: a.id, cells: [
         a.title,
-        a.mode === 'exam' ? <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span> : t('Tugas', 'Assignment'),
+        a.mode === 'exam' ? <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span>
+          : a.mode === 'practice' ? <span className="badge good">{t('Latihan mandiri', 'Self-practice')}</span> : t('Tugas', 'Assignment'),
         <span className={badgeClass(a.status)}>{t(...statusNames[a.status])}</span>,
         a.due_at ? new Date(a.due_at).toLocaleString() : '—',
         <div className="actions">
@@ -721,8 +743,16 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       {submission!.final_earned !== null && <div><span>{t('Cek hasil akhir', 'Final check')}</span><strong>{Number(submission!.final_earned)} / {Number(assignment.final_points)}</strong></div>}
     </div>}
     {done && showScores && submission!.teacher_note && <Notice>{t('Catatan guru', 'Teacher note')}: {submission!.teacher_note}</Notice>}
-    {done && <Notice>{t('Jawaban jurnal Anda sudah diposting ke perusahaan latihan — lihat di Buku besar dan Neraca saldo.',
-      'Your journal answers were posted to your practice company — see the General ledger and Trial balance.')}</Notice>}
+    {done && assignment.mode !== 'practice' && <Notice>{t('Jawaban jurnal Anda sudah diposting ke perusahaan latihan — lihat di Buku besar, Kertas kerja, dan laporan keuangan.',
+      'Your journal answers were posted to your practice company — see the General ledger, Worksheet, and financial statements.')}</Notice>}
+    {done && assignment.mode === 'practice' && assignment.status === 'published' && <div className="actions">
+      <Notice>{t('Latihan mandiri: bandingkan jawaban Anda dengan kunci di setiap soal, lalu ulangi bila perlu.', 'Self-practice: compare your answers with the key on each question, then retry if needed.')}</Notice>
+      <AsyncButton label={t('Ulangi latihan', 'Retry practice')} done="" run={async () => {
+        if (!window.confirm(t('Ulangi latihan? Jawaban dan nilai sebelumnya dihapus.', 'Retry? Your previous answers and score are cleared.'))) return false
+        unwrap(await db.rpc('kas_practice_retry', { target: assignment.id }))
+        setVersion(v => v + 1)
+        return false
+      }}/></div>}
     {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.map((item, position) => {
       const no = String(item.item_no)
       const s = showScores ? scoreOf(item.item_no) : undefined
@@ -730,7 +760,8 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       return <fieldset className="question" key={no}>
         <legend>{t('Soal', 'Question')} {assignment.shuffle ? position + 1 : no} · {t(...kindNames[item.kind])}{item.cp_element ? ` · ${item.cp_element}` : ''} · {Number(item.points)} {t('poin', 'pts')}
           {s && <> {' '}<span className={s.correct ? 'badge good' : Number(s.earned) > 0 ? 'badge warn' : 'badge danger'}>{Number(s.earned)} / {Number(s.possible)}</span></>}</legend>
-        <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}{item.prompt}</p>
+        <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}
+          {item.kind === 'case' && item.entry_kind === 'adjusting' && <span className="badge warn">{t('Jurnal penyesuaian', 'Adjusting entry')}</span>} {item.prompt}</p>
         {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open}
           setLines={next => setLines(current => ({ ...current, [no]: next }))}/>}
         {item.kind === 'choice' && <div className="stack">{optionOrder(item).map((i, shown) => <label className="choice" key={i}>
@@ -801,7 +832,8 @@ function StudentView({ user, classes }: { user: string; classes: Classroom[] }) 
         const hidden = a.mode === 'exam' && a.status !== 'closed'
         const grade = !hidden && s?.status === 'submitted' && s.max_score && Number(s.max_score) > 0
           ? (s.teacher_grade !== null ? Number(s.teacher_grade) : Math.round(Number(s.auto_score) * 10000 / Number(s.max_score)) / 100) : null
-        return { key: a.id, cells: [<span>{a.title}{a.mode === 'exam' && <> <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span></>}</span>, className(a.class_id), a.due_at ? new Date(a.due_at).toLocaleString() : '—',
+        return { key: a.id, cells: [<span>{a.title}{a.mode === 'exam' && <> <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span></>}
+          {a.mode === 'practice' && <> <span className="badge good">{t('Latihan', 'Practice')}</span></>}</span>, className(a.class_id), a.due_at ? new Date(a.due_at).toLocaleString() : '—',
           <span className={badgeClass(status)}>{t(...statusNames[status])}</span>, grade ?? '—',
           <button className="link-button" onClick={() => setOpened(a)}>{status === 'submitted' || a.status === 'closed' ? t('Lihat', 'View')
             : a.mode === 'exam' && status === 'not_started' ? t('Mulai ujian', 'Start exam') : t('Kerjakan', 'Work on it')}</button>] }

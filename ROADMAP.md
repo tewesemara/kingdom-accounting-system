@@ -10,8 +10,8 @@ KAS fokus sebagai aplikasi praktik akuntansi untuk SMK program keahlian Akuntans
 | Tugas | Studi kasus jurnal, pilihan ganda, isian; penilaian otomatis; nilai diubah guru | Selesai (V0.3) |
 | 1. Fokus Education | Business dihapus; label elemen CP dan laporan capaian; tingkat dan tahun ajaran kelas; impor siswa dari daftar email | Selesai (V0.3) |
 | 2. Asesmen | Ujian berwaktu, bank soal per elemen, ekspor nilai ke Excel | Selesai (V0.4) |
-| 3. Siklus jasa lengkap | Kertas kerja, perubahan ekuitas, arus kas, latihan mandiri, simulasi UKK jasa | Berikutnya |
-| 4. Dagang dan keuangan | Jurnal khusus, buku pembantu, persediaan dan HPP, kas kecil, rekonsiliasi bank, aset tetap, utang jangka panjang | Direncanakan |
+| 3. Siklus jasa lengkap | Kertas kerja, perubahan ekuitas, arus kas, latihan mandiri, simulasi UKK jasa | Selesai (V0.5) |
+| 4. Dagang dan keuangan | Jurnal khusus, buku pembantu, persediaan dan HPP, kas kecil, rekonsiliasi bank, aset tetap, utang jangka panjang | Berikutnya |
 | 5. Manufaktur dan pajak | Harga pokok pesanan dan proses, akuntansi instansi pemerintah, PPh, PPN, KUP | Direncanakan |
 | 6. Uji coba dan rilis 1.0 | Sekolah percontohan, simulasi TKA AKL, domain kas.kingdombali.com | Direncanakan |
 
