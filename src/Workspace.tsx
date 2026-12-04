@@ -53,22 +53,69 @@ function Templates({ education }: { education: boolean }) {
   return <Field label={t('Jenis usaha / template akun', 'Business type / account template')}><select name="template">
     {options.map(key => <option key={key} value={key}>{t(templateNames[key][0], templateNames[key][1])}</option>)}</select></Field>
 }
+const gradeOptions = ['X', 'XI', 'XII'] as const
+function currentYearLabel() {
+  const now = new Date(), year = now.getFullYear()
+  return now.getMonth() >= 6 ? `${year}/${year + 1}` : `${year - 1}/${year}`
+}
+type EnrollResult = { email: string; status: string; user_id: string | null }
+const enrollStatus: Record<string, [string, string]> = {
+  enrolled: ['Terdaftar', 'Enrolled'], already: ['Sudah di kelas', 'Already in class'],
+  not_found: ['Belum punya akun KAS', 'No KAS account yet'], invalid_student: ['Guru/admin tidak bisa jadi siswa', 'Teacher/admin cannot be a student'],
+  error: ['Gagal', 'Failed'],
+}
 function SchoolTools({ user, schools, classes, refresh }: { user: string; schools: School[]; classes: Classroom[]; refresh: () => void }) {
   const db = supabase!
   const t = useT()
   const manageable = classes.filter(room => room.teacher_id === user || schools.some(s => s.id === room.school_id))
+  const [results, setResults] = useState<EnrollResult[]>([])
   return <section className="panel stack">
-    <DataTable headers={[t('Kelas','Class'),t('ID guru','Teacher ID')]} rows={classes.map(room => ({ key: room.id, cells: [room.name,room.teacher_id] }))}/>
+    <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('ID guru','Teacher ID')]}
+      rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', room.teacher_id] }))}/>
     {schools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
       <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {
-        unwrap(await db.rpc('kas_class', { school: get(form,'school'), teacher: get(form,'teacher'), class_name: get(form,'name') }))
+        const id = unwrap(await db.rpc('kas_class', { school: get(form,'school'), teacher: get(form,'teacher'), class_name: get(form,'name') }))
+        unwrap(await db.rpc('kas_class_details', { classroom: id, class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
         refresh()
       }}><div className="fields">
         <Field label={t('Sekolah','School')}><select name="school">{schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-        <Field label={t('Nama kelas','Class name')}><input name="name" required maxLength={120}/></Field>
+        <Field label={t('Nama kelas','Class name')}><input name="name" required maxLength={120} placeholder="XI AKL 1"/></Field>
+        <Field label={t('Tingkat','Grade')}><select name="grade">{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
+        <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
         <Field label={t('ID akun guru','Teacher account ID')}><input name="teacher" required pattern={uuidPattern}/></Field>
       </div></ActionForm></details>}
-    {manageable.length > 0 && <details><summary>{t('Daftarkan siswa dan buat perusahaan latihan','Enroll student and create practice company')}</summary>
+    {manageable.length > 0 && <details><summary>{t('Ubah tingkat dan tahun ajaran kelas','Edit class grade and academic year')}</summary>
+      <ActionForm label={t('Simpan','Save')} onSubmit={async form => {
+        unwrap(await db.rpc('kas_class_details', { classroom: get(form,'classroom'), class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
+        refresh()
+      }}><div className="fields">
+        <Field label={t('Kelas','Class')}><select name="classroom">{manageable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Field label={t('Tingkat','Grade')}><select name="grade">{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
+        <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
+      </div></ActionForm></details>}
+    {manageable.length > 0 && <details><summary>{t('Daftarkan banyak siswa sekaligus (dari daftar email)','Enroll many students at once (from an email list)')}</summary>
+      <p className="muted">{t('Siswa harus sudah membuat akun KAS (boleh memakai email belajar.id). Setiap siswa otomatis mendapat perusahaan latihan "Latihan <nama>".',
+        'Students must already have a KAS account (belajar.id email is fine). Each student automatically gets a practice company "Latihan <name>".')}</p>
+      <ActionForm label={t('Daftarkan siswa','Enroll students')} onSubmit={async form => {
+        const emails = get(form,'emails').split(/[\s,;]+/).map(e => e.trim()).filter(Boolean)
+        if (!emails.length) throw new Error(t('Masukkan minimal satu email.', 'Enter at least one email.'))
+        if (emails.length > 200) throw new Error(t('Maksimal 200 email sekali daftar.', 'At most 200 emails at a time.'))
+        const data = unwrap(await db.rpc('kas_enroll_many', { classroom: get(form,'classroom'), emails,
+          account_template: get(form,'template'), fiscal_year: Number(get(form,'year')) })) as EnrollResult[]
+        setResults(data)
+        refresh()
+      }}><div className="fields">
+        <Field label={t('Kelas','Class')}><select name="classroom">{manageable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <Templates education/>
+        <Field label={t('Tahun buku perusahaan latihan','Practice fiscal year')}><input name="year" type="number" required min={1900} max={9998} defaultValue={today().slice(0,4)}/></Field>
+      </div>
+      <Field label={t('Email siswa (satu per baris, atau dipisah koma)','Student emails (one per line, or comma-separated)')}><textarea name="emails" rows={6} required/></Field>
+      </ActionForm>
+      {results.length > 0 && <DataTable headers={['Email', t('Hasil','Result')]} rows={results.map((r, i) => ({ key: r.email + i, cells: [
+        r.email, <span className={r.status === 'enrolled' ? 'badge good' : r.status === 'already' ? 'badge' : 'badge warn'}>{t(...(enrollStatus[r.status] ?? [r.status, r.status]))}</span>,
+      ] }))}/>}
+    </details>}
+    {manageable.length > 0 && <details><summary>{t('Daftarkan satu siswa dengan ID akun','Enroll one student by account ID')}</summary>
       <ActionForm label={t('Daftarkan siswa','Enroll student')} onSubmit={async form => {
         unwrap(await db.rpc('kas_enroll', { classroom: get(form,'classroom'), student: get(form,'student'),
           company_name: get(form,'name'), account_template: get(form,'template'), fiscal_year: Number(get(form,'year')) }))
@@ -151,6 +198,8 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
   const edition = editionOverride ?? entryEdition ?? profile?.edition
   const education = edition === 'education'
   const alternate = education ? 'business' : 'education'
+  // KAS fokus Education: ruang Business hanya muncul bagi akun yang sudah punya data Business.
+  const hasAlternate = members.some(member => membershipEdition(member.role_id) === alternate)
   const companies = availableCompanies.filter(company => members.some(member =>
     member.company_id === company.id && membershipEdition(member.role_id) === edition))
   const currentId = companies.some(c => c.id === selected) ? selected : companies[0]?.id ?? ''
@@ -182,7 +231,7 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
           db.from('profiles').select('display_name,edition').eq('id',user).single(),
           db.from('companies').select('id,name,organization_id,template').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
-          db.from('schools').select('id,name,organization_id').order('name'), db.from('classes').select('id,name,teacher_id,school_id').order('name'),
+          db.from('schools').select('id,name,organization_id').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year').order('name'),
           db.from('company_settings').select('company_id,setup_step,setup_completed_at'),
           db.from('organizations').select('id'),
         ])
@@ -223,11 +272,11 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
   return <div className="workspace" data-edition={edition}>
     <aside className="sidebar">
       <div className="edition-identity"><EditionIcon size={22} aria-hidden="true"/><strong>KAS {editionName}</strong></div>
-      <button className="edition-switch" onClick={() => {
+      {hasAlternate && <button className="edition-switch" onClick={() => {
         setEditionOverride(alternate)
         setSelected('')
         setSection('home')
-      }}>{education ? t('Buka ruang Business','Open Business workspace') : t('Buka ruang Education','Open Education workspace')}</button>
+      }}>{education ? t('Buka ruang Business','Open Business workspace') : t('Buka ruang Education','Open Education workspace')}</button>}
       <Field label={education ? t('Ruang praktik aktif','Active practice workspace') : t('Perusahaan aktif','Active company')}><select value={currentId} onChange={e => setSelected(e.target.value)}>
         {!companies.length && <option value="">{education ? t('Belum ada ruang praktik','No practice workspace yet') : t('Belum ada perusahaan','No company yet')}</option>}
         {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}

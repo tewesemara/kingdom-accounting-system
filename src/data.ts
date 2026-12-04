@@ -13,7 +13,8 @@ export type Trial = { code: string; name: string; name_en: string; kind: string;
 export type LedgerLine = {
   entry_id: string; entry_date: string; memo: string; line_no: number; debit: string; credit: string; running: string
 }
-export type Classroom = { id: string; name: string; teacher_id: string; school_id: string }
+export type Classroom = { id: string; name: string; teacher_id: string; school_id: string; grade?: string | null; academic_year?: string | null }
+export type CpElement = { code: string; phase: 'E' | 'F'; name: string; sort: number }
 export type School = { id: string; name: string }
 export type Audit = { id: number; action: string; occurred_at: string; actor_id: string; details: object }
 

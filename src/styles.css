@@ -191,6 +191,7 @@ td{overflow-wrap:anywhere}
 td .link-button{white-space:nowrap}
 
 /* Owner sign-in and standalone console */
+.editions.roles{grid-template-columns:repeat(3,minmax(0,1fr))}
 .landing-footer{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
 a.secondary{text-decoration:none;color:inherit}
 .owner-login{min-height:calc(100vh - 75px);display:grid;place-items:center;padding:2rem 1rem;background:radial-gradient(ellipse at 80% 10%,#2f78d6,#0b3a78 55%,#071f44)}
@@ -222,3 +223,5 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .ok-icon{color:#1d5b34}
 .no-icon{color:#8f241e}
 .grade-edit{min-width:240px}
+@media(max-width:800px){.editions.roles{grid-template-columns:1fr}}
+.cp-legend{margin:0;padding-left:1.2rem;font-size:.875rem}

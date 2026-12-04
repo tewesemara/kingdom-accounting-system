@@ -1,13 +1,13 @@
 import { useContext, useEffect, useState } from 'react'
 import { ArrowLeft, CheckCircle2, CircleX, Plus, Trash2 } from 'lucide-react'
-import { supabase, unwrap, type Account, type Classroom, type School } from './data'
+import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string }
 type ItemKind = 'case' | 'choice' | 'short'
-type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string }
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null }
 type KeyLine = { account_code: string; debit: string; credit: string }
 type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; accepted?: string[] } }
 type Answer = { lines?: KeyLine[]; choice?: number; text?: string }
@@ -23,8 +23,9 @@ type Result = {
 type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
   key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
-  options: string[]; choice: number; accepted: string
+  options: string[]; choice: number; accepted: string; cp_element: string
 }
+type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
 const amountPattern = /^[0-9]{1,18}([.,][0-9]{1,2})?$/
 const normalize = (amount: string) => (amount.trim() || '0').replace(',', '.')
@@ -37,8 +38,27 @@ const fromLines = (lines: Line[]): KeyLine[] => lines
   .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
 const newDraft = (kind: ItemKind): Draft => ({
   key: crypto.randomUUID(), kind, prompt: '', points: kind === 'case' ? '10' : '5', tx_date: '', lines: [newLine(), newLine()],
-  options: ['', '', '', ''], choice: 0, accepted: '',
+  options: ['', '', '', ''], choice: 0, accepted: '', cp_element: '',
 })
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element'
+function useCpElements() {
+  const [elements, setElements] = useState<CpElement[]>([])
+  useEffect(() => {
+    let live = true
+    void supabase!.from('cp_elements').select('code,phase,name,sort').order('sort').then(r => { if (live) setElements((r.data ?? []) as CpElement[]) })
+    return () => { live = false }
+  }, [])
+  return elements
+}
+function CpSelect({ value, onChange, elements }: { value: string; onChange: (v: string) => void; elements: CpElement[] }) {
+  const t = useT()
+  return <Field label={t('Elemen CP', 'Curriculum element')}><select value={value} onChange={e => onChange(e.target.value)}>
+    <option value="">{t('— tanpa label —', '— no label —')}</option>
+    {(['E', 'F'] as const).map(phase => <optgroup key={phase} label={t('Fase ', 'Phase ') + phase}>
+      {elements.filter(e => e.phase === phase).map(e => <option key={e.code} value={e.code}>{e.code} · {e.name}</option>)}
+    </optgroup>)}
+  </select></Field>
+}
 const percent = (value: string | null) => value === null ? '—' : String(Number(value))
 const statusNames: Record<string, [string, string]> = {
   draft: ['Draf', 'Draft'], published: ['Diterbitkan', 'Published'], closed: ['Ditutup', 'Closed'],
@@ -109,6 +129,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [ready, setReady] = useState(!assignment)
+  const elements = useCpElements()
   const { error, fail } = useFailure()
   useEffect(() => {
     let live = true
@@ -122,7 +143,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
         }
         if (assignment) {
           const [items, keys] = await Promise.all([
-            db.from('assignment_items').select('item_no,kind,prompt,tx_date,options,points').eq('assignment_id', assignment.id).order('item_no'),
+            db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
             db.from('assignment_keys').select('item_no,answer').eq('assignment_id', assignment.id),
           ])
           const keyed = new Map((unwrap(keys) as Key[]).map(k => [k.item_no, k.answer]))
@@ -132,7 +153,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
             return {
               key: crypto.randomUUID(), kind: item.kind, prompt: item.prompt, points: String(Number(item.points)),
               tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
-              choice: key.choice ?? 0, accepted: (key.accepted ?? []).join('\n'),
+              choice: key.choice ?? 0, accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '',
             }
           }))
           setReady(true)
@@ -155,7 +176,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
       'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
     <ActionForm label={t('Simpan draf tugas', 'Save assignment draft')} onSubmit={async () => {
       const items = drafts.map(d => ({
-        kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'),
+        kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
         ...(d.kind === 'case' ? { tx_date: d.tx_date, answer: { lines: fromLines(d.lines) } } : {}),
         ...(d.kind === 'choice' ? { options: d.options.map(o => o.trim()).filter(Boolean), answer: { choice: d.choice } } : {}),
         ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
@@ -183,6 +204,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
             {(Object.keys(kindNames) as ItemKind[]).map(k => <option key={k} value={k}>{t(...kindNames[k])}</option>)}</select></Field>
           <Field label={t('Poin', 'Points')}><input inputMode="decimal" required value={d.points} onChange={e => change(d.key, { points: e.target.value })}/></Field>
           {d.kind === 'case' && <Field label={t('Tanggal transaksi', 'Transaction date')}><input type="date" required value={d.tx_date} onChange={e => change(d.key, { tx_date: e.target.value })}/></Field>}
+          <CpSelect value={d.cp_element} elements={elements} onChange={v => change(d.key, { cp_element: v })}/>
         </div>
         <Field label={d.kind === 'case' ? t('Transaksi', 'Transaction') : t('Pertanyaan', 'Question')}>
           <textarea rows={2} required maxLength={2000} value={d.prompt} onChange={e => change(d.key, { prompt: e.target.value })}/></Field>
@@ -243,7 +265,7 @@ function Results({ assignment, onBack }: { assignment: Assignment; onBack: () =>
         const [result, scored, list] = await Promise.all([
           db.rpc('kas_assignment_results', { target: assignment.id }),
           db.from('submission_items').select('student_id,item_no,earned,possible,correct').eq('assignment_id', assignment.id),
-          db.from('assignment_items').select('item_no,kind,prompt,tx_date,options,points').eq('assignment_id', assignment.id).order('item_no'),
+          db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
         ])
         if (!live) return
         setRows(unwrap(result) as Result[]); setScores(unwrap(scored)); setItems(unwrap(list) as Item[])
@@ -291,12 +313,56 @@ function Results({ assignment, onBack }: { assignment: Assignment; onBack: () =>
   </section>
 }
 
+function CpReport({ classroom, onBack, mine = false }: { classroom: Classroom; onBack?: () => void; mine?: boolean }) {
+  const db = supabase!
+  const t = useT()
+  const elements = useCpElements()
+  const [rows, setRows] = useState<CpRow[] | null>(null)
+  const { error, fail } = useFailure()
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try { const data = unwrap(await db.rpc('kas_cp_report', { classroom: classroom.id })) as CpRow[]; if (live) setRows(data) }
+      catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [classroom.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const used = elements.filter(e => rows?.some(r => r.cp_element === e.code))
+  const students = [...new Map((rows ?? []).map(r => [r.student_id, r.display_name])).entries()]
+  const cell = (student: string, code: string) => {
+    const r = rows?.find(x => x.student_id === student && x.cp_element === code)
+    if (!r || r.percent === null) return '—'
+    const p = Number(r.percent)
+    return <span className={p >= 75 ? 'badge good' : p >= 50 ? 'badge warn' : 'badge danger'} title={`${Number(r.earned)} / ${Number(r.possible)} · ${r.items} ${t('soal', 'items')}`}>{p}%</span>
+  }
+  const average = (code: string) => {
+    const list = (rows ?? []).filter(r => r.cp_element === code)
+    const earned = list.reduce((s, r) => s + Number(r.earned), 0), possible = list.reduce((s, r) => s + Number(r.possible), 0)
+    return possible > 0 ? Math.round(earned * 1000 / possible) / 10 + '%' : '—'
+  }
+  return <section className="panel stack">
+    {onBack && <div className="actions"><button className="secondary" type="button" onClick={onBack}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button></div>}
+    <h2>{mine ? t('Capaian saya per elemen CP', 'My achievement per curriculum element') : t('Capaian per elemen CP', 'Achievement per curriculum element')} · {classroom.name}</h2>
+    {error && <Notice error>{error}</Notice>}
+    {rows === null ? <p role="status">{t('Memuat…', 'Loading…')}</p> : !used.length
+      ? <p className="empty">{t('Belum ada data. Capaian muncul setelah siswa mengumpulkan tugas yang soalnya diberi label elemen CP.',
+          'No data yet. Achievement appears once students submit assignments whose questions carry a curriculum element.')}</p>
+      : <DataTable headers={[t('Siswa', 'Student'), ...used.map(e => e.code)]} rows={[
+          ...students.map(([id, name]) => ({ key: id, cells: [name, ...used.map(e => cell(id, e.code))] })),
+          ...(mine ? [] : [{ key: 'avg', cells: [<strong>{t('Rata-rata kelas', 'Class average')}</strong>, ...used.map(e => <strong>{average(e.code)}</strong>)] }]),
+        ]}/>}
+    {used.length > 0 && <ul className="muted cp-legend">{used.map(e => <li key={e.code}><b>{e.code}</b> — {e.name}</li>)}</ul>}
+    <p className="muted">{t('Persentase = poin diperoleh ÷ poin maksimum dari soal berlabel elemen tersebut, pada tugas yang sudah dikumpulkan. Hijau ≥ 75%, kuning 50–74%, merah < 50%.',
+      'Percentage = points earned ÷ maximum points on questions labelled with that element, across submitted assignments. Green ≥ 75%, amber 50–74%, red < 50%.')}</p>
+  </section>
+}
+
 function TeacherView({ classes }: { classes: Classroom[] }) {
   const db = supabase!
   const t = useT()
   const [classroom, setClassroom] = useState(classes[0]?.id ?? '')
   const [list, setList] = useState<Assignment[]>([])
-  const [mode, setMode] = useState<{ view: 'list' } | { view: 'edit'; assignment: Assignment | null } | { view: 'results'; assignment: Assignment }>({ view: 'list' })
+  const [mode, setMode] = useState<{ view: 'list' } | { view: 'edit'; assignment: Assignment | null } | { view: 'results'; assignment: Assignment } | { view: 'cp' }>({ view: 'list' })
   const [version, setVersion] = useState(0)
   const { error, setError, fail } = useFailure()
   useEffect(() => {
@@ -317,12 +383,15 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
   }
   if (mode.view === 'edit') return <Editor assignment={mode.assignment} classroom={classroom} onDone={() => { setMode({ view: 'list' }); setVersion(v => v + 1) }}/>
   if (mode.view === 'results') return <Results assignment={mode.assignment} onBack={() => setMode({ view: 'list' })}/>
+  const room = classes.find(c => c.id === classroom)
+  if (mode.view === 'cp' && room) return <CpReport classroom={room} onBack={() => setMode({ view: 'list' })}/>
   return <section className="panel stack">
     <div className="actions spread">
       <h2>{t('Tugas kelas', 'Class assignments')}</h2>
       <div className="actions">
         <Field label={t('Kelas', 'Class')}><select value={classroom} onChange={e => setClassroom(e.target.value)}>
-          {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+          {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.academic_year ? ` (${c.academic_year})` : ''}</option>)}</select></Field>
+        <button className="secondary" type="button" onClick={() => setMode({ view: 'cp' })}>{t('Capaian per elemen', 'Achievement by element')}</button>
         <button className="primary" type="button" onClick={() => setMode({ view: 'edit', assignment: null })}><Plus size={16}/>{t('Tugas baru', 'New assignment')}</button>
       </div>
     </div>
@@ -390,7 +459,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
     void (async () => {
       try {
         const [list, mine, scored, keyed, practice] = await Promise.all([
-          db.from('assignment_items').select('item_no,kind,prompt,tx_date,options,points').eq('assignment_id', assignment.id).order('item_no'),
+          db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
           db.from('submissions').select('assignment_id,status,answers,auto_score,max_score,final_earned,teacher_grade,teacher_note,submitted_at')
             .eq('assignment_id', assignment.id).eq('student_id', user).maybeSingle(),
           db.from('submission_items').select('item_no,earned,possible,correct').eq('assignment_id', assignment.id).eq('student_id', user),
@@ -452,7 +521,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       const s = scoreOf(item.item_no)
       const key = keyOf(item.item_no)
       return <fieldset className="question" key={no}>
-        <legend>{t('Soal', 'Question')} {no} · {t(...kindNames[item.kind])} · {Number(item.points)} {t('poin', 'pts')}
+        <legend>{t('Soal', 'Question')} {no} · {t(...kindNames[item.kind])}{item.cp_element ? ` · ${item.cp_element}` : ''} · {Number(item.points)} {t('poin', 'pts')}
           {s && <> {' '}<span className={s.correct ? 'badge good' : Number(s.earned) > 0 ? 'badge warn' : 'badge danger'}>{Number(s.earned)} / {Number(s.possible)}</span></>}</legend>
         <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}{item.prompt}</p>
         {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open}
@@ -527,6 +596,7 @@ function StudentView({ user, classes }: { user: string; classes: Classroom[] }) 
           <span className={badgeClass(status)}>{t(...statusNames[status])}</span>, grade ?? '—',
           <button className="link-button" onClick={() => setOpened(a)}>{status === 'submitted' || a.status === 'closed' ? t('Lihat', 'View') : t('Kerjakan', 'Work on it')}</button>] }
       })}/>
+    {classes.map(c => <CpReport key={c.id} classroom={c} mine/>)}
   </section>
 }
 
