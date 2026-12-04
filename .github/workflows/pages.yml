@@ -72,3 +72,12 @@ jobs:
           git add -A
           git -c user.name="KAS build" -c user.email="noreply@github.com" commit -q -m "Build ${GITHUB_SHA}"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hostinger-dist
+          # Arsip zip di cabang hostinger-zip: Hostinger meng-clone cabang ini ke folder kas-deploy,
+          # lalu "Deploy static site archive" memakai kas-deploy/kas-dist.zip.
+          rm -rf .git && zip -qr ../kas-dist.zip . && cd .. && mkdir zipbranch && mv kas-dist.zip zipbranch/
+          cd zipbranch
+          printf 'Arsip build KAS untuk deploy Hostinger (kas.kingdombali.com). Dibuat otomatis oleh workflow.\n' > README.md
+          git init -q -b hostinger-zip
+          git add -A
+          git -c user.name="KAS build" -c user.email="noreply@github.com" commit -q -m "Arsip build ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hostinger-zip

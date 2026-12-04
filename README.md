@@ -54,3 +54,13 @@ URL aplikasi: https://tewesemara.github.io/kingdom-accounting-system/
 Lihat [laporan implementasi](LAPORAN.md) untuk hasil pemeriksaan dan status rilis.
 
 Lihat [konsep dan prioritas pengembangan](ROADMAP.md) untuk rencana kedua edisi.
+
+
+## Deploy ke kas.kingdombali.com (Hostinger)
+
+Setiap push ke `main`, workflow *Deploy KAS to GitHub Pages* juga membangun KAS dengan base `/` dan mengirim hasilnya ke cabang `hostinger-dist` (file build) serta `hostinger-zip` (arsip `kas-dist.zip`). Untuk menerbitkan ke https://kas.kingdombali.com jalankan dua operasi Hostinger:
+
+1. *Deploy website Git repository*: repositori `https://github.com/tewesemara/kingdom-accounting-system.git`, cabang `hostinger-zip`, direktori `kas-deploy`.
+2. *Deploy static site archive*: `kas-deploy/kas-dist.zip` (menimpa isi situs dengan build terbaru).
+
+GitHub Pages (https://tewesemara.github.io/kingdom-accounting-system/) tetap diperbarui otomatis.
