@@ -34,7 +34,6 @@ type Profile = { display_name: string }
 const reports: Section[] = ['trial', 'income', 'balance', 'ledger', 'worksheet', 'equity', 'cashflow']
 const cycleSections: Section[] = ['worksheet', 'equity', 'cashflow']
 const ledgerSections: Section[] = ['contacts', 'specialjournal', 'inventory']
-const uuidPattern = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const get = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 export const roleNames: Record<string, [string,string]> = {
   school_admin: ['Admin Sekolah','School Admin'], teacher: ['Guru','Teacher'], student: ['Siswa','Student'],
@@ -64,12 +63,24 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
   const t = useT()
   const manageable = classes.filter(room => room.teacher_id === user || schools.some(s => s.id === room.school_id))
   const [results, setResults] = useState<EnrollResult[]>([])
+  const [teachers, setTeachers] = useState<Record<string, { name: string; email: string }>>({})
+  useEffect(() => {
+    let live = true
+    void db.rpc('kas_class_teachers').then(r => {
+      if (!live || r.error) return
+      setTeachers(Object.fromEntries((r.data as { class_id: string; teacher_name: string; teacher_email: string }[])
+        .map(x => [x.class_id, { name: x.teacher_name, email: x.teacher_email }])))
+    })
+    return () => { live = false }
+  }, [db, classes])
+  const teacherOf = (room: Classroom) => room.teacher_id === user ? t('Saya', 'Me')
+    : teachers[room.id] ? `${teachers[room.id].name} (${teachers[room.id].email})` : '—'
   return <section className="panel stack">
-    <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('ID guru','Teacher ID')]}
-      rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', room.teacher_id] }))}/>
+    <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('Guru','Teacher')]}
+      rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', teacherOf(room)] }))}/>
     {schools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
       <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {
-        const id = unwrap(await db.rpc('kas_class', { school: get(form,'school'), teacher: get(form,'teacher'), class_name: get(form,'name') }))
+        const id = unwrap(await db.rpc('kas_class_by_email', { school: get(form,'school'), teacher_email: get(form,'teacher'), class_name: get(form,'name') }))
         unwrap(await db.rpc('kas_class_details', { classroom: id, class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
         refresh()
       }}><div className="fields">
@@ -77,7 +88,7 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
         <Field label={t('Nama kelas','Class name')}><input name="name" required maxLength={120} placeholder="XI AKL 1"/></Field>
         <Field label={t('Tingkat','Grade')}><select name="grade">{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
         <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
-        <Field label={t('ID akun guru','Teacher account ID')}><input name="teacher" required pattern={uuidPattern}/></Field>
+        <Field label={t('Email guru (kosongkan = saya sendiri)','Teacher email (empty = me)')}><input name="teacher" type="email" placeholder={t('saya sendiri','me')}/></Field>
       </div></ActionForm></details>}
     {manageable.length > 0 && <details><summary>{t('Ubah tingkat dan tahun ajaran kelas','Edit class grade and academic year')}</summary>
       <ActionForm label={t('Simpan','Save')} onSubmit={async form => {
@@ -110,15 +121,15 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
         r.email, <span className={r.status === 'enrolled' ? 'badge good' : r.status === 'already' ? 'badge' : 'badge warn'}>{t(...(enrollStatus[r.status] ?? [r.status, r.status]))}</span>,
       ] }))}/>}
     </details>}
-    {manageable.length > 0 && <details><summary>{t('Daftarkan satu siswa dengan ID akun','Enroll one student by account ID')}</summary>
+    {manageable.length > 0 && <details><summary>{t('Daftarkan satu siswa','Enroll one student')}</summary>
       <ActionForm label={t('Daftarkan siswa','Enroll student')} onSubmit={async form => {
-        unwrap(await db.rpc('kas_enroll', { classroom: get(form,'classroom'), student: get(form,'student'),
-          company_name: get(form,'name'), account_template: get(form,'template'), fiscal_year: Number(get(form,'year')) }))
+        const data = unwrap(await db.rpc('kas_enroll_many', { classroom: get(form,'classroom'), emails: [get(form,'email')],
+          account_template: get(form,'template'), fiscal_year: Number(get(form,'year')) })) as EnrollResult[]
+        setResults(data)
         refresh()
       }}><div className="fields">
         <Field label={t('Kelas','Class')}><select name="classroom">{manageable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-        <Field label={t('ID akun siswa','Student account ID')}><input name="student" required pattern={uuidPattern}/></Field>
-        <Field label={t('Nama perusahaan latihan','Practice company name')}><input name="name" required maxLength={120}/></Field>
+        <Field label={t('Email siswa','Student email')}><input name="email" type="email" required/></Field>
         <Templates/>
         <Field label={t('Tahun buku','Fiscal year')}><input name="year" type="number" required min={1900} max={9998} defaultValue={today().slice(0,4)}/></Field>
       </div></ActionForm></details>}
