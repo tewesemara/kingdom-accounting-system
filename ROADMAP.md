@@ -21,7 +21,7 @@ Website KAS → Login dan Role Management → Accounting Engine (validasi dan po
 | --- | --- | --- |
 | Super Admin KAS | Seluruh platform, Konsol Owner, kelola Admin KAS | Tersedia |
 | Admin KAS | Konsol Owner untuk operasional dan layanan | Tersedia |
-| Admin Sekolah, Guru, Siswa | Sekolah dan kelas; praktik dan penilaian | Tersedia (tugas/ujian di V0.8) |
+| Admin Sekolah, Guru, Siswa | Sekolah dan kelas; praktik, tugas, dan penilaian | Tersedia (ujian dan UKK di V0.8) |
 | Owner Perusahaan | Perusahaan, setup, dan pengguna | Tersedia |
 | Manager, Accounting, Kasir, Staff | Pencatatan dan laporan sesuai peran | Tersedia; batasan per modul menyusul bersama modulnya |
 | Auditor | Pemeriksaan dengan akses baca | Tersedia |
@@ -62,7 +62,7 @@ Kode mengikuti format MYOB: `1-0000` Aset, `2-0000` Kewajiban, `3-0000` Ekuitas,
 | V0.5 | Sales dan Purchases | Direncanakan |
 | V0.6 | Inventory | Direncanakan |
 | V0.7 | Financial Reporting | Direncanakan |
-| V0.8 | Education Edition (tugas, ujian, penilaian, UKK) | Direncanakan |
+| V0.8 | Education Edition (tugas, ujian, penilaian, UKK) | Sebagian: tugas dan penilaian otomatis tersedia; ujian berwaktu dan simulasi UKK berikutnya |
 | V0.9 | Pengujian terintegrasi | Direncanakan |
 | V1.0 | Official Release | Direncanakan |
 | V1.1 | Fixed Assets dan Payroll | Direncanakan |
@@ -75,7 +75,7 @@ Kode mengikuti format MYOB: `1-0000` Aset, `2-0000` Kewajiban, `3-0000` Ekuitas,
 - **Phase 2 Core Accounting Engine:** [x] Company Setup Assistant · [x] Chart of Accounts · [x] Opening Balance · [x] General Journal · [x] posting debit kredit · [x] General Ledger dan Trial Balance
 - **Phase 3 Operasional:** [ ] Banking · [ ] Card File · [ ] Sales · [ ] Purchases · [ ] utang dan piutang · [ ] Inventory dan HPP
 - **Phase 4 Financial Reporting:** [x] neraca saldo · [x] laba rugi · [x] neraca · [ ] perubahan ekuitas · [ ] arus kas · [ ] closing period otomatis · [ ] ekspor Excel dan PDF
-- **Phase 5 Education Edition:** [x] admin sekolah dan guru · [x] kelas dan siswa · [x] Virtual Company · [ ] tugas dan ujian · [ ] penilaian otomatis · [ ] simulasi UKK
+- **Phase 5 Education Edition:** [x] admin sekolah dan guru · [x] kelas dan siswa · [x] Virtual Company · [x] tugas · [ ] ujian berwaktu · [x] penilaian otomatis · [ ] simulasi UKK
 - **Phase 6 Advanced Business:** [ ] Fixed Assets · [ ] Payroll · [ ] Tax Management · [ ] Manufacturing · [ ] Multi-currency · [ ] analisis bisnis
 - **Phase 7 Komersialisasi:** [ ] paket berlangganan (Education Student/School, Business Starter/Professional/Enterprise) · [ ] payment gateway · [ ] lisensi · [ ] website pemasaran · [ ] dokumentasi · [ ] customer support
 - **Phase 8 Final QA & Release:** [ ] siklus akuntansi · [ ] keamanan RLS · [ ] isolasi antarperusahaan · [ ] performa · [ ] uji coba sekolah dan perusahaan · [ ] publikasi V1.0

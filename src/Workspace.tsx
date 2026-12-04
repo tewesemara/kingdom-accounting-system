@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, Building2, CalendarDays, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText,
+import { BookOpen, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText,
   UserCog, Wand2 } from 'lucide-react'
 import { Accounting } from './Accounting'
+import { Assignments } from './Assignments'
 import { CommandCentre } from './CommandCentre'
 import { SetupAssistant, templateNames, type Settings } from './SetupAssistant'
 import { supabase, today, unwrap, type Classroom, type Edition, type School } from './data'
@@ -9,6 +10,7 @@ import { ActionForm, DataTable, Field, Notice, useT } from './ui'
 
 const links = [
   ['home','Command Centre','Command Centre',LayoutDashboard,'main'], ['setup','Setup perusahaan','Company setup',Wand2,'main'],
+  ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'],
   ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
   ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
   ['income','Laba rugi','Income statement',FileChartColumn,'reports'], ['balance','Neraca','Balance sheet',FileChartColumn,'reports'],
@@ -17,7 +19,7 @@ const links = [
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
 ] as const
 const groups: Record<string, [string, string]> = {
-  main: ['', ''], accounts: ['Accounts', 'Accounts'], reports: ['Reports', 'Reports'],
+  main: ['', ''], education: ['Kelas', 'Classroom'], accounts: ['Accounts', 'Accounts'], reports: ['Reports', 'Reports'],
   settings: ['Settings & Utilities', 'Settings & Utilities'],
 }
 type Section = typeof links[number][0]
@@ -211,13 +213,13 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
   const visible = links.filter(([key]) => {
-    if (key === 'school') return education
+    if (key === 'school' || key === 'tasks') return education
     if (key === 'members') return !education
     if (key === 'setup') return !education
     return true
   })
   const EditionIcon = education ? GraduationCap : Building2
-  const accountingSection = !['home','setup','company','school','members'].includes(section)
+  const accountingSection = !['home','setup','company','school','members','tasks'].includes(section)
   return <div className="workspace" data-edition={edition}>
     <aside className="sidebar">
       <div className="edition-identity"><EditionIcon size={22} aria-hidden="true"/><strong>KAS {editionName}</strong></div>
@@ -269,6 +271,12 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
           description={t(`Kelas yang diajar: ${taughtClasses}. Buka kelas untuk mendaftarkan siswa dan membuat perusahaan latihan.`,
             `Classes taught: ${taughtClasses}. Open your classes to enroll students and create practice companies.`)}
           action={t('Buka kelas', 'Open classes')} onOpen={() => setSection('school')}/>}
+        {education && (taughtClasses > 0 || studentCompanies.length > 0) && <DashboardCard
+          title={t('Tugas dan penilaian', 'Assignments and grading')}
+          description={taughtClasses > 0
+            ? t('Buat tugas studi kasus jurnal, pilihan ganda, dan isian. KAS menilai otomatis saat siswa mengumpulkan.', 'Create journal case studies, multiple-choice and short-answer tasks. KAS grades them automatically on submission.')
+            : t('Kerjakan tugas dari guru dan lihat nilai Anda.', 'Work on assignments from your teacher and see your grades.')}
+          action={t('Buka tugas', 'Open assignments')} onOpen={() => setSection('tasks')}/>}
         {education && studentCompanies.length > 0 && <DashboardCard
           title={t('Dashboard siswa', 'Student dashboard')}
           description={t(`Perusahaan latihan: ${studentCompanies.length}. Buka jurnal untuk mulai mencatat transaksi latihan.`,
@@ -301,6 +309,7 @@ export function Workspace({ user, entryEdition }: { user: string; entryEdition?:
           <Templates education={education}/>
         </div></ActionForm>
       </section>}
+      {!loading && section === 'tasks' && education && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'school' && education && <SchoolTools user={user} schools={schools} classes={classes} refresh={refresh}/>}
       {accountingSection && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
