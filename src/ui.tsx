@@ -37,6 +37,8 @@ export function errorText(t: (id: string, en: string) => string, message: string
     invalid_answer: t('Ada jurnal jawaban yang belum seimbang atau belum lengkap.', 'An answer journal is unbalanced or incomplete.'),
     missing_practice: t('Perusahaan latihan Anda untuk kelas ini belum dibuat. Hubungi guru.', 'Your practice company for this class does not exist yet. Contact your teacher.'),
     not_submitted: t('Siswa belum mengumpulkan tugas ini.', 'The student has not submitted this assignment.'),
+    exam_not_started: t('Tekan Mulai ujian terlebih dahulu.', 'Press Start exam first.'),
+    time_up: t('Waktu ujian sudah habis.', 'The exam time is up.'),
   }
   return translated[message] ?? message
 }

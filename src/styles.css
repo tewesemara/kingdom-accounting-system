@@ -225,3 +225,8 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .grade-edit{min-width:240px}
 @media(max-width:800px){.editions.roles{grid-template-columns:1fr}}
 .cp-legend{margin:0;padding-left:1.2rem;font-size:.875rem}
+.exam-timer{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.75rem 1rem;border-radius:10px;background:#e1edfd;color:#174ea3;font-size:1rem}
+.exam-timer strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.exam-timer.warn{background:#fff3dc;color:#7a4a05}
+.exam-start{padding:1rem;border:1px solid var(--border);border-radius:12px;background:#f5f7fb}
+.bank{padding:1rem;border:1px solid var(--border);border-radius:12px;background:#fbfcfe}
