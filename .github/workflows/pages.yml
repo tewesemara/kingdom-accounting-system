@@ -43,3 +43,32 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Build kedua untuk Hostinger (kas.kingdombali.com, base "/"): hasil build dikirim ke cabang
+  # hostinger-dist, yang dideploy otomatis oleh Hostinger setiap ada push.
+  hostinger:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build -- --base=/ --outDir dist-hostinger
+        env:
+          VITE_SUPABASE_URL: https://tvthkqfecskbxdgwyojc.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_mxYH65qBqpugMq4GEGSB7g_UXyjtEMZ' }}
+      - name: Push build ke cabang hostinger-dist
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist-hostinger
+          printf 'Options -Indexes\nDirectoryIndex index.html\n' > .htaccess
+          git init -q -b hostinger-dist
+          git add -A
+          git -c user.name="KAS build" -c user.email="noreply@github.com" commit -q -m "Build ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hostinger-dist
