@@ -15,7 +15,7 @@ export type LedgerLine = {
 }
 export type Classroom = { id: string; name: string; teacher_id: string; school_id: string; grade?: string | null; academic_year?: string | null }
 export type CpElement = { code: string; phase: 'E' | 'F'; name: string; sort: number }
-export type School = { id: string; name: string }
+export type School = { id: string; name: string; organization_id?: string }
 export type Audit = { id: number; action: string; occurred_at: string; actor_id: string; details: object }
 
 export function unwrap<T>(response: { data: T; error: { message: string } | null }): NonNullable<T> {

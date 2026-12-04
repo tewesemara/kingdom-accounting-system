@@ -233,3 +233,19 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .worksheet table{font-size:.8rem}
 .worksheet th,.worksheet td{padding:.45rem .5rem;white-space:nowrap}
 .worksheet thead th{text-align:center}
+/* Wizard buat perusahaan baru (gaya MYOB) */
+.wizard-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
+.wizard-steps li{display:flex;align-items:center;gap:.45rem;padding:.4rem .8rem;border:1px solid var(--border);border-radius:999px;color:#5a6b85;font-size:.92rem}
+.wizard-steps li span{display:inline-grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--sky);color:var(--navy);font-weight:700;font-size:.8rem}
+.wizard-steps li.active{border-color:var(--blue);color:var(--ink);font-weight:600}
+.wizard-steps li.active span{background:var(--blue);color:white}
+.wizard-steps li.done span{background:var(--navy);color:white}
+.template-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.8rem}
+.template-choice{display:grid;gap:.35rem;align-content:start;padding:1rem;border:1px solid var(--border);border-radius:12px;cursor:pointer}
+.template-choice.selected{border-color:var(--blue);box-shadow:0 0 0 2px var(--sky)}
+.template-choice input{justify-self:start}
+.template-choice small{color:#5a6b85;line-height:1.45}
+.wizard-summary{display:grid;grid-template-columns:max-content 1fr;gap:.5rem 1.2rem;margin:0}
+.wizard-summary dt{color:#5a6b85}
+.wizard-summary dd{margin:0;font-weight:600}
+.wizard-next{display:grid;gap:.5rem;padding-left:1.2rem}
