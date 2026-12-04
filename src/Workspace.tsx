@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2 } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
 import { Ledgers, type LedgerSection } from './Ledgers'
 import { CommandCentre } from './CommandCentre'
+import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT } from './ui'
 
 const links = [
-  ['home','Beranda','Home',LayoutDashboard,'main'],
+  ['home','Beranda','Home',LayoutDashboard,'main'], ['company','Buat perusahaan baru','New company',Plus,'main'],
   ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'],
   ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
   ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
@@ -19,7 +20,7 @@ const links = [
   ['contacts','Buku pembantu','Subsidiary ledgers',Users,'trading'], ['specialjournal','Jurnal khusus','Special journals',BookOpen,'trading'],
   ['inventory','Kartu persediaan','Stock cards',Package,'trading'],
   ['periods','Periode','Periods',CalendarDays,'settings'],
-  ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['company','Sekolah baru','New school',Plus,'settings'],
+  ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['companyinfo','Informasi perusahaan','Company information',Building2,'settings'],
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
 ] as const
 const groups: Record<string, [string, string]> = {
@@ -206,7 +207,7 @@ export function Workspace({ user }: { user: string }) {
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
   const visible = links
-  const accountingSection = !['home','company','school','tasks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section)
+  const accountingSection = !['home','company','companyinfo','school','tasks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section)
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -235,9 +236,9 @@ export function Workspace({ user }: { user: string }) {
         <section className="welcome"><div><h2>{t('Selamat datang','Welcome')}, {profile.display_name}</h2>
           <p>{current ? `${current.name} · ${roleNames[role ?? ''] ? t(...roleNames[role!]) : '—'}` : t('Belum ada perusahaan aktif.','No active company yet.')}</p></div>
           <details className="account-id"><summary>{t('ID akun','Account ID')}</summary><code>{user}</code></details></section>
-        {!current && <div className="panel stack"><p>{t('Siswa: berikan email akun KAS Anda kepada guru agar didaftarkan ke kelas. Guru atau admin sekolah: buat sekolah terlebih dahulu.',
-          'Students: give your KAS account email to your teacher to be enrolled. Teachers or school admins: create a school first.')}</p>
-          <div><button className="primary" onClick={() => setSection('company')}>{t('Buat sekolah','Create school')}</button></div></div>}
+        {!current && <div className="panel stack"><p>{t('Siswa: berikan email akun KAS Anda kepada guru agar didaftarkan ke kelas. Guru atau admin sekolah: buat perusahaan baru terlebih dahulu.',
+          'Students: give your KAS account email to your teacher to be enrolled. Teachers or school admins: create a new company first.')}</p>
+          <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
         {schools.length > 0 && <DashboardCard
           title={t('Dashboard sekolah', 'School dashboard')}
           description={t(`Sekolah yang dikelola: ${schools.length}. Kelola kelas dan ruang praktik siswa dari halaman sekolah.`,
@@ -265,20 +266,10 @@ export function Workspace({ user }: { user: string }) {
           }}/>}
         {current && <CommandCentre key={currentId} company={currentId} onNavigate={target => setSection(target)}/>}
       </div>}
-      {!loading && section === 'company' && <section className="panel stack">
-        <h2>{t('Siapkan ruang kerja sekolah','Set up a school workspace')}</h2>
-        <p className="muted">{t('Membuat sekolah sekaligus perusahaan contoh milik sekolah. Setelah itu buat kelas dan daftarkan siswa di menu Sekolah dan kelas.',
-          'Creates a school with a sample company owned by the school. Then create classes and enroll students under Schools and classes.')}</p>
-        <ActionForm label={t('Buat ruang kerja','Create workspace')} onSubmit={async form => {
-          const id = unwrap(await db.rpc('kas_company', { company_name: get(form,'name'), account_template: get(form,'template'), edition_name: 'education' }))
-          setSelected(id)
-          refresh()
-          setSection('school')
-        }}><div className="fields">
-          <Field label={t('Nama sekolah','School name')}><input name="name" required maxLength={120}/></Field>
-          <Templates/>
-        </div></ActionForm>
-      </section>}
+      {!loading && section === 'company' && <CompanyWizard schools={schools} onCreated={id => { setSelected(id); refresh() }} onNavigate={target => setSection(target)}/>}
+      {!loading && section === 'companyinfo' && (current
+        ? <CompanyInfo key={currentId} company={currentId} onSaved={refresh}/>
+        : <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>)}
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} classes={classes} refresh={refresh}/>}
       {cycleSections.includes(section) && current && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
@@ -286,7 +277,7 @@ export function Workspace({ user }: { user: string }) {
       {(cycleSections.includes(section) || ledgerSections.includes(section)) && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
       {accountingSection && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
-        : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat sekolah.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buka pengaturan','Open setup')}</button></div></div>)}
+        : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat perusahaan baru.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>)}
     </main>
   </div>
 }
