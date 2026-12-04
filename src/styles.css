@@ -249,3 +249,7 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .wizard-summary dt{color:#5a6b85}
 .wizard-summary dd{margin:0;font-weight:600}
 .wizard-next{display:grid;gap:.5rem;padding-left:1.2rem}
+/* Rekonsiliasi bank */
+.recon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1.2rem;align-items:start}
+.recon-list{gap:.4rem}
+.recon-row{display:grid;grid-template-columns:1fr 9rem auto;gap:.4rem;align-items:center}
