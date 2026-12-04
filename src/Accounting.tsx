@@ -11,6 +11,8 @@ export const kinds = [
   ['revenue', 'Pendapatan', 'Income'], ['cost_of_sales', 'Harga pokok penjualan', 'Cost of sales'],
   ['expense', 'Beban', 'Expenses'], ['other_income', 'Pendapatan lain-lain', 'Other income'],
   ['other_expense', 'Beban lain-lain', 'Other expenses'],
+  ['lra_revenue', 'Pendapatan-LRA', 'Budgetary revenue'], ['lra_expense', 'Belanja', 'Expenditure'],
+  ['lra_sal', 'Estimasi perubahan SAL', 'Budgetary clearing'],
 ] as const
 const transactionKinds = [
   ['general', 'Jurnal umum', 'General journal'], ['opening', 'Saldo awal', 'Opening balance'],

@@ -14,8 +14,8 @@ KAS fokus sebagai aplikasi praktik akuntansi untuk SMK program keahlian Akuntans
 | 4a. Dagang | Akun dagang (pembelian, retur, potongan, beban angkut), kas kecil, pelanggan dan pemasok, buku pembantu piutang/utang, jurnal khusus, kartu persediaan FIFO dan rata-rata | Selesai (V0.6) |
 | 4b. Keuangan | Dana kas kecil (imprest), rekonsiliasi bank bentuk skontro, aset tetap dan penyusutan (garis lurus, saldo menurun ganda, jumlah angka tahun), tabel utang obligasi dan pinjaman bank, simulasi UKK dagang | Selesai (V0.7) |
 | 5a. Manufaktur dan pajak | Laporan harga pokok produksi, harga pokok pesanan (tarif BOP, selisih BOP), harga pokok proses (rata-rata tertimbang), PPh 21 tahunan Pasal 17, faktur PPN 12% DPP 11/12, SPT Masa PPN dengan jurnal kompensasi | Selesai (V0.8) |
-| 5b. Instansi pemerintah dan KUP | Akuntansi instansi pemerintah (SAP berbasis akrual: LRA, LO, neraca), ketentuan umum perpajakan | Berikutnya |
-| 6. Uji coba dan rilis 1.0 | Sekolah percontohan, simulasi TKA AKL, domain kas.kingdombali.com | Direncanakan |
+| 5b. Instansi pemerintah | Template Instansi pemerintah (SAP akrual PP 71/2010): akun LO dan LRA, anggaran, Laporan Realisasi Anggaran, Laporan Operasional, Perubahan Ekuitas, Neraca, panduan jurnal, paket latihan | Selesai (V0.9) |
+| 6. Uji coba dan rilis 1.0 | Sekolah percontohan, simulasi TKA AKL, domain kas.kingdombali.com | Berikutnya (perlu keputusan sekolah dan DNS) |
 
 ## Peta elemen CP
 
@@ -24,10 +24,10 @@ KAS fokus sebagai aplikasi praktik akuntansi untuk SMK program keahlian Akuntans
 | E1–E4 | Dasar-dasar AKL fase E (nama elemen perlu dicocokkan dengan dokumen resmi) | Soal pilihan ganda dan isian |
 | F1 | Ekonomi bisnis dan administrasi umum | Soal pilihan ganda dan isian |
 | F2 | Akuntansi perusahaan jasa, dagang, dan manufaktur | Perusahaan latihan dan studi kasus jurnal; dagang (buku pembantu, jurnal khusus, persediaan) sejak V0.6; manufaktur (HPP produksi, pesanan, proses) sejak V0.8 |
-| F3 | Akuntansi lembaga/instansi pemerintah | Tahap 5b |
+| F3 | Akuntansi lembaga/instansi pemerintah | Template SAP akrual, LRA/LO/Neraca (V0.9) |
 | F4 | Akuntansi keuangan | Kas kecil, rekonsiliasi bank, aset tetap, utang jangka panjang (V0.7) |
 | F5 | Komputer akuntansi | Seluruh aplikasi KAS |
-| F6 | Perpajakan | PPh 21, PPN, SPT Masa PPN (V0.8); KUP di Tahap 5b |
+| F6 | Perpajakan | PPh 21, PPN, SPT Masa PPN (V0.8) |
 
 ## Batasan teknis
 
