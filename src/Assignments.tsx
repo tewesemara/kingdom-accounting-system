@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus, Trash2 } from 'lucide-react'
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
-import { ukkJasa } from './ukk'
+import { ukkDagang, ukkJasa } from './ukk'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 
 type Status = 'draft' | 'published' | 'closed'
@@ -540,9 +540,11 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
           {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.academic_year ? ` (${c.academic_year})` : ''}</option>)}</select></Field>
         <button className="secondary" type="button" onClick={() => setMode({ view: 'bank' })}><Library size={16}/>{t('Bank soal', 'Question bank')}</button>
         <button className="secondary" type="button" onClick={() => setMode({ view: 'cp' })}>{t('Capaian per elemen', 'Achievement by element')}</button>
-        <button className="secondary" type="button" onClick={() => void act(async () => {
-          if (!window.confirm(t('Buat draf ujian "Simulasi UKK Perusahaan Jasa" (20 soal, 120 menit) untuk kelas ini? Draf masih bisa diubah sebelum diterbitkan.',
-            'Create a draft "Service company UKK simulation" exam (20 questions, 120 minutes) for this class? The draft can still be edited before publishing.')))
+        {([['jasa', 'Perusahaan Jasa', 'Service company', 'Paket UKK jasa', 'Service UKK package'],
+          ['dagang', 'Perusahaan Dagang', 'Trading company', 'Paket UKK dagang', 'Trading UKK package']] as const).map(([key, id, en, labelId, labelEn]) =>
+        <button key={key} className="secondary" type="button" onClick={() => void act(async () => {
+          if (!window.confirm(t(`Buat draf ujian "Simulasi UKK ${id}" (20 soal, 120 menit) untuk kelas ini? Draf masih bisa diubah sebelum diterbitkan.`,
+            `Create a draft "${en} UKK simulation" exam (20 questions, 120 minutes) for this class? The draft can still be edited before publishing.`)))
             return { data: null, error: null }
           const practice = unwrap(await db.from('companies').select('id').eq('practice_class', classroom).limit(1)) as { id: string }[]
           let year = new Date().getFullYear()
@@ -550,11 +552,11 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
             const years = unwrap(await db.from('fiscal_years').select('year').eq('company_id', practice[0].id).order('year', { ascending: false }).limit(1)) as { year: number }[]
             if (years.length) year = years[0].year
           }
-          const pkg = ukkJasa(year)
-          const id = unwrap(await db.rpc('kas_assignment_save', { target: null, classroom, assignment_title: pkg.title, body: pkg.instructions,
+          const pkg = key === 'jasa' ? ukkJasa(year) : ukkDagang(year)
+          const id2 = unwrap(await db.rpc('kas_assignment_save', { target: null, classroom, assignment_title: pkg.title, body: pkg.instructions,
             due: null, final_check: pkg.final_points, items: pkg.items })) as string
-          return db.rpc('kas_assignment_mode', { target: id, new_mode: 'exam', minutes: 120, shuffled: false })
-        })}>{t('Paket UKK jasa', 'Service UKK package')}</button>
+          return db.rpc('kas_assignment_mode', { target: id2, new_mode: 'exam', minutes: 120, shuffled: false })
+        })}>{t(labelId, labelEn)}</button>)}
         <button className="primary" type="button" onClick={() => setMode({ view: 'edit', assignment: null })}><Plus size={16}/>{t('Tugas baru', 'New assignment')}</button>
       </div>
     </div>
