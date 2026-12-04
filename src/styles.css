@@ -191,6 +191,7 @@ td{overflow-wrap:anywhere}
 td .link-button{white-space:nowrap}
 
 /* Owner sign-in and standalone console */
+.editions.roles{grid-template-columns:repeat(3,minmax(0,1fr))}
 .landing-footer{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
 a.secondary{text-decoration:none;color:inherit}
 .owner-login{min-height:calc(100vh - 75px);display:grid;place-items:center;padding:2rem 1rem;background:radial-gradient(ellipse at 80% 10%,#2f78d6,#0b3a78 55%,#071f44)}
@@ -211,3 +212,24 @@ a.secondary{text-decoration:none;color:inherit}
 .edit-user{border:1px solid #b9d3f5;background:var(--sky);border-radius:12px;padding:1rem;display:grid;gap:.6rem}
 .edit-user h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
 .nowrap{white-space:nowrap}
+/* Tugas dan penilaian */
+textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;border-radius:8px;background:white;color:var(--ink);font:inherit;font-size:1rem;font-weight:400;resize:vertical}
+.question{border:1px solid var(--border);border-radius:12px;padding:1rem;background:#fbfcfe}
+.question legend{padding:0 .4rem;font-weight:720}
+.choice,.choice-edit{display:flex;align-items:center;gap:.6rem}
+.choice{padding:.55rem .7rem;border:1px solid #e4eaf2;border-radius:8px;background:white}
+.choice-edit input:not([type=radio]){flex:1}
+.pre-line{white-space:pre-line}
+.ok-icon{color:#1d5b34}
+.no-icon{color:#8f241e}
+.grade-edit{min-width:240px}
+@media(max-width:800px){.editions.roles{grid-template-columns:1fr}}
+.cp-legend{margin:0;padding-left:1.2rem;font-size:.875rem}
+.exam-timer{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.75rem 1rem;border-radius:10px;background:#e1edfd;color:#174ea3;font-size:1rem}
+.exam-timer strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.exam-timer.warn{background:#fff3dc;color:#7a4a05}
+.exam-start{padding:1rem;border:1px solid var(--border);border-radius:12px;background:#f5f7fb}
+.bank{padding:1rem;border:1px solid var(--border);border-radius:12px;background:#fbfcfe}
+.worksheet table{font-size:.8rem}
+.worksheet th,.worksheet td{padding:.45rem .5rem;white-space:nowrap}
+.worksheet thead th{text-align:center}

@@ -1,0 +1,863 @@
+import { useContext, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus, Trash2 } from 'lucide-react'
+import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
+import { cents, formatMoney } from './money'
+import { ukkJasa } from './ukk'
+import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
+
+type Status = 'draft' | 'published' | 'closed'
+type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
+  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean }
+const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle'
+type ItemKind = 'case' | 'choice' | 'short'
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting' }
+type KeyLine = { account_code: string; debit: string; credit: string }
+type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; accepted?: string[] } }
+type Answer = { lines?: KeyLine[]; choice?: number; text?: string }
+type Submission = {
+  assignment_id: string; status: 'draft' | 'submitted'; answers: Record<string, Answer>; auto_score: string | null; max_score: string | null
+  final_earned: string | null; teacher_grade: string | null; teacher_note: string | null; submitted_at: string | null; started_at: string | null
+}
+const submissionColumns = 'assignment_id,status,answers,auto_score,max_score,final_earned,teacher_grade,teacher_note,submitted_at,started_at'
+type Scored = { item_no: number; earned: string; possible: string; correct: boolean }
+type Result = {
+  student_id: string; display_name: string; status: string; auto_score: string | null; max_score: string | null
+  auto_grade: string | null; teacher_grade: string | null; final_grade: string | null; teacher_note: string | null; submitted_at: string | null
+  started_at: string | null
+}
+type BankRow = { id: string; owner_id: string; kind: ItemKind; cp_element: string | null; prompt: string; item: Payload; shared: boolean; created_at: string }
+type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'
+  answer: { lines?: KeyLine[]; choice?: number; accepted?: string[] } }
+type Line = { key: string; account_code: string; debit: string; credit: string }
+type Draft = {
+  key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
+  options: string[]; choice: number; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'
+}
+type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
+
+const amountPattern = /^[0-9]{1,18}([.,][0-9]{1,2})?$/
+const normalize = (amount: string) => (amount.trim() || '0').replace(',', '.')
+const newLine = (): Line => ({ key: crypto.randomUUID(), account_code: '', debit: '', credit: '' })
+const toLines = (lines?: KeyLine[]): Line[] => lines?.length
+  ? lines.map(l => ({ key: crypto.randomUUID(), account_code: l.account_code, debit: l.debit === '0' ? '' : l.debit, credit: l.credit === '0' ? '' : l.credit }))
+  : [newLine(), newLine()]
+const fromLines = (lines: Line[]): KeyLine[] => lines
+  .filter(l => l.account_code || l.debit.trim() || l.credit.trim())
+  .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
+const newDraft = (kind: ItemKind): Draft => ({
+  key: crypto.randomUUID(), kind, prompt: '', points: kind === 'case' ? '10' : '5', tx_date: '', lines: [newLine(), newLine()],
+  options: ['', '', '', ''], choice: 0, accepted: '', cp_element: '', entry_kind: 'general',
+})
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind'
+const toPayload = (d: Draft): Payload => ({
+  kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
+  ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, answer: { lines: fromLines(d.lines) } } : {}),
+  ...(d.kind === 'choice' ? { options: d.options.map(o => o.trim()).filter(Boolean), answer: { choice: d.choice } } : {}),
+  ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
+} as Payload)
+const fromPayload = (p: Payload): Draft => ({
+  key: crypto.randomUUID(), kind: p.kind, prompt: p.prompt, points: String(Number(p.points)), tx_date: p.tx_date ?? '',
+  lines: toLines(p.answer.lines), options: p.options?.length ? [...p.options] : ['', '', '', ''], choice: p.answer.choice ?? 0,
+  accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general',
+})
+// Urutan acak yang tetap untuk satu siswa (ujian dengan opsi acak).
+function seeded(seed: string) {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296 }
+}
+function shuffled<T>(list: T[], seed: string): T[] {
+  const random = seeded(seed), out = [...list]
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]] }
+  return out
+}
+async function exportSheets(name: string, sheets: import('./excel').Sheet[]) {
+  const { workbook, download } = await import('./excel')
+  download(workbook(sheets), name.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.xlsx')
+}
+function useCpElements() {
+  const [elements, setElements] = useState<CpElement[]>([])
+  useEffect(() => {
+    let live = true
+    void supabase!.from('cp_elements').select('code,phase,name,sort').order('sort').then(r => { if (live) setElements((r.data ?? []) as CpElement[]) })
+    return () => { live = false }
+  }, [])
+  return elements
+}
+function CpSelect({ value, onChange, elements }: { value: string; onChange: (v: string) => void; elements: CpElement[] }) {
+  const t = useT()
+  return <Field label={t('Elemen CP', 'Curriculum element')}><select value={value} onChange={e => onChange(e.target.value)}>
+    <option value="">{t('— tanpa label —', '— no label —')}</option>
+    {(['E', 'F'] as const).map(phase => <optgroup key={phase} label={t('Fase ', 'Phase ') + phase}>
+      {elements.filter(e => e.phase === phase).map(e => <option key={e.code} value={e.code}>{e.code} · {e.name}</option>)}
+    </optgroup>)}
+  </select></Field>
+}
+const percent = (value: string | null) => value === null ? '—' : String(Number(value))
+const statusNames: Record<string, [string, string]> = {
+  draft: ['Draf', 'Draft'], published: ['Diterbitkan', 'Published'], closed: ['Ditutup', 'Closed'],
+  submitted: ['Dikumpulkan', 'Submitted'], not_started: ['Belum mulai', 'Not started'], working: ['Sedang mengerjakan', 'In progress'],
+}
+const kindNames: Record<ItemKind, [string, string]> = {
+  case: ['Studi kasus (jurnal)', 'Case study (journal)'], choice: ['Pilihan ganda', 'Multiple choice'], short: ['Isian singkat', 'Short answer'],
+}
+const badgeClass = (status: string) => status === 'published' || status === 'submitted' ? 'badge good' : status === 'draft' ? 'badge warn' : 'badge'
+
+function useFailure() {
+  const t = useT()
+  const [error, setError] = useState('')
+  const fail = (e: unknown) => setError(errorText(t, e instanceof Error ? e.message : String(e)))
+  return { error, setError, fail }
+}
+
+function LineEditor({ lines, setLines, accounts, readOnly = false, label }: {
+  lines: Line[]; setLines: (lines: Line[]) => void; accounts: Account[]; readOnly?: boolean; label: string
+}) {
+  const t = useT()
+  const language = useContext(Language)
+  const listId = 'acc-' + label.replace(/\W/g, '')
+  const total = (side: 'debit' | 'credit') => lines.reduce((sum, l) => amountPattern.test(l[side].trim()) ? sum + cents(normalize(l[side])) : sum, 0n)
+  const update = (key: string, field: 'account_code' | 'debit' | 'credit', value: string) =>
+    setLines(lines.map(l => l.key === key ? { ...l, [field]: value } : l))
+  const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
+  const balanced = total('debit') === total('credit') && total('debit') > 0n
+  return <div className="stack assignment-lines">
+    {accounts.length > 0 && <datalist id={listId}>{postable.map(a => <option key={a.code} value={a.code}>{t(a.name, a.name_en)}</option>)}</datalist>}
+    {lines.map((line, index) => <div className="journal-line" key={line.key}>
+      <Field label={t('Akun', 'Account') + ' ' + (index + 1)}>{postable.length && !readOnly
+        ? <select value={line.account_code} onChange={e => update(line.key, 'account_code', e.target.value)}>
+            <option value="">{t('Pilih akun', 'Choose account')}</option>
+            {!postable.some(a => a.code === line.account_code) && line.account_code && <option value={line.account_code}>{line.account_code}</option>}
+            {postable.map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name, a.name_en)}</option>)}</select>
+        : <input value={line.account_code} readOnly={readOnly} list={listId} placeholder="1-1100" onChange={e => update(line.key, 'account_code', e.target.value)}/>}</Field>
+      <Field label={t('Debit', 'Debit')}><input inputMode="decimal" readOnly={readOnly} value={line.debit} placeholder="0" onChange={e => update(line.key, 'debit', e.target.value)}/></Field>
+      <Field label={t('Kredit', 'Credit')}><input inputMode="decimal" readOnly={readOnly} value={line.credit} placeholder="0" onChange={e => update(line.key, 'credit', e.target.value)}/></Field>
+      {!readOnly && <button className="icon-button" type="button" disabled={lines.length <= 2} aria-label={t('Hapus baris', 'Remove line') + ' ' + (index + 1)}
+        onClick={() => setLines(lines.filter(l => l.key !== line.key))}><Trash2 size={17}/></button>}
+    </div>)}
+    <div className="actions spread">
+      {!readOnly ? <button type="button" className="secondary" disabled={lines.length >= 50} onClick={() => setLines([...lines, newLine()])}>
+        <Plus size={16}/>{t('Tambah baris', 'Add line')}</button> : <span/>}
+      <span>{t('Debit', 'Debit')} <strong>{formatMoney(total('debit'), language)}</strong> · {t('Kredit', 'Credit')} <strong>{formatMoney(total('credit'), language)}</strong>
+        {' '}<span className={balanced ? 'badge good' : 'badge warn'}>{balanced ? t('Seimbang', 'Balanced') : t('Belum seimbang', 'Not balanced')}</span></span>
+    </div>
+  </div>
+}
+
+function KeyLines({ lines }: { lines: KeyLine[] }) {
+  const t = useT()
+  const language = useContext(Language)
+  const money = (v: string) => v === '0' || v === '0.00' ? '' : formatMoney(cents(v), language)
+  return <DataTable headers={[t('Akun', 'Account'), t('Debit', 'Debit'), t('Kredit', 'Credit')]}
+    rows={lines.map((l, i) => ({ key: String(i), cells: [l.account_code, money(l.debit), money(l.credit)] }))}/>
+}
+
+// ---------------------------------------------------------------- Guru
+function Editor({ assignment, classroom, onDone }: { assignment: Assignment | null; classroom: string; onDone: () => void }) {
+  const db = supabase!
+  const t = useT()
+  const [title, setTitle] = useState(assignment?.title ?? '')
+  const [instructions, setInstructions] = useState(assignment?.instructions ?? '')
+  const [due, setDue] = useState(assignment?.due_at ? toLocalInput(assignment.due_at) : '')
+  const [finalPoints, setFinalPoints] = useState(assignment ? String(Number(assignment.final_points)) : '10')
+  const [mode, setMode] = useState<Assignment['mode']>(assignment?.mode ?? 'task')
+  const [minutes, setMinutes] = useState(String(assignment?.duration_minutes ?? 60))
+  const [shuffle, setShuffle] = useState(assignment?.shuffle ?? false)
+  const [picking, setPicking] = useState(false)
+  const [bankMessage, setBankMessage] = useState('')
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [ready, setReady] = useState(!assignment)
+  const elements = useCpElements()
+  const { error, fail } = useFailure()
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const practice = unwrap(await db.from('companies').select('id').eq('practice_class', classroom).limit(1))
+        if (practice.length) {
+          const coa = unwrap(await db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active')
+            .eq('company_id', practice[0].id).order('code'))
+          if (live) setAccounts(coa)
+        }
+        if (assignment) {
+          const [items, keys] = await Promise.all([
+            db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
+            db.from('assignment_keys').select('item_no,answer').eq('assignment_id', assignment.id),
+          ])
+          const keyed = new Map((unwrap(keys) as Key[]).map(k => [k.item_no, k.answer]))
+          if (!live) return
+          setDrafts((unwrap(items) as Item[]).map(item => {
+            const key = keyed.get(item.item_no) ?? {}
+            return {
+              key: crypto.randomUUID(), kind: item.kind, prompt: item.prompt, points: String(Number(item.points)),
+              tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
+              choice: key.choice ?? 0, accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general',
+            }
+          }))
+          setReady(true)
+        } else setDrafts([newDraft('case')])
+      } catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [assignment?.id, classroom]) // eslint-disable-line react-hooks/exhaustive-deps
+  const change = (key: string, patch: Partial<Draft>) => setDrafts(list => list.map(d => d.key === key ? { ...d, ...patch } : d))
+  const move = (index: number, step: number) => setDrafts(list => {
+    const next = [...list]; const [item] = next.splice(index, 1); next.splice(index + step, 0, item); return next
+  })
+  const total = drafts.reduce((sum, d) => sum + (Number(d.points) || 0), 0) + (drafts.some(d => d.kind === 'case') ? Number(finalPoints) || 0 : 0)
+  if (!ready) return <section className="panel">{error ? <Notice error>{error}</Notice> : <p role="status">{t('Memuat tugas…', 'Loading assignment…')}</p>}</section>
+  return <section className="panel stack">
+    <div className="actions"><button className="secondary" type="button" onClick={onDone}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button></div>
+    <h2>{assignment ? t('Ubah tugas', 'Edit assignment') : t('Tugas baru', 'New assignment')}</h2>
+    {error && <Notice error>{error}</Notice>}
+    {!accounts.length && <Notice>{t('Daftarkan minimal satu siswa ke kelas ini agar daftar akun perusahaan latihan bisa dipakai untuk kunci jurnal. Sementara itu, ketik kode akun secara manual (contoh 1-1100).',
+      'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
+    <ActionForm label={t('Simpan draf tugas', 'Save assignment draft')} onSubmit={async () => {
+      const items = drafts.map(toPayload)
+      if (mode === 'exam' && !(Number(minutes) >= 5 && Number(minutes) <= 600)) throw new Error(t('Durasi ujian 5–600 menit.', 'Exam duration must be 5–600 minutes.'))
+      const bad = drafts.findIndex(d => d.kind === 'choice' && (d.options[d.choice] ?? '').trim() === '')
+      if (bad >= 0) throw new Error(t(`Soal ${bad + 1}: jawaban benar harus pada pilihan yang terisi.`, `Question ${bad + 1}: the correct answer must be a filled option.`))
+      const id = unwrap(await db.rpc('kas_assignment_save', {
+        target: assignment?.id ?? null, classroom, assignment_title: title, body: instructions,
+        due: due ? new Date(due).toISOString() : null,
+        final_check: drafts.some(d => d.kind === 'case') ? (finalPoints || '0').replace(',', '.') : '0', items,
+      })) as string
+      unwrap(await db.rpc('kas_assignment_mode', { target: id, new_mode: mode, minutes: mode === 'exam' ? Number(minutes) : null, shuffled: shuffle }))
+      onDone()
+    }}>
+      <div className="fields">
+        <Field label={t('Judul', 'Title')}><input required maxLength={160} value={title} onChange={e => setTitle(e.target.value)}/></Field>
+        <Field label={t('Jenis', 'Type')}><select value={mode} onChange={e => setMode(e.target.value as Assignment['mode'])}>
+          <option value="task">{t('Tugas (tanpa batas durasi)', 'Assignment (no time limit)')}</option>
+          <option value="exam">{t('Ujian berwaktu', 'Timed exam')}</option>
+          <option value="practice">{t('Latihan mandiri (boleh diulang)', 'Self-practice (retryable)')}</option></select></Field>
+        {mode === 'exam' && <Field label={t('Durasi ujian (menit)', 'Exam duration (minutes)')}><input type="number" min={5} max={600} required value={minutes} onChange={e => setMinutes(e.target.value)}/></Field>}
+        <Field label={t('Batas waktu (opsional)', 'Deadline (optional)')}><input type="datetime-local" value={due} onChange={e => setDue(e.target.value)}/></Field>
+        <Field label={t('Poin cek hasil akhir (saldo per akun)', 'Final result check points (balance per account)')}>
+          <input inputMode="decimal" value={finalPoints} onChange={e => setFinalPoints(e.target.value)} disabled={!drafts.some(d => d.kind === 'case')}/></Field>
+      </div>
+      <label className="choice"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)}/>
+        <span>{t('Acak urutan soal dan pilihan jawaban untuk setiap siswa', 'Shuffle question and option order for each student')}</span></label>
+      {mode === 'practice' && <p className="muted">{t('Latihan mandiri: kunci jawaban langsung terlihat setelah siswa mengumpulkan, siswa boleh mengulang, dan jurnal tidak diposting ke buku besar perusahaan latihan.',
+        'Self-practice: the answer key shows right after submitting, students may retry, and journals are not posted to the practice company ledger.')}</p>}
+      {mode === 'exam' && <p className="muted">{t('Waktu siswa dihitung sejak menekan Mulai. Jawaban tersimpan otomatis dan dikumpulkan saat waktu habis atau saat ujian ditutup.',
+        'Each student\'s time starts when they press Start. Answers autosave and are submitted when time runs out or when the exam is closed.')}</p>}
+      <Field label={t('Petunjuk untuk siswa', 'Instructions for students')}><textarea rows={3} maxLength={4000} value={instructions} onChange={e => setInstructions(e.target.value)}/></Field>
+      {drafts.map((d, index) => <fieldset className="question" key={d.key}>
+        <legend>{t('Soal', 'Question')} {index + 1} · {t(...kindNames[d.kind])}</legend>
+        <div className="fields">
+          <Field label={t('Jenis soal', 'Question type')}><select value={d.kind} onChange={e => change(d.key, { kind: e.target.value as ItemKind })}>
+            {(Object.keys(kindNames) as ItemKind[]).map(k => <option key={k} value={k}>{t(...kindNames[k])}</option>)}</select></Field>
+          <Field label={t('Poin', 'Points')}><input inputMode="decimal" required value={d.points} onChange={e => change(d.key, { points: e.target.value })}/></Field>
+          {d.kind === 'case' && <Field label={t('Tanggal transaksi', 'Transaction date')}><input type="date" required value={d.tx_date} onChange={e => change(d.key, { tx_date: e.target.value })}/></Field>}
+          {d.kind === 'case' && <Field label={t('Jenis jurnal', 'Journal type')}><select value={d.entry_kind} onChange={e => change(d.key, { entry_kind: e.target.value as Draft['entry_kind'] })}>
+            <option value="general">{t('Jurnal umum', 'General journal')}</option><option value="adjusting">{t('Jurnal penyesuaian', 'Adjusting entry')}</option></select></Field>}
+          <CpSelect value={d.cp_element} elements={elements} onChange={v => change(d.key, { cp_element: v })}/>
+        </div>
+        <Field label={d.kind === 'case' ? t('Transaksi', 'Transaction') : t('Pertanyaan', 'Question')}>
+          <textarea rows={2} required maxLength={2000} value={d.prompt} onChange={e => change(d.key, { prompt: e.target.value })}/></Field>
+        {d.kind === 'case' && <><p className="muted">{t('Kunci jurnal — siswa mendapat poin sebanding dengan baris yang tepat (akun, sisi, dan nominal).',
+          'Key journal — students earn points in proportion to matching lines (account, side, and amount).')}</p>
+          <LineEditor label={d.key} lines={d.lines} accounts={accounts} setLines={lines => change(d.key, { lines })}/></>}
+        {d.kind === 'choice' && <div className="stack">
+          {d.options.map((option, i) => <div className="choice-edit" key={i}>
+            <input type="radio" name={'correct-' + d.key} checked={d.choice === i} onChange={() => change(d.key, { choice: i })}
+              aria-label={t('Jawaban benar', 'Correct answer') + ' ' + String.fromCharCode(65 + i)}/>
+            <span>{String.fromCharCode(65 + i)}.</span>
+            <input value={option} maxLength={500} placeholder={t('Pilihan', 'Option') + ' ' + String.fromCharCode(65 + i)}
+              onChange={e => change(d.key, { options: d.options.map((o, j) => j === i ? e.target.value : o) })}/>
+          </div>)}
+          <p className="muted">{t('Tandai bulatan pada jawaban yang benar. Pilihan kosong diabaikan.', 'Mark the correct answer. Empty options are ignored.')}</p>
+          <div className="actions">
+            <button type="button" className="secondary" disabled={d.options.length >= 6} onClick={() => change(d.key, { options: [...d.options, ''] })}><Plus size={16}/>{t('Tambah pilihan', 'Add option')}</button>
+            <button type="button" className="secondary" disabled={d.options.length <= 2} onClick={() => change(d.key, {
+              options: d.options.slice(0, -1), choice: Math.min(d.choice, d.options.length - 2) })}>{t('Kurangi pilihan', 'Remove option')}</button>
+          </div></div>}
+        {d.kind === 'short' && <Field label={t('Jawaban yang diterima (satu per baris; huruf besar/kecil dan spasi berlebih diabaikan)',
+          'Accepted answers (one per line; case and extra spaces are ignored)')}>
+          <textarea rows={2} value={d.accepted} onChange={e => change(d.key, { accepted: e.target.value })}/></Field>}
+        <div className="actions">
+          <button type="button" className="secondary" disabled={index === 0} onClick={() => move(index, -1)}>↑ {t('Naik', 'Up')}</button>
+          <button type="button" className="secondary" disabled={index === drafts.length - 1} onClick={() => move(index, 1)}>↓ {t('Turun', 'Down')}</button>
+          <button type="button" className="secondary" disabled={drafts.length <= 1} onClick={() => setDrafts(list => list.filter(x => x.key !== d.key))}>
+            <Trash2 size={16}/>{t('Hapus soal', 'Delete question')}</button>
+          <button type="button" className="secondary" onClick={async () => {
+            setBankMessage('')
+            try { unwrap(await db.rpc('kas_bank_add', { items: [toPayload(d)], share: false })); setBankMessage(t(`Soal ${index + 1} disimpan ke bank soal.`, `Question ${index + 1} saved to the question bank.`)) }
+            catch (e) { setBankMessage(errorText(t, e instanceof Error ? e.message : String(e))) }
+          }}><Library size={16}/>{t('Simpan ke bank', 'Save to bank')}</button>
+        </div>
+      </fieldset>)}
+      <div className="actions spread">
+        <div className="actions">{(Object.keys(kindNames) as ItemKind[]).map(k => <button key={k} type="button" className="secondary" disabled={drafts.length >= 100}
+          onClick={() => setDrafts(list => [...list, newDraft(k)])}><Plus size={16}/>{t(...kindNames[k])}</button>)}
+          <button type="button" className="secondary" onClick={() => setPicking(p => !p)}><Library size={16}/>{t('Ambil dari bank soal', 'Add from question bank')}</button></div>
+        <span>{t('Total poin', 'Total points')} <strong>{total}</strong></span>
+      </div>
+    </ActionForm>
+    {bankMessage && <Notice>{bankMessage}</Notice>}
+    {picking && <BankList elements={elements} onPick={picked => {
+      setDrafts(list => [...list.filter(d => d.prompt.trim() !== '' || list.length > 1), ...picked.map(fromPayload)].slice(0, 100))
+      setPicking(false)
+    }}/>}
+  </section>
+}
+
+function BankList({ elements, onPick }: { elements: CpElement[]; onPick?: (items: Payload[]) => void }) {
+  const db = supabase!
+  const t = useT()
+  const [rows, setRows] = useState<BankRow[] | null>(null)
+  const [me, setMe] = useState('')
+  const [element, setElement] = useState('')
+  const [kind, setKind] = useState('')
+  const [query, setQuery] = useState('')
+  const [chosen, setChosen] = useState<string[]>([])
+  const [version, setVersion] = useState(0)
+  const { error, fail, setError } = useFailure()
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const [list, session] = await Promise.all([
+          db.from('question_bank').select('id,owner_id,kind,cp_element,prompt,item,shared,created_at').order('created_at', { ascending: false }).limit(500),
+          db.auth.getSession(),
+        ])
+        if (!live) return
+        setRows(unwrap(list) as BankRow[]); setMe(session.data.session?.user.id ?? '')
+      } catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = (rows ?? []).filter(r => (!element || r.cp_element === element) && (!kind || r.kind === kind)
+    && (!query || r.prompt.toLowerCase().includes(query.toLowerCase())))
+  const act = async (row: BankRow, share: boolean | null, remove: boolean) => {
+    setError('')
+    try { unwrap(await db.rpc('kas_bank_update', { question: row.id, share, remove })); setVersion(v => v + 1) } catch (e) { fail(e) }
+  }
+  return <section className="stack bank">
+    <h3>{onPick ? t('Pilih soal dari bank', 'Pick questions from the bank') : t('Bank soal', 'Question bank')}</h3>
+    {error && <Notice error>{error}</Notice>}
+    <div className="fields">
+      <Field label={t('Cari', 'Search')}><input type="search" value={query} onChange={e => setQuery(e.target.value)}/></Field>
+      <Field label={t('Elemen CP', 'Curriculum element')}><select value={element} onChange={e => setElement(e.target.value)}>
+        <option value="">{t('Semua', 'All')}</option>{elements.map(e => <option key={e.code} value={e.code}>{e.code} · {e.name}</option>)}</select></Field>
+      <Field label={t('Jenis soal', 'Question type')}><select value={kind} onChange={e => setKind(e.target.value)}>
+        <option value="">{t('Semua', 'All')}</option>{(Object.keys(kindNames) as ItemKind[]).map(k => <option key={k} value={k}>{t(...kindNames[k])}</option>)}</select></Field>
+    </div>
+    {rows === null ? <p role="status">{t('Memuat…', 'Loading…')}</p>
+      : <DataTable headers={[...(onPick ? [''] : []), t('Soal', 'Question'), t('Jenis', 'Type'), 'CP', t('Poin', 'Points'), t('Pemilik', 'Owner'), ...(onPick ? [] : [''])]}
+        rows={visible.map(r => ({ key: r.id, cells: [
+          ...(onPick ? [<input type="checkbox" aria-label={t('Pilih', 'Select')} checked={chosen.includes(r.id)}
+            onChange={e => setChosen(c => e.target.checked ? [...c, r.id] : c.filter(x => x !== r.id))}/>] : []),
+          <span className="pre-line">{r.prompt.length > 140 ? r.prompt.slice(0, 140) + '…' : r.prompt}</span>,
+          t(...kindNames[r.kind]), r.cp_element ?? '—', String(Number(r.item.points)),
+          r.owner_id === me ? (r.shared ? <span className="badge good">{t('Milik saya · dibagikan', 'Mine · shared')}</span> : t('Milik saya', 'Mine'))
+            : <span className="badge admin">{t('Dibagikan guru lain', 'Shared by a colleague')}</span>,
+          ...(onPick ? [] : [r.owner_id === me ? <div className="actions">
+            <button className="link-button" onClick={() => void act(r, !r.shared, false)}>{r.shared ? t('Berhenti berbagi', 'Stop sharing') : t('Bagikan', 'Share')}</button>
+            <button className="link-button" onClick={() => { if (window.confirm(t('Hapus soal ini dari bank?', 'Delete this question from the bank?'))) void act(r, null, true) }}>{t('Hapus', 'Delete')}</button>
+          </div> : '']),
+        ] }))}/>}
+    {onPick && <div className="actions">
+      <button type="button" className="primary" disabled={!chosen.length} onClick={() => onPick((rows ?? []).filter(r => chosen.includes(r.id)).map(r => r.item))}>
+        {t(`Tambahkan ${chosen.length} soal`, `Add ${chosen.length} questions`)}</button></div>}
+    <p className="muted">{t('Soal yang dibagikan dapat dilihat dan dipakai semua guru KAS, termasuk kuncinya. Siswa tidak dapat melihat bank soal.',
+      'Shared questions, including their keys, are visible to every KAS teacher. Students cannot see the question bank.')}</p>
+  </section>
+}
+
+function toLocalInput(iso: string) {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function Results({ assignment, onBack }: { assignment: Assignment; onBack: () => void }) {
+  const db = supabase!
+  const t = useT()
+  const [rows, setRows] = useState<Result[]>([])
+  const [scores, setScores] = useState<(Scored & { student_id: string })[]>([])
+  const [items, setItems] = useState<Item[]>([])
+  const [version, setVersion] = useState(0)
+  const { error, fail } = useFailure()
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const [result, scored, list] = await Promise.all([
+          db.rpc('kas_assignment_results', { target: assignment.id }),
+          db.from('submission_items').select('student_id,item_no,earned,possible,correct').eq('assignment_id', assignment.id),
+          db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
+        ])
+        if (!live) return
+        setRows(unwrap(result) as Result[]); setScores(unwrap(scored)); setItems(unwrap(list) as Item[])
+      } catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [assignment.id, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const submitted = rows.filter(r => r.status === 'submitted')
+  const average = submitted.length ? (submitted.reduce((s, r) => s + Number(r.final_grade ?? 0), 0) / submitted.length).toFixed(1) : '—'
+  const shownStatus = (r: Result) => r.status === 'draft' && r.started_at ? 'working' : r.status
+  const exportGrades = () => exportSheets(`Nilai ${assignment.title}`, [{
+    name: t('Nilai', 'Grades'),
+    header: [t('Siswa', 'Student'), t('Status', 'Status'), t('Poin', 'Points'), t('Poin maksimum', 'Max points'), t('Nilai otomatis', 'Auto grade'),
+      t('Nilai akhir', 'Final grade'), t('Catatan guru', 'Teacher note'), t('Dikumpulkan', 'Submitted'), ...items.map(i => `#${i.item_no}${i.cp_element ? ' ' + i.cp_element : ''}`)],
+    rows: rows.map(r => [r.display_name, t(...(statusNames[shownStatus(r)] ?? [r.status, r.status])),
+      r.auto_score === null ? null : Number(r.auto_score), r.max_score === null ? null : Number(r.max_score),
+      r.auto_grade === null ? null : Number(r.auto_grade), r.final_grade === null ? null : Number(r.final_grade), r.teacher_note,
+      r.submitted_at ? new Date(r.submitted_at) : null,
+      ...items.map(i => { const x = scores.find(y => y.student_id === r.student_id && y.item_no === i.item_no); return x ? Number(x.earned) : null })]),
+  }])
+  return <section className="panel stack">
+    <div className="actions spread"><button className="secondary" type="button" onClick={onBack}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button>
+      <button className="secondary" type="button" disabled={!rows.length} onClick={() => void exportGrades().catch(fail)}><FileSpreadsheet size={16}/>{t('Ekspor Excel', 'Export to Excel')}</button></div>
+    <h2>{t('Nilai', 'Grades')} · {assignment.title}</h2>
+    {error && <Notice error>{error}</Notice>}
+    <div className="metrics">
+      <div><span>{t('Siswa', 'Students')}</span><strong>{rows.length}</strong></div>
+      <div><span>{t('Sudah mengumpulkan', 'Submitted')}</span><strong>{submitted.length}</strong></div>
+      <div><span>{t('Rata-rata nilai', 'Average grade')}</span><strong>{average}</strong></div>
+    </div>
+    <DataTable headers={[t('Siswa', 'Student'), t('Status', 'Status'), t('Poin', 'Points'), t('Nilai otomatis', 'Auto grade'),
+      t('Nilai akhir', 'Final grade'), ...items.map(i => '#' + i.item_no), '']}
+      rows={rows.map(r => ({ key: r.student_id, cells: [
+        r.display_name,
+        <span className={badgeClass(shownStatus(r))}>{t(...(statusNames[shownStatus(r)] ?? [r.status, r.status]))}</span>,
+        r.max_score ? `${Number(r.auto_score)} / ${Number(r.max_score)}` : '—',
+        percent(r.auto_grade),
+        <strong>{percent(r.final_grade)}{r.teacher_grade !== null && <span className="badge admin"> {t('diubah guru', 'teacher')}</span>}</strong>,
+        ...items.map(i => {
+          const s = scores.find(x => x.student_id === r.student_id && x.item_no === i.item_no)
+          return s ? <span title={`${Number(s.earned)} / ${Number(s.possible)}`}>{s.correct ? <CheckCircle2 size={16} className="ok-icon"/> : Number(s.earned) > 0 ? '½' : <CircleX size={16} className="no-icon"/>}</span> : '—'
+        }),
+        r.status === 'submitted' ? <details className="grade-edit"><summary>{t('Ubah nilai', 'Adjust')}</summary>
+          <ActionForm label={t('Simpan nilai', 'Save grade')} onSubmit={async form => {
+            const raw = String(form.get('grade') ?? '').trim().replace(',', '.')
+            unwrap(await db.rpc('kas_assignment_grade', { target: assignment.id, student: r.student_id,
+              grade: raw === '' ? null : raw, note: String(form.get('note') ?? '') }))
+            setVersion(v => v + 1)
+          }}>
+            <Field label={t('Nilai akhir 0–100 (kosongkan untuk memakai nilai otomatis)', 'Final grade 0–100 (empty uses the auto grade)')}>
+              <input name="grade" inputMode="decimal" defaultValue={r.teacher_grade === null ? '' : String(Number(r.teacher_grade))}/></Field>
+            <Field label={t('Catatan untuk siswa', 'Note for the student')}><textarea name="note" rows={2} maxLength={2000} defaultValue={r.teacher_note ?? ''}/></Field>
+          </ActionForm></details> : '',
+      ] }))}/>
+    <p className="muted">{t('Nilai otomatis = poin per soal (jurnal dinilai per baris akun, sisi, dan nominal) ditambah poin cek hasil akhir, dibagi total poin × 100.',
+      'Auto grade = points per question (journals scored per matching account, side, and amount line) plus the final check points, divided by total points × 100.')}</p>
+  </section>
+}
+
+function CpReport({ classroom, onBack, mine = false }: { classroom: Classroom; onBack?: () => void; mine?: boolean }) {
+  const db = supabase!
+  const t = useT()
+  const elements = useCpElements()
+  const [rows, setRows] = useState<CpRow[] | null>(null)
+  const { error, fail } = useFailure()
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try { const data = unwrap(await db.rpc('kas_cp_report', { classroom: classroom.id })) as CpRow[]; if (live) setRows(data) }
+      catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [classroom.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const used = elements.filter(e => rows?.some(r => r.cp_element === e.code))
+  const students = [...new Map((rows ?? []).map(r => [r.student_id, r.display_name])).entries()]
+  const cell = (student: string, code: string) => {
+    const r = rows?.find(x => x.student_id === student && x.cp_element === code)
+    if (!r || r.percent === null) return '—'
+    const p = Number(r.percent)
+    return <span className={p >= 75 ? 'badge good' : p >= 50 ? 'badge warn' : 'badge danger'} title={`${Number(r.earned)} / ${Number(r.possible)} · ${r.items} ${t('soal', 'items')}`}>{p}%</span>
+  }
+  const average = (code: string) => {
+    const list = (rows ?? []).filter(r => r.cp_element === code)
+    const earned = list.reduce((s, r) => s + Number(r.earned), 0), possible = list.reduce((s, r) => s + Number(r.possible), 0)
+    return possible > 0 ? Math.round(earned * 1000 / possible) / 10 + '%' : '—'
+  }
+  return <section className="panel stack">
+    {onBack && <div className="actions spread"><button className="secondary" type="button" onClick={onBack}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button>
+      <button className="secondary" type="button" disabled={!used.length} onClick={() => void exportSheets(`Capaian CP ${classroom.name}`, [{
+        name: t('Capaian per elemen', 'Achievement'),
+        header: [t('Siswa', 'Student'), ...used.map(e => `${e.code} (%)`)],
+        rows: students.map(([id, name]) => [name, ...used.map(e => { const r = rows?.find(x => x.student_id === id && x.cp_element === e.code); return r?.percent == null ? null : Number(r.percent) })]),
+      }, { name: t('Elemen CP', 'Elements'), header: [t('Kode', 'Code'), t('Elemen', 'Element')], rows: used.map(e => [e.code, e.name]) }]).catch(fail)}>
+        <FileSpreadsheet size={16}/>{t('Ekspor Excel', 'Export to Excel')}</button></div>}
+    <h2>{mine ? t('Capaian saya per elemen CP', 'My achievement per curriculum element') : t('Capaian per elemen CP', 'Achievement per curriculum element')} · {classroom.name}</h2>
+    {error && <Notice error>{error}</Notice>}
+    {rows === null ? <p role="status">{t('Memuat…', 'Loading…')}</p> : !used.length
+      ? <p className="empty">{t('Belum ada data. Capaian muncul setelah siswa mengumpulkan tugas yang soalnya diberi label elemen CP.',
+          'No data yet. Achievement appears once students submit assignments whose questions carry a curriculum element.')}</p>
+      : <DataTable headers={[t('Siswa', 'Student'), ...used.map(e => e.code)]} rows={[
+          ...students.map(([id, name]) => ({ key: id, cells: [name, ...used.map(e => cell(id, e.code))] })),
+          ...(mine ? [] : [{ key: 'avg', cells: [<strong>{t('Rata-rata kelas', 'Class average')}</strong>, ...used.map(e => <strong>{average(e.code)}</strong>)] }]),
+        ]}/>}
+    {used.length > 0 && <ul className="muted cp-legend">{used.map(e => <li key={e.code}><b>{e.code}</b> — {e.name}</li>)}</ul>}
+    <p className="muted">{t('Persentase = poin diperoleh ÷ poin maksimum dari soal berlabel elemen tersebut, pada tugas yang sudah dikumpulkan. Hijau ≥ 75%, kuning 50–74%, merah < 50%.',
+      'Percentage = points earned ÷ maximum points on questions labelled with that element, across submitted assignments. Green ≥ 75%, amber 50–74%, red < 50%.')}</p>
+  </section>
+}
+
+function TeacherView({ classes }: { classes: Classroom[] }) {
+  const db = supabase!
+  const t = useT()
+  const [classroom, setClassroom] = useState(classes[0]?.id ?? '')
+  const [list, setList] = useState<Assignment[]>([])
+  const [mode, setMode] = useState<{ view: 'list' } | { view: 'edit'; assignment: Assignment | null } | { view: 'results'; assignment: Assignment } | { view: 'cp' } | { view: 'bank' }>({ view: 'list' })
+  const elements = useCpElements()
+  const [version, setVersion] = useState(0)
+  const { error, setError, fail } = useFailure()
+  useEffect(() => {
+    if (!classroom) return
+    let live = true
+    void (async () => {
+      try {
+        const data = unwrap(await db.from('assignments').select(assignmentColumns)
+          .eq('class_id', classroom).order('created_at', { ascending: false }))
+        if (live) setList(data as Assignment[])
+      } catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [classroom, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const act = async (fn: () => PromiseLike<{ error: { message: string } | null; data: unknown }>) => {
+    setError('')
+    try { unwrap(await fn()); setVersion(v => v + 1) } catch (e) { fail(e) }
+  }
+  if (mode.view === 'edit') return <Editor assignment={mode.assignment} classroom={classroom} onDone={() => { setMode({ view: 'list' }); setVersion(v => v + 1) }}/>
+  if (mode.view === 'results') return <Results assignment={mode.assignment} onBack={() => setMode({ view: 'list' })}/>
+  const room = classes.find(c => c.id === classroom)
+  if (mode.view === 'cp' && room) return <CpReport classroom={room} onBack={() => setMode({ view: 'list' })}/>
+  if (mode.view === 'bank') return <section className="panel stack">
+    <div className="actions"><button className="secondary" type="button" onClick={() => setMode({ view: 'list' })}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button></div>
+    <BankList elements={elements}/>
+    <p className="muted">{t('Tambahkan soal ke bank dari editor tugas dengan tombol "Simpan ke bank" pada setiap soal.', 'Add questions to the bank from the assignment editor with the "Save to bank" button on each question.')}</p>
+  </section>
+  return <section className="panel stack">
+    <div className="actions spread">
+      <h2>{t('Tugas kelas', 'Class assignments')}</h2>
+      <div className="actions">
+        <Field label={t('Kelas', 'Class')}><select value={classroom} onChange={e => setClassroom(e.target.value)}>
+          {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.academic_year ? ` (${c.academic_year})` : ''}</option>)}</select></Field>
+        <button className="secondary" type="button" onClick={() => setMode({ view: 'bank' })}><Library size={16}/>{t('Bank soal', 'Question bank')}</button>
+        <button className="secondary" type="button" onClick={() => setMode({ view: 'cp' })}>{t('Capaian per elemen', 'Achievement by element')}</button>
+        <button className="secondary" type="button" onClick={() => void act(async () => {
+          if (!window.confirm(t('Buat draf ujian "Simulasi UKK Perusahaan Jasa" (20 soal, 120 menit) untuk kelas ini? Draf masih bisa diubah sebelum diterbitkan.',
+            'Create a draft "Service company UKK simulation" exam (20 questions, 120 minutes) for this class? The draft can still be edited before publishing.')))
+            return { data: null, error: null }
+          const practice = unwrap(await db.from('companies').select('id').eq('practice_class', classroom).limit(1)) as { id: string }[]
+          let year = new Date().getFullYear()
+          if (practice.length) {
+            const years = unwrap(await db.from('fiscal_years').select('year').eq('company_id', practice[0].id).order('year', { ascending: false }).limit(1)) as { year: number }[]
+            if (years.length) year = years[0].year
+          }
+          const pkg = ukkJasa(year)
+          const id = unwrap(await db.rpc('kas_assignment_save', { target: null, classroom, assignment_title: pkg.title, body: pkg.instructions,
+            due: null, final_check: pkg.final_points, items: pkg.items })) as string
+          return db.rpc('kas_assignment_mode', { target: id, new_mode: 'exam', minutes: 120, shuffled: false })
+        })}>{t('Paket UKK jasa', 'Service UKK package')}</button>
+        <button className="primary" type="button" onClick={() => setMode({ view: 'edit', assignment: null })}><Plus size={16}/>{t('Tugas baru', 'New assignment')}</button>
+      </div>
+    </div>
+    {error && <Notice error>{error}</Notice>}
+    <DataTable headers={[t('Judul', 'Title'), t('Jenis', 'Type'), t('Status', 'Status'), t('Batas waktu', 'Deadline'), t('Aksi', 'Actions')]}
+      rows={list.map(a => ({ key: a.id, cells: [
+        a.title,
+        a.mode === 'exam' ? <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span>
+          : a.mode === 'practice' ? <span className="badge good">{t('Latihan mandiri', 'Self-practice')}</span> : t('Tugas', 'Assignment'),
+        <span className={badgeClass(a.status)}>{t(...statusNames[a.status])}</span>,
+        a.due_at ? new Date(a.due_at).toLocaleString() : '—',
+        <div className="actions">
+          {a.status === 'draft' && <>
+            <button className="link-button" onClick={() => setMode({ view: 'edit', assignment: a })}>{t('Ubah', 'Edit')}</button>
+            <button className="link-button" onClick={() => {
+              if (window.confirm(t('Terbitkan tugas ini? Setelah terbit, soal tidak dapat diubah.', 'Publish this assignment? Questions cannot be changed afterwards.')))
+                void act(() => db.rpc('kas_assignment_status', { target: a.id, new_status: 'published' }))
+            }}>{t('Terbitkan', 'Publish')}</button>
+            <button className="link-button" onClick={() => {
+              if (window.confirm(t('Hapus draf tugas ini?', 'Delete this draft?'))) void act(() => db.rpc('kas_assignment_delete', { target: a.id }))
+            }}>{t('Hapus', 'Delete')}</button></>}
+          {a.status !== 'draft' && <button className="link-button" onClick={() => setMode({ view: 'results', assignment: a })}>{t('Lihat nilai', 'View grades')}</button>}
+          {a.status === 'published' && <button className="link-button" onClick={() => {
+            if (window.confirm(t('Tutup? Jawaban tersimpan yang belum dikumpulkan akan dikumpulkan otomatis, siswa tidak bisa mengerjakan lagi, dan kunci jawaban terlihat oleh siswa.',
+              'Close? Saved answers that were not submitted are submitted automatically, students can no longer work on it, and the answer key becomes visible to them.')))
+              void act(() => db.rpc('kas_assignment_status', { target: a.id, new_status: 'closed' }))
+          }}>{t('Tutup', 'Close')}</button>}
+          {a.status === 'closed' && <button className="link-button" onClick={() => void act(() => db.rpc('kas_assignment_status', { target: a.id, new_status: 'published' }))}>
+            {t('Buka lagi', 'Reopen')}</button>}
+        </div>,
+      ] }))}/>
+  </section>
+}
+
+function AsyncButton({ label, done, run, primary = false }: { label: string; done: string; run: () => Promise<boolean>; primary?: boolean }) {
+  const t = useT()
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
+  return <div className="stack">
+    <button type="button" className={primary ? 'primary' : 'secondary'} disabled={busy} onClick={async () => {
+      setBusy(true); setMessage('')
+      try { if (await run()) { setFailed(false); setMessage(done) } }
+      catch (e) { setFailed(true); setMessage(errorText(t, e instanceof Error ? e.message : String(e))) }
+      finally { setBusy(false) }
+    }}>{busy ? t('Memproses…', 'Working…') : label}</button>
+    {message && <Notice error={failed}>{message}</Notice>}
+  </div>
+}
+
+// ---------------------------------------------------------------- Siswa
+function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; user: string; onBack: () => void }) {
+  const db = supabase!
+  const t = useT()
+  const [items, setItems] = useState<Item[]>([])
+  const [keys, setKeys] = useState<Key[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [submission, setSubmission] = useState<Submission | null>(null)
+  const [scores, setScores] = useState<Scored[]>([])
+  const [answers, setAnswers] = useState<Record<string, Answer>>({})
+  const [lines, setLines] = useState<Record<string, Line[]>>({})
+  const [loaded, setLoaded] = useState(false)
+  const [version, setVersion] = useState(0)
+  const { error, fail } = useFailure()
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const [list, mine, scored, keyed, practice] = await Promise.all([
+          db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
+          db.from('submissions').select(submissionColumns)
+            .eq('assignment_id', assignment.id).eq('student_id', user).maybeSingle(),
+          db.from('submission_items').select('item_no,earned,possible,correct').eq('assignment_id', assignment.id).eq('student_id', user),
+          db.from('assignment_keys').select('item_no,answer').eq('assignment_id', assignment.id),
+          db.from('companies').select('id').eq('practice_class', assignment.class_id).eq('practice_student', user).maybeSingle(),
+        ])
+        const company = unwrap(practice) as { id: string } | null
+        const coa = company ? unwrap(await db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active')
+          .eq('company_id', company.id).order('code')) : []
+        if (!live) return
+        const sub = (mine.error ? null : mine.data) as Submission | null
+        const itemList = unwrap(list) as Item[]
+        setItems(itemList); setSubmission(sub); setScores(unwrap(scored)); setKeys(unwrap(keyed) as Key[]); setAccounts(coa)
+        const saved = sub?.answers ?? {}
+        setAnswers(saved)
+        setLines(Object.fromEntries(itemList.filter(i => i.kind === 'case').map(i => [String(i.item_no), toLines(saved[i.item_no]?.lines)])))
+        setLoaded(true)
+      } catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [assignment.id, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const done = submission?.status === 'submitted'
+  const isExam = assignment.mode === 'exam'
+  const started = submission?.started_at ? new Date(submission.started_at).getTime() : null
+  const due = assignment.due_at ? new Date(assignment.due_at).getTime() : null
+  const deadline = isExam
+    ? (started === null ? null : Math.min(started + (assignment.duration_minutes ?? 0) * 60000, due ?? Infinity))
+    : due
+  const [now, setNow] = useState(() => Date.now())
+  const [timeNote, setTimeNote] = useState('')
+  const running = isExam && started !== null && !done && assignment.status === 'published'
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [running])
+  const open = assignment.status === 'published' && !done && (isExam ? started !== null && deadline !== null && now < deadline : !(due !== null && due < now))
+  const remaining = deadline === null ? null : Math.max(0, Math.floor((deadline - now) / 1000))
+  const showScores = !isExam || assignment.status === 'closed'
+  const collect = (): Record<string, Answer> => {
+    const out: Record<string, Answer> = {}
+    for (const item of items) {
+      const no = String(item.item_no)
+      if (item.kind === 'case') {
+        const ls = (lines[no] ?? []).filter(l => l.account_code || l.debit.trim() || l.credit.trim())
+        if (ls.some(l => !amountPattern.test(normalize(l.debit)) || !amountPattern.test(normalize(l.credit))))
+          throw new Error(t(`Soal ${no}: nominal tidak valid (maksimal dua desimal).`, `Question ${no}: invalid amount (at most two decimals).`))
+        if (ls.length) out[no] = { lines: fromLines(ls) }
+      } else if (item.kind === 'choice' && answers[no]?.choice !== undefined) out[no] = { choice: answers[no].choice }
+      else if (item.kind === 'short' && answers[no]?.text?.trim()) out[no] = { text: answers[no].text }
+    }
+    return out
+  }
+  // Ujian: simpan otomatis tiap 30 detik dan kumpulkan saat waktu habis.
+  const collectRef = useRef(collect)
+  collectRef.current = collect
+  const autoSubmitted = useRef(false)
+  useEffect(() => {
+    if (!running || !open) return
+    const timer = setInterval(() => {
+      try { void db.rpc('kas_answer_save', { target: assignment.id, answer_map: collectRef.current() }) } catch { /* nominal belum valid: lewati */ }
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [running, open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!running || remaining !== 0 || autoSubmitted.current) return
+    autoSubmitted.current = true
+    void (async () => {
+      try {
+        let answerMap: Record<string, Answer> = {}
+        try { answerMap = collectRef.current() } catch { /* jawaban tidak valid tidak ikut */ }
+        unwrap(await db.rpc('kas_answer_submit', { target: assignment.id, answer_map: answerMap }))
+        setTimeNote(t('Waktu habis. Jawaban Anda sudah dikumpulkan otomatis.', 'Time is up. Your answers were submitted automatically.'))
+      } catch {
+        setTimeNote(t('Waktu habis. Jawaban terakhir yang tersimpan akan dikumpulkan saat guru menutup ujian.', 'Time is up. Your last saved answers will be submitted when the teacher closes the exam.'))
+      }
+      setVersion(v => v + 1)
+    })()
+  }, [running, remaining]) // eslint-disable-line react-hooks/exhaustive-deps
+  const order = assignment.shuffle ? shuffled(items, user + assignment.id) : items
+  const optionOrder = (item: Item) => {
+    const indexes = (item.options ?? []).map((_, i) => i)
+    return assignment.shuffle ? shuffled(indexes, user + assignment.id + item.item_no) : indexes
+  }
+  const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  const scoreOf = (no: number) => scores.find(s => s.item_no === no)
+  const keyOf = (no: number) => keys.find(k => k.item_no === no)?.answer
+  const grade = submission && submission.max_score && Number(submission.max_score) > 0
+    ? (submission.teacher_grade !== null ? Number(submission.teacher_grade) : Math.round(Number(submission.auto_score) * 10000 / Number(submission.max_score)) / 100)
+    : null
+  return <section className="panel stack">
+    <div className="actions"><button className="secondary" type="button" onClick={onBack}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button></div>
+    <h2>{assignment.title}</h2>
+    {assignment.instructions && <p className="pre-line">{assignment.instructions}</p>}
+    {assignment.due_at && <p className="muted">{t('Batas waktu', 'Deadline')}: {new Date(assignment.due_at).toLocaleString()}</p>}
+    {isExam && <p className="muted">{t(`Ujian berwaktu · ${assignment.duration_minutes} menit · ${items.length} soal`, `Timed exam · ${assignment.duration_minutes} minutes · ${items.length} questions`)}</p>}
+    {error && <Notice error>{error}</Notice>}
+    {timeNote && <Notice>{timeNote}</Notice>}
+    {running && open && remaining !== null && <div className={remaining <= 300 ? 'exam-timer warn' : 'exam-timer'} role="timer" aria-live="off">
+      <Clock size={18}/>{t('Sisa waktu', 'Time left')} <strong>{clock(remaining)}</strong>
+      <span className="muted">{t('Jawaban tersimpan otomatis tiap 30 detik.', 'Answers autosave every 30 seconds.')}</span></div>}
+    {loaded && isExam && started === null && !done && assignment.status === 'published' && <section className="exam-start stack">
+      <p>{t(`Setelah menekan Mulai, Anda punya ${assignment.duration_minutes} menit. Waktu tetap berjalan walau halaman ditutup. Jawaban dikumpulkan otomatis saat waktu habis.`,
+        `After pressing Start you have ${assignment.duration_minutes} minutes. The clock keeps running even if you close the page. Answers are submitted automatically when time runs out.`)}</p>
+      <AsyncButton primary label={t('Mulai ujian', 'Start exam')} done="" run={async () => {
+        if (!window.confirm(t('Mulai ujian sekarang? Waktu mulai dihitung.', 'Start the exam now? The clock starts.'))) return false
+        unwrap(await db.rpc('kas_exam_start', { target: assignment.id }))
+        setVersion(v => v + 1)
+        return false
+      }}/>
+    </section>}
+    {done && !showScores && <Notice>{t('Ujian sudah dikumpulkan. Nilai akan terlihat setelah guru menutup ujian.', 'Exam submitted. Your grade appears after the teacher closes the exam.')}</Notice>}
+    {done && showScores && <div className="metrics">
+      <div><span>{t('Nilai', 'Grade')}</span><strong>{grade ?? '—'}</strong></div>
+      <div><span>{t('Poin otomatis', 'Auto points')}</span><strong>{Number(submission!.auto_score)} / {Number(submission!.max_score)}</strong></div>
+      {submission!.final_earned !== null && <div><span>{t('Cek hasil akhir', 'Final check')}</span><strong>{Number(submission!.final_earned)} / {Number(assignment.final_points)}</strong></div>}
+    </div>}
+    {done && showScores && submission!.teacher_note && <Notice>{t('Catatan guru', 'Teacher note')}: {submission!.teacher_note}</Notice>}
+    {done && assignment.mode !== 'practice' && <Notice>{t('Jawaban jurnal Anda sudah diposting ke perusahaan latihan — lihat di Buku besar, Kertas kerja, dan laporan keuangan.',
+      'Your journal answers were posted to your practice company — see the General ledger, Worksheet, and financial statements.')}</Notice>}
+    {done && assignment.mode === 'practice' && assignment.status === 'published' && <div className="actions">
+      <Notice>{t('Latihan mandiri: bandingkan jawaban Anda dengan kunci di setiap soal, lalu ulangi bila perlu.', 'Self-practice: compare your answers with the key on each question, then retry if needed.')}</Notice>
+      <AsyncButton label={t('Ulangi latihan', 'Retry practice')} done="" run={async () => {
+        if (!window.confirm(t('Ulangi latihan? Jawaban dan nilai sebelumnya dihapus.', 'Retry? Your previous answers and score are cleared.'))) return false
+        unwrap(await db.rpc('kas_practice_retry', { target: assignment.id }))
+        setVersion(v => v + 1)
+        return false
+      }}/></div>}
+    {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.map((item, position) => {
+      const no = String(item.item_no)
+      const s = showScores ? scoreOf(item.item_no) : undefined
+      const key = keyOf(item.item_no)
+      return <fieldset className="question" key={no}>
+        <legend>{t('Soal', 'Question')} {assignment.shuffle ? position + 1 : no} · {t(...kindNames[item.kind])}{item.cp_element ? ` · ${item.cp_element}` : ''} · {Number(item.points)} {t('poin', 'pts')}
+          {s && <> {' '}<span className={s.correct ? 'badge good' : Number(s.earned) > 0 ? 'badge warn' : 'badge danger'}>{Number(s.earned)} / {Number(s.possible)}</span></>}</legend>
+        <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}
+          {item.kind === 'case' && item.entry_kind === 'adjusting' && <span className="badge warn">{t('Jurnal penyesuaian', 'Adjusting entry')}</span>} {item.prompt}</p>
+        {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open}
+          setLines={next => setLines(current => ({ ...current, [no]: next }))}/>}
+        {item.kind === 'choice' && <div className="stack">{optionOrder(item).map((i, shown) => <label className="choice" key={i}>
+          <input type="radio" name={'q' + no} disabled={!open} checked={answers[no]?.choice === i}
+            onChange={() => setAnswers(a => ({ ...a, [no]: { choice: i } }))}/>
+          <span>{String.fromCharCode(65 + shown)}. {(item.options ?? [])[i]}</span>
+          {key?.choice === i && <span className="badge good">{t('Kunci', 'Key')}</span>}
+        </label>)}</div>}
+        {item.kind === 'short' && <><input disabled={!open} maxLength={500} value={answers[no]?.text ?? ''}
+          onChange={e => setAnswers(a => ({ ...a, [no]: { text: e.target.value } }))}/>
+          {key?.accepted && <p className="muted">{t('Kunci', 'Key')}: {key.accepted.join(' / ')}</p>}</>}
+        {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
+      </fieldset>
+    })}
+    {loaded && open && <div className="actions">
+      <AsyncButton label={t('Simpan jawaban sementara', 'Save draft answers')} done={t('Jawaban disimpan.', 'Answers saved.')} run={async () => {
+        unwrap(await db.rpc('kas_answer_save', { target: assignment.id, answer_map: collect() }))
+        return true
+      }}/>
+      <AsyncButton primary label={isExam ? t('Kumpulkan ujian', 'Submit exam') : t('Kumpulkan tugas', 'Submit assignment')} done={t('Tugas dikumpulkan.', 'Assignment submitted.')} run={async () => {
+        const answerMap = collect()
+        const missing = items.filter(i => !answerMap[String(i.item_no)]).length
+        if (!window.confirm(missing
+          ? t(`${missing} soal belum dijawab. Tetap kumpulkan? Jawaban tidak bisa diubah lagi.`, `${missing} questions are unanswered. Submit anyway? Answers cannot be changed afterwards.`)
+          : t('Kumpulkan tugas? Jawaban tidak bisa diubah lagi dan jurnal akan diposting ke perusahaan latihan.', 'Submit? Answers cannot be changed afterwards and journals will be posted to your practice company.'))) return false
+        unwrap(await db.rpc('kas_answer_submit', { target: assignment.id, answer_map: answerMap }))
+        setVersion(v => v + 1)
+        return true
+      }}/>
+    </div>}
+    {loaded && !open && !done && !(isExam && started === null && assignment.status === 'published') && !timeNote
+      && <Notice>{t('Tidak menerima jawaban lagi. Jawaban yang sudah tersimpan dikumpulkan saat guru menutupnya.', 'No longer accepting answers. Saved answers are submitted when the teacher closes it.')}</Notice>}
+  </section>
+}
+
+function StudentView({ user, classes }: { user: string; classes: Classroom[] }) {
+  const db = supabase!
+  const t = useT()
+  const [list, setList] = useState<Assignment[]>([])
+  const [subs, setSubs] = useState<Submission[]>([])
+  const [opened, setOpened] = useState<Assignment | null>(null)
+  const [version, setVersion] = useState(0)
+  const { error, fail } = useFailure()
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const [a, s] = await Promise.all([
+          db.from('assignments').select(assignmentColumns).neq('status', 'draft').order('created_at', { ascending: false }),
+          db.from('submissions').select(submissionColumns).eq('student_id', user),
+        ])
+        if (!live) return
+        const mine = new Set(classes.map(c => c.id))
+        setList((unwrap(a) as Assignment[]).filter(x => mine.has(x.class_id))); setSubs(unwrap(s) as Submission[])
+      } catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [user, version, classes.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (opened) return <AnswerSheet assignment={opened} user={user} onBack={() => { setOpened(null); setVersion(v => v + 1) }}/>
+  const className = (id: string) => classes.find(c => c.id === id)?.name ?? ''
+  return <section className="panel stack">
+    <h2>{t('Tugas saya', 'My assignments')}</h2>
+    {error && <Notice error>{error}</Notice>}
+    <DataTable headers={[t('Tugas', 'Assignment'), t('Kelas', 'Class'), t('Batas waktu', 'Deadline'), t('Status', 'Status'), t('Nilai', 'Grade'), '']}
+      rows={list.map(a => {
+        const s = subs.find(x => x.assignment_id === a.id)
+        const status = s?.status === 'submitted' ? 'submitted' : a.status === 'closed' ? 'closed' : s?.started_at ? 'working' : s ? 'draft' : 'not_started'
+        const hidden = a.mode === 'exam' && a.status !== 'closed'
+        const grade = !hidden && s?.status === 'submitted' && s.max_score && Number(s.max_score) > 0
+          ? (s.teacher_grade !== null ? Number(s.teacher_grade) : Math.round(Number(s.auto_score) * 10000 / Number(s.max_score)) / 100) : null
+        return { key: a.id, cells: [<span>{a.title}{a.mode === 'exam' && <> <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span></>}
+          {a.mode === 'practice' && <> <span className="badge good">{t('Latihan', 'Practice')}</span></>}</span>, className(a.class_id), a.due_at ? new Date(a.due_at).toLocaleString() : '—',
+          <span className={badgeClass(status)}>{t(...statusNames[status])}</span>, grade ?? '—',
+          <button className="link-button" onClick={() => setOpened(a)}>{status === 'submitted' || a.status === 'closed' ? t('Lihat', 'View')
+            : a.mode === 'exam' && status === 'not_started' ? t('Mulai ujian', 'Start exam') : t('Kerjakan', 'Work on it')}</button>] }
+      })}/>
+    {classes.map(c => <CpReport key={c.id} classroom={c} mine/>)}
+  </section>
+}
+
+export function Assignments({ user, classes, schools }: { user: string; classes: Classroom[]; schools: School[] }) {
+  const db = supabase!
+  const t = useT()
+  const [studentClasses, setStudentClasses] = useState<string[] | null>(null)
+  useEffect(() => {
+    let live = true
+    void db.from('students').select('class_id').eq('user_id', user).then(r => { if (live) setStudentClasses((r.data ?? []).map(x => x.class_id as string)) })
+    return () => { live = false }
+  }, [db, user])
+  const teaching = classes.filter(c => c.teacher_id === user || schools.some(s => s.id === c.school_id))
+  const learning = classes.filter(c => studentClasses?.includes(c.id))
+  if (studentClasses === null) return <p role="status">{t('Memuat…', 'Loading…')}</p>
+  if (!teaching.length && !learning.length) return <section className="panel"><p>{t('Belum ada kelas. Guru membuat tugas untuk kelas yang diajarnya; siswa melihat tugas setelah didaftarkan ke kelas.',
+    'No classes yet. Teachers create assignments for their classes; students see assignments once enrolled.')}</p></section>
+  return <div className="stack">
+    {teaching.length > 0 && <TeacherView classes={teaching}/>}
+    {learning.length > 0 && <StudentView user={user} classes={learning}/>}
+  </div>
+}
