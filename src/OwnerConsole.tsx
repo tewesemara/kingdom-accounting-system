@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, Ban, BookOpen, Building2, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 
@@ -10,7 +10,7 @@ type Overview = {
 }
 type Daily = { day: string; signups: number; active_users: number; journals: number }
 type PlatformUser = {
-  user_id: string; email: string | null; display_name: string; edition: 'business' | 'education'; confirmed: boolean
+  user_id: string; email: string | null; display_name: string; edition: 'education'; confirmed: boolean
   created_at: string | null; last_sign_in_at: string | null; last_activity: string | null; companies: number
   journals: number; is_admin: boolean; admin_level: 'super_admin' | 'admin' | null; roles: string[]
   blocked: boolean; manageable: boolean
@@ -85,7 +85,6 @@ export function OwnerConsole({ me }: { me: string }) {
   const [activity, setActivity] = useState<ActivityRow[]>([])
   const [level, setLevel] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [edition, setEdition] = useState('all')
   const [status, setStatus] = useState('all')
   const [focus, setFocus] = useState<string>('')
   const [days, setDays] = useState(30)
@@ -129,12 +128,11 @@ export function OwnerConsole({ me }: { me: string }) {
   const filtered = useMemo(() => people.filter(person => {
     const text = (person.display_name + ' ' + (person.email ?? '')).toLowerCase()
     if (query && !text.includes(query.toLowerCase())) return false
-    if (edition !== 'all' && person.edition !== edition) return false
     if (status === 'unconfirmed' && person.confirmed) return false
     if (status === 'inactive' && person.last_activity && Date.now() - new Date(person.last_activity).getTime() < 14 * 86400000) return false
     if (status === 'admin' && !person.is_admin) return false
     return true
-  }), [people, query, edition, status])
+  }), [people, query, status])
   const focused = people.find(person => person.user_id === focus)
 
   const date = (value: string | null) => value ? new Date(value) : null
@@ -154,10 +152,10 @@ export function OwnerConsole({ me }: { me: string }) {
       const { workbook, download } = await import('./excel')
       const yes = t('Ya', 'Yes'), no = t('Tidak', 'No')
       const bytes = workbook([
-        { name: t('Pengguna', 'Users'), header: [t('Nama', 'Name'), 'Email', t('Edisi', 'Edition'), t('Email terkonfirmasi', 'Email confirmed'),
+        { name: t('Pengguna', 'Users'), header: [t('Nama', 'Name'), 'Email', t('Email terkonfirmasi', 'Email confirmed'),
             t('Login diblokir', 'Sign-in blocked'), t('Terdaftar', 'Registered'), t('Login terakhir', 'Last sign-in'), t('Aktivitas terakhir', 'Last activity'),
             t('Perusahaan', 'Companies'), t('Jurnal', 'Journals'), t('Peran', 'Roles'), 'Admin KAS'],
-          rows: filtered.map(p => [p.display_name, p.email, p.edition === 'education' ? 'Education' : 'Business', p.confirmed ? yes : no,
+          rows: filtered.map(p => [p.display_name, p.email, p.confirmed ? yes : no,
             p.blocked ? yes : no, date(p.created_at), date(p.last_sign_in_at), date(p.last_activity), Number(p.companies), Number(p.journals),
             p.roles.join(', '), p.admin_level === 'super_admin' ? 'Super Admin' : p.admin_level === 'admin' ? 'Admin' : '']) },
         { name: t('Aktivitas', 'Activity'), header: [t('Waktu', 'Time'), t('Nama', 'Name'), 'Email', t('Jenis', 'Type'), t('Aktivitas', 'Action'), t('Perusahaan', 'Company')],
@@ -194,8 +192,6 @@ export function OwnerConsole({ me }: { me: string }) {
         <small>{overview.users_confirmed} {t('email terkonfirmasi', 'confirmed')} · +{overview.signups_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
       <div className="kpi"><Activity/><span>{t('Pengguna aktif', 'Active users')}</span><strong>{overview.active_today}</strong>
         <small>{t('hari ini', 'today')} · {overview.active_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
-      <div className="kpi"><Building2/><span>{t('Perusahaan Business', 'Business companies')}</span><strong>{overview.companies}</strong>
-        <small>{overview.users_business} {t('pengguna Business', 'Business users')}</small></div>
       <div className="kpi"><GraduationCap/><span>{t('Sekolah', 'Schools')}</span><strong>{overview.schools}</strong>
         <small>{overview.classes} {t('kelas', 'classes')} · {overview.students} {t('siswa', 'students')} · {overview.practice_companies} {t('ruang praktik', 'practice books')}</small></div>
       <div className="kpi"><BookOpen/><span>{t('Jurnal diposting', 'Journals posted')}</span><strong>{overview.journals}</strong>
@@ -224,29 +220,24 @@ export function OwnerConsole({ me }: { me: string }) {
         <h3>{t('Edit pengguna', 'Edit user')} · {editing.email}</h3>
         <ActionForm key={editing.user_id} label={t('Simpan perubahan', 'Save changes')} onSubmit={async form => {
           const { error } = await db.rpc('kas_admin_update_user', { target: editing.user_id,
-            new_name: String(form.get('name') ?? '').trim(), new_edition: String(form.get('edition')) })
+            new_name: String(form.get('name') ?? '').trim(), new_edition: 'education' })
           if (error) throw new Error(error.message)
           setEditing(null)
           refresh()
         }}><div className="fields">
           <Field label={t('Nama tampilan', 'Display name')}><input name="name" defaultValue={editing.display_name} required maxLength={120}/></Field>
-          <Field label={t('Edisi awal', 'Default edition')}><select name="edition" defaultValue={editing.edition}>
-            <option value="business">Business</option><option value="education">Education</option></select></Field>
         </div><button type="button" className="secondary" onClick={() => setEditing(null)}>{t('Batal', 'Cancel')}</button></ActionForm>
       </section>}
       <div className="fields">
         <Field label={t('Cari nama atau email', 'Search name or email')}><input type="search" value={query} onChange={e => setQuery(e.target.value)}/></Field>
-        <Field label={t('Edisi', 'Edition')}><select value={edition} onChange={e => setEdition(e.target.value)}>
-          <option value="all">{t('Semua', 'All')}</option><option value="business">Business</option><option value="education">Education</option></select></Field>
         <Field label="Status"><select value={status} onChange={e => setStatus(e.target.value)}>
           <option value="all">{t('Semua', 'All')}</option><option value="unconfirmed">{t('Email belum dikonfirmasi', 'Email unconfirmed')}</option>
           <option value="inactive">{t('Tidak aktif 14 hari', 'Inactive 14 days')}</option><option value="admin">Admin KAS</option></select></Field>
       </div>
-      <DataTable headers={[t('Pengguna', 'User'),t('Edisi', 'Edition'),'Status',t('Terdaftar', 'Registered'),t('Login terakhir', 'Last sign-in'),
+      <DataTable headers={[t('Pengguna', 'User'),'Status',t('Terdaftar', 'Registered'),t('Login terakhir', 'Last sign-in'),
         t('Aktivitas terakhir', 'Last activity'),t('Perusahaan', 'Companies'),t('Jurnal', 'Journals'),t('Peran', 'Roles'),'']}
         rows={filtered.map(person => ({ key: person.user_id, cells: [
           <span className="user-cell"><strong>{person.display_name}</strong><small>{person.email ?? '—'}</small></span>,
-          <span className="nowrap">{person.edition === 'education' ? 'Education' : 'Business'}</span>,
           <span className="badges">{person.confirmed
             ? <span className="badge good">{t('Terkonfirmasi', 'Confirmed')}</span>
             : <span className="badge warn">{t('Belum konfirmasi', 'Unconfirmed')}</span>}

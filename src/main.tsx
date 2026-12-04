@@ -5,7 +5,7 @@ import { Globe, LogOut, ShieldCheck } from 'lucide-react'
 import { Auth } from './Auth'
 import { OwnerHome, OwnerLogin, isOwnerRoute, navigateTo, ownerPath } from './OwnerGate'
 import { Workspace } from './Workspace'
-import { supabase, type Edition } from './data'
+import { supabase } from './data'
 import { Brand, Language, Notice } from './ui'
 import './styles.css'
 
@@ -13,7 +13,6 @@ function App() {
   const [language, setLanguage] = useState<'id' | 'en'>(() => localStorage.getItem('kas-language') === 'en' ? 'en' : 'id')
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(Boolean(supabase))
-  const [signInEdition, setSignInEdition] = useState<{ user: string; edition: Edition } | null>(null)
   const [recovery, setRecovery] = useState(false)
   const [error, setError] = useState('')
   const [owner, setOwner] = useState(isOwnerRoute)
@@ -44,7 +43,6 @@ function App() {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true)
       if (event === 'SIGNED_OUT') {
         setRecovery(false)
-        setSignInEdition(null)
       }
       setSession(next)
       setLoading(false)
@@ -66,8 +64,8 @@ function App() {
     {error && <Notice error>{error}</Notice>}
     {loading ? <main className="auth-wrap" role="status">{t('Memuat…','Loading…')}</main>
       : owner && !recovery ? (session ? <OwnerHome user={session.user.id} admin={admin}/> : <OwnerLogin/>)
-      : session && !recovery ? <Workspace key={session.user.id} user={session.user.id} entryEdition={signInEdition?.user === session.user.id ? signInEdition.edition : undefined}/>
-      : <Auth recovery={recovery} onRecovered={() => setRecovery(false)} onEditionSignIn={(user, edition) => setSignInEdition({ user, edition })}/>}
+      : session && !recovery ? <Workspace key={session.user.id} user={session.user.id}/>
+      : <Auth recovery={recovery} onRecovered={() => setRecovery(false)}/>}
   </Language.Provider>
 }
 

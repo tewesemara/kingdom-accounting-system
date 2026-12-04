@@ -1,13 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpen, ClipboardCheck, GraduationCap, Layers3, School } from 'lucide-react'
-import { supabase, type Edition } from './data'
+import { supabase } from './data'
 import { navigateTo, ownerPath } from './OwnerGate'
 import { Field, Notice, useT } from './ui'
 
 type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset'
-export function Auth({ recovery, onRecovered, onEditionSignIn }: {
-  recovery: boolean; onRecovered: () => void; onEditionSignIn: (user: string, edition: Edition) => void
-}) {
+export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered: () => void }) {
   const t = useT()
   const [mode, setMode] = useState<Mode>('landing')
   const [submittedEmail, setSubmittedEmail] = useState('')
@@ -29,7 +27,7 @@ export function Auth({ recovery, onRecovered, onEditionSignIn }: {
   }, [browserTitle])
   const redirectTo = window.location.origin + window.location.pathname
   function navigate(next: Mode) { setNotice(''); setMode(next) }
-  function openEdition(next: Edition, action: 'register' | 'login') {
+  function openEdition(action: 'register' | 'login') {
     setSubmittedEmail('')
     navigate(action)
   }
@@ -64,7 +62,6 @@ export function Auth({ recovery, onRecovered, onEditionSignIn }: {
         if (error) throw error
         onRecovered()
       } else {
-        // Ruang kerja mengikuti edisi profil: akun Business lama tetap masuk ke data Business-nya.
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
       }
@@ -78,8 +75,8 @@ export function Auth({ recovery, onRecovered, onEditionSignIn }: {
         <p>{t('Setiap siswa punya perusahaan latihan sendiri. Guru membuat tugas sekali, KAS menilai jurnal setiap siswa dan memetakan capaian ke elemen Capaian Pembelajaran.',
           'Every student gets a practice company. Teachers set an assignment once; KAS grades every student\'s journals and maps results to curriculum elements.')}</p>
         <div className="actions">
-          <button className="gold-button" onClick={() => openEdition('education', 'register')}>{t('Buat akun', 'Create account')}</button>
-          <button className="outline-light" onClick={() => openEdition('education', 'login')}>{t('Masuk', 'Sign in')}</button>
+          <button className="gold-button" onClick={() => openEdition('register')}>{t('Buat akun', 'Create account')}</button>
+          <button className="outline-light" onClick={() => openEdition('login')}>{t('Masuk', 'Sign in')}</button>
         </div>
       </div>
       <div className="hero-art" aria-hidden="true"><Layers3/><BookOpen/><span>KAS</span></div>

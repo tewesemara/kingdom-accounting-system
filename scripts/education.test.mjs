@@ -37,9 +37,9 @@ before(async () => {
 })
 after(async () => db.close())
 
-test('new profiles default to Education unless Business is requested', async () => {
+test('new profiles are always Education, even when Business is requested', async () => {
   assert.equal(await scalar('select edition from profiles where id=$1',[users.ani]),'education')
-  assert.equal(await scalar('select edition from profiles where id=$1',[users.biz]),'business')
+  assert.equal(await scalar('select edition from profiles where id=$1',[users.biz]),'education')
 })
 
 test('class grade, academic year and bulk enrollment by email', async () => {
