@@ -41,9 +41,19 @@ for (const [name, pkg] of [['UKK jasa', ukkJasa(2026)], ['UKK dagang', ukkDagang
       const sum = side => item.answer.lines.reduce((s, l) => s + Number(l[side]), 0)
       assert.equal(sum('debit'), sum('credit'), item.prompt)
     }
-    for (const item of pkg.items.filter(i => i.kind === 'choice')) assert.ok(item.answer.choice < item.options.length, item.prompt)
+    for (const item of pkg.items.filter(i => i.kind === 'choice'))
+      for (const c of item.answer.choices ?? [item.answer.choice]) assert.ok(c < item.options.length, item.prompt)
     const id = await scalar('select kas_assignment_save(null,$1,$2,$3,null,$4,$5)',
       [classroom, pkg.title, pkg.instructions, pkg.final_points, JSON.stringify(pkg.items)])
     assert.equal(Number(await scalar('select count(*) from assignment_items where assignment_id=$1',[id])), pkg.items.length)
+    assert.equal(Number(await scalar('select count(*) from assignment_items where assignment_id=$1 and multi',[id])),
+      pkg.items.filter(i => i.answer.choices).length)
   })
 }
+
+test('paket TKA AKL mengikuti komposisi bentuk soal TKA: 30 soal, 18 PG, 7 benar/salah, 5 PG kompleks', () => {
+  const items = tkaAkl().items
+  const multi = items.filter(i => i.answer.choices).length
+  const tf = items.filter(i => i.options?.length === 2 && i.options[0] === 'Benar').length
+  assert.deepEqual([items.length, items.length - multi - tf, tf, multi], [30, 18, 7, 5])
+})

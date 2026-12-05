@@ -15,7 +15,7 @@ KAS fokus sebagai aplikasi praktik akuntansi untuk SMK program keahlian Akuntans
 | 4b. Keuangan | Dana kas kecil (imprest), rekonsiliasi bank bentuk skontro, aset tetap dan penyusutan (garis lurus, saldo menurun ganda, jumlah angka tahun), tabel utang obligasi dan pinjaman bank, simulasi UKK dagang | Selesai (V0.7) |
 | 5a. Manufaktur dan pajak | Laporan harga pokok produksi, harga pokok pesanan (tarif BOP, selisih BOP), harga pokok proses (rata-rata tertimbang), PPh 21 tahunan Pasal 17, faktur PPN 12% DPP 11/12, SPT Masa PPN dengan jurnal kompensasi | Selesai (V0.8) |
 | 5b. Instansi pemerintah | Template Instansi pemerintah (SAP akrual PP 71/2010): akun LO dan LRA, anggaran, Laporan Realisasi Anggaran, Laporan Operasional, Perubahan Ekuitas, Neraca, panduan jurnal, paket latihan | Selesai (V0.9) |
-| 6a. Simulasi TKA dan domain | Paket Simulasi TKA program keahlian AKL (30 soal, 60 menit, diacak); KAS tayang di https://kas.kingdombali.com | Selesai (V0.10) |
+| 6a. Simulasi TKA dan domain | Paket Simulasi TKA program keahlian AKL (30 soal, 60 menit, diacak; 18 PG, 7 benar/salah, 5 PG kompleks); soal pilihan ganda kompleks; KAS tayang di https://kas.kingdombali.com | Selesai (V0.11) |
 | 6b. Uji coba dan rilis 1.0 | Sekolah percontohan, umpan balik guru dan siswa, perbaikan, rilis 1.0 | Berikutnya (perlu sekolah percontohan) |
 
 ## Peta elemen CP

@@ -5,7 +5,7 @@ type Line = { account_code: string; debit: string; credit: string }
 export type PackageItem = {
   kind: 'case' | 'choice' | 'short'; prompt: string; points: string; cp_element: string | null
   tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'
-  answer: { lines?: Line[]; choice?: number; accepted?: string[] }
+  answer: { lines?: Line[]; choice?: number; choices?: number[]; accepted?: string[] }
 }
 const pair = (debit: string, credit: string, amount: string): Line[] => [
   { account_code: debit, debit: amount, credit: '0' }, { account_code: credit, debit: '0', credit: amount },
@@ -153,10 +153,13 @@ export function ukkPemerintah(year: number) {
 // Simulasi TKA Program Keahlian AKL (Tahap 6 blueprint KAS Education). Muatan mengikuti kerangka asesmen TKA AKL:
 // elemen Wawasan Dunia Kerja bidang AKL (jenis/bentuk usaha, konsep dasar, siklus, jurnal, buku besar, laporan keuangan,
 // etika profesi, dasar ekonomi) dan Kecakapan Kerja Dasar, K3, Budaya Kerja (5R, perbankan dasar, spreadsheet).
-// 30 soal, 60 menit: 10 hitungan/analisis × 4 + 13 pilihan ganda × 3 + 7 benar/salah × 3 = 100.
+// 30 soal, 60 menit, mengikuti komposisi bentuk soal TKA: 18 pilihan ganda (10 hitungan/analisis × 4 + 8 × 3),
+// 7 benar/salah × 3, dan 5 pilihan ganda kompleks × 3 = 100.
 export function tkaAkl() {
   const pg = (points: '3' | '4', cp: string, prompt: string, options: string[], choice: number): PackageItem =>
     ({ kind: 'choice', prompt, points, cp_element: cp, options, answer: { choice } })
+  const pgk = (cp: string, prompt: string, options: string[], choices: number[]): PackageItem =>
+    ({ kind: 'choice', prompt: `${prompt} (pilih semua jawaban yang benar)`, points: '3', cp_element: cp, options, answer: { choices } })
   const bs = (cp: string, prompt: string, truth: boolean): PackageItem =>
     ({ kind: 'choice', prompt: `Benar atau salah: ${prompt}`, points: '3', cp_element: cp, options: ['Benar', 'Salah'], answer: { choice: truth ? 0 : 1 } })
   const items: PackageItem[] = [
@@ -183,23 +186,20 @@ export function tkaAkl() {
       ['Perusahaan perseorangan', 'Firma', 'Perseroan Terbatas (PT)', 'Persekutuan komanditer, sekutu komplementer'], 2),
     pg('3', 'E1', 'Konsep yang memisahkan catatan keuangan perusahaan dari keuangan pribadi pemiliknya disebut…',
       ['Konsep kesatuan usaha (entitas ekonomi)', 'Konsep kelangsungan usaha', 'Konsep periode akuntansi', 'Konsep biaya historis'], 0),
-    pg('3', 'E1', 'Laporan keuangan yang menyajikan aset, kewajiban, dan ekuitas pada tanggal tertentu adalah…',
-      ['Laporan laba rugi', 'Laporan perubahan ekuitas', 'Laporan posisi keuangan (neraca)', 'Laporan arus kas'], 2),
     pg('3', 'E3', 'Prinsip etika profesi akuntan yang melarang mengungkapkan informasi klien tanpa izin adalah…',
       ['Objektivitas', 'Kerahasiaan', 'Kompetensi', 'Perilaku profesional'], 1),
     pg('3', 'F1', 'Menurut hukum permintaan (ceteris paribus), jika harga suatu barang naik maka…',
       ['Jumlah barang yang diminta naik', 'Jumlah barang yang diminta turun', 'Jumlah barang yang ditawarkan turun', 'Permintaan tidak berubah'], 1),
     pg('3', 'E4', 'Budaya kerja 5R terdiri atas…',
       ['Ringkas, Rapi, Resik, Rawat, Rajin', 'Rapi, Rajin, Ramah, Rela, Resik', 'Ringkas, Ramah, Rapi, Rela, Rawat', 'Rajin, Rapi, Ramah, Rawat, Rela'], 0),
-    pg('3', 'E4', 'Fungsi utama bank sebagai lembaga perantara keuangan adalah…',
-      ['Mencetak dan mengedarkan uang', 'Menghimpun dana dari masyarakat dan menyalurkannya kembali kepada masyarakat', 'Menetapkan tingkat suku bunga acuan', 'Memungut pajak dari nasabah'], 1),
     pg('3', 'E4', 'Penarikan dana tunai dari rekening giro dilakukan dengan menggunakan…', ['Bilyet giro', 'Slip setoran', 'Cek', 'Buku tabungan'], 2),
-    pg('3', 'E1', 'Akun berikut yang TIDAK ditutup pada jurnal penutup adalah…', ['Pendapatan jasa', 'Beban gaji', 'Prive', 'Kas'], 3),
-    pg('3', 'E1', 'Fungsi buku besar adalah…',
-      ['Mencatat transaksi secara kronologis', 'Mengelompokkan dan meringkas transaksi untuk setiap akun', 'Menyajikan laba rugi perusahaan', 'Menyimpan bukti transaksi'], 1),
-    pg('3', 'F1', 'Usaha laundry yang menerima pembayaran atas pencucian pakaian pelanggan termasuk jenis perusahaan…', ['Dagang', 'Manufaktur', 'Jasa', 'Industri'], 2),
     pg('3', 'E4', 'Tujuan utama penerapan K3 (Keselamatan dan Kesehatan Kerja) di tempat kerja adalah…',
       ['Meningkatkan penjualan', 'Mencegah kecelakaan kerja dan penyakit akibat kerja', 'Mengurangi jumlah karyawan', 'Mempercepat penyusunan laporan keuangan'], 1),
+    pgk('E1', 'Akun yang termasuk akun riil (tidak ditutup pada akhir periode) adalah…', ['Beban Sewa', 'Kas', 'Pendapatan Jasa', 'Utang Usaha', 'Modal'], [1, 3, 4]),
+    pgk('E1', 'Akun yang memiliki saldo normal kredit adalah…', ['Utang Usaha', 'Prive', 'Pendapatan Jasa', 'Perlengkapan', 'Akumulasi Penyusutan Peralatan'], [0, 2, 4]),
+    pgk('E4', 'Produk bank yang termasuk kegiatan menghimpun dana dari masyarakat adalah…', ['Kredit modal kerja', 'Tabungan', 'Giro', 'Kredit pemilikan rumah', 'Deposito berjangka'], [1, 2, 4]),
+    pgk('E1', 'Dokumen berikut yang dapat menjadi bukti transaksi adalah…', ['Kuitansi', 'Brosur promosi', 'Faktur', 'Kartu nama', 'Nota kontan'], [0, 2, 4]),
+    pgk('E3', 'Prinsip dasar etika profesi akuntan meliputi…', ['Popularitas', 'Integritas', 'Objektivitas', 'Kerahasiaan', 'Kekayaan pribadi'], [1, 2, 3]),
     bs('E1', 'Akun Sewa Dibayar di Muka termasuk kelompok aset.', true),
     bs('E1', 'Neraca saldo yang seimbang menjamin tidak ada kesalahan pencatatan.', false),
     bs('E1', 'Akumulasi Penyusutan Peralatan memiliki saldo normal kredit.', true),
@@ -212,7 +212,7 @@ export function tkaAkl() {
     title: 'Simulasi TKA Program Keahlian Akuntansi dan Keuangan Lembaga',
     instructions: 'Simulasi Tes Kemampuan Akademik (TKA) program keahlian AKL: 30 soal, 60 menit. Materi: wawasan dunia kerja bidang AKL '
       + '(jenis dan bentuk usaha, konsep dasar dan siklus akuntansi, jurnal, buku besar, laporan keuangan, etika profesi, dasar ekonomi) serta '
-      + 'kecakapan kerja dasar, K3, dan budaya kerja (5R, perbankan dasar, spreadsheet). Pilih satu jawaban paling tepat untuk setiap soal.',
+      + 'kecakapan kerja dasar, K3, dan budaya kerja (5R, perbankan dasar, spreadsheet). Pilih satu jawaban paling tepat, kecuali soal bertanda "pilih semua jawaban yang benar".',
     final_points: '0',
     items,
   }
