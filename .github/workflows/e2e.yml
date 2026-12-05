@@ -1,0 +1,46 @@
+name: E2E (Supabase lokal)
+# Uji alur guru dan siswa end-to-end terhadap Supabase LOKAL (bukan produksi) + tangkapan layar desktop dan HP.
+# Hasil tangkapan layar dikirim ke cabang ui-screens.
+on:
+  workflow_dispatch:
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Supabase lokal
+        run: |
+          echo n | npx -y supabase@2 init --force || true
+          npx -y supabase@2 start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor,realtime,storage-api,postgres-meta
+          npx -y supabase@2 status -o env | sed 's/^/E2E_/' >> "$GITHUB_ENV"
+      - name: Isi data uji
+        run: API_URL="$E2E_API_URL" ANON_KEY="$E2E_ANON_KEY" SERVICE_ROLE_KEY="$E2E_SERVICE_ROLE_KEY" node scripts/e2e/seed.mjs
+      - name: Build dan jalankan aplikasi
+        run: |
+          VITE_SUPABASE_URL="$E2E_API_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$E2E_ANON_KEY" npx vite build --base=/
+          (npx vite preview --port 4173 --strictPort > preview.log 2>&1 &)
+          npx -y wait-on http://localhost:4173 -t 60000
+      - name: Browser otomatis
+        run: |
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium
+          node scripts/e2e/screens.mjs
+      - name: Kirim tangkapan layar ke cabang ui-screens
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -d screens ] || exit 0
+          cd screens
+          git init -q -b ui-screens
+          git add -A
+          git -c user.name="KAS e2e" -c user.email="noreply@github.com" commit -q -m "Tangkapan layar ${GITHUB_SHA}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ui-screens
