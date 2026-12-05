@@ -1,7 +1,7 @@
 // Service worker KAS: aplikasi bisa dipasang dan tampilannya terbuka cepat.
 // Hanya file KAS sendiri yang disimpan; permintaan ke Supabase (data akuntansi) selalu langsung ke server.
-const CACHE = 'kas-shell-v1'
-const SHELL = ['./', './manifest.webmanifest', './icons/kas-icon-192.png', './icons/kas-icon-512.png', './apple-touch-icon.png']
+const CACHE = 'kas-shell-v2'
+const SHELL = ['./', './manifest.webmanifest', './icons/kas-icon-192-v2.png', './icons/kas-icon-512-v2.png', './apple-touch-icon-v2.png']
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()))
