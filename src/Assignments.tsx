@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus, Trash2 } from 'lucide-react'
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
-import { ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
+import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 
 type Status = 'draft' | 'published' | 'closed'
@@ -558,6 +558,15 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
             due: null, final_check: pkg.final_points, items: pkg.items })) as string
           return db.rpc('kas_assignment_mode', { target: id2, new_mode: 'exam', minutes: 120, shuffled: false })
         })}>{t(labelId, labelEn)}</button>)}
+        <button className="secondary" type="button" onClick={() => void act(async () => {
+          if (!window.confirm(t('Buat draf ujian "Simulasi TKA AKL" (30 soal, 60 menit, urutan soal diacak) untuk kelas ini? Draf masih bisa diubah sebelum diterbitkan.',
+            'Create a draft "TKA AKL simulation" exam (30 questions, 60 minutes, shuffled) for this class? The draft can still be edited before publishing.')))
+            return { data: null, error: null }
+          const pkg = tkaAkl()
+          const id = unwrap(await db.rpc('kas_assignment_save', { target: null, classroom, assignment_title: pkg.title, body: pkg.instructions,
+            due: null, final_check: pkg.final_points, items: pkg.items })) as string
+          return db.rpc('kas_assignment_mode', { target: id, new_mode: 'exam', minutes: 60, shuffled: true })
+        })}>{t('Simulasi TKA AKL', 'TKA AKL simulation')}</button>
         <button className="primary" type="button" onClick={() => setMode({ view: 'edit', assignment: null })}><Plus size={16}/>{t('Tugas baru', 'New assignment')}</button>
       </div>
     </div>

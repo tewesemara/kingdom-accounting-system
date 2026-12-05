@@ -149,3 +149,71 @@ export function ukkPemerintah(year: number) {
     items,
   }
 }
+
+// Simulasi TKA Program Keahlian AKL (Tahap 6 blueprint KAS Education). Muatan mengikuti kerangka asesmen TKA AKL:
+// elemen Wawasan Dunia Kerja bidang AKL (jenis/bentuk usaha, konsep dasar, siklus, jurnal, buku besar, laporan keuangan,
+// etika profesi, dasar ekonomi) dan Kecakapan Kerja Dasar, K3, Budaya Kerja (5R, perbankan dasar, spreadsheet).
+// 30 soal, 60 menit: 10 hitungan/analisis × 4 + 13 pilihan ganda × 3 + 7 benar/salah × 3 = 100.
+export function tkaAkl() {
+  const pg = (points: '3' | '4', cp: string, prompt: string, options: string[], choice: number): PackageItem =>
+    ({ kind: 'choice', prompt, points, cp_element: cp, options, answer: { choice } })
+  const bs = (cp: string, prompt: string, truth: boolean): PackageItem =>
+    ({ kind: 'choice', prompt: `Benar atau salah: ${prompt}`, points: '3', cp_element: cp, options: ['Benar', 'Salah'], answer: { choice: truth ? 0 : 1 } })
+  const items: PackageItem[] = [
+    pg('4', 'E1', 'Total aset sebuah usaha Rp80.000.000 dan total kewajibannya Rp25.000.000. Berapa modal pemilik?',
+      ['Rp105.000.000', 'Rp55.000.000', 'Rp25.000.000', 'Rp80.000.000'], 1),
+    pg('4', 'E1', 'Transaksi "membeli peralatan secara kredit" berpengaruh pada persamaan dasar akuntansi, yaitu…',
+      ['Aset bertambah, modal bertambah', 'Aset bertambah, kewajiban bertambah', 'Aset berkurang, kewajiban berkurang', 'Aset tetap, kewajiban bertambah'], 1),
+    pg('4', 'E1', 'Jurnal untuk transaksi "membayar sebagian utang usaha secara tunai Rp2.000.000" adalah…',
+      ['Kas (D) / Utang Usaha (K)', 'Utang Usaha (D) / Kas (K)', 'Beban (D) / Kas (K)', 'Utang Usaha (D) / Modal (K)'], 1),
+    pg('4', 'E1', 'Saldo normal akun Prive adalah…', ['Debit', 'Kredit', 'Tidak memiliki saldo normal', 'Mengikuti saldo modal'], 0),
+    pg('4', 'E1', 'Saldo akun Perlengkapan sebelum penyesuaian Rp4.000.000. Hasil perhitungan fisik akhir periode, perlengkapan tersisa Rp1.500.000. Beban perlengkapan yang dicatat adalah…',
+      ['Rp1.500.000', 'Rp4.000.000', 'Rp2.500.000', 'Rp5.500.000'], 2),
+    pg('4', 'E1', 'Pendapatan jasa selama sebulan Rp15.000.000 dan total beban Rp9.500.000. Laba bersih bulan itu adalah…',
+      ['Rp24.500.000', 'Rp9.500.000', 'Rp15.000.000', 'Rp5.500.000'], 3),
+    pg('4', 'E1', 'Modal awal Rp50.000.000, laba bersih Rp5.500.000, dan prive Rp1.500.000. Modal akhir adalah…',
+      ['Rp54.000.000', 'Rp57.000.000', 'Rp55.500.000', 'Rp51.500.000'], 0),
+    pg('4', 'E2', 'Rumus spreadsheet untuk menjumlahkan sel B2 sampai B10 adalah…', ['=SUM(B2:B10)', '=COUNT(B2:B10)', '=AVERAGE(B2:B10)', '=SUM(B2;B10)'], 0),
+    pg('4', 'E2', 'Sel D2 berisi rumus =IF(C2>=75,"Lulus","Remedial"). Jika C2 berisi 80, hasil di D2 adalah…', ['Remedial', 'Lulus', '80', 'TRUE'], 1),
+    pg('4', 'E4', 'Saldo tabungan Rp10.000.000 dengan bunga 3% per tahun (bunga sederhana, sebelum pajak). Bunga selama 1 tahun adalah…',
+      ['Rp30.000', 'Rp3.000.000', 'Rp300.000', 'Rp10.300.000'], 2),
+    pg('3', 'E1', 'Urutan tahap siklus akuntansi yang benar adalah…',
+      ['Jurnal – bukti transaksi – buku besar – neraca saldo', 'Bukti transaksi – jurnal – buku besar – neraca saldo', 'Bukti transaksi – buku besar – jurnal – neraca saldo', 'Neraca saldo – jurnal – buku besar – laporan keuangan'], 1),
+    pg('3', 'F1', 'Bentuk badan usaha yang tanggung jawab pemiliknya terbatas pada modal yang disetor adalah…',
+      ['Perusahaan perseorangan', 'Firma', 'Perseroan Terbatas (PT)', 'Persekutuan komanditer, sekutu komplementer'], 2),
+    pg('3', 'E1', 'Konsep yang memisahkan catatan keuangan perusahaan dari keuangan pribadi pemiliknya disebut…',
+      ['Konsep kesatuan usaha (entitas ekonomi)', 'Konsep kelangsungan usaha', 'Konsep periode akuntansi', 'Konsep biaya historis'], 0),
+    pg('3', 'E1', 'Laporan keuangan yang menyajikan aset, kewajiban, dan ekuitas pada tanggal tertentu adalah…',
+      ['Laporan laba rugi', 'Laporan perubahan ekuitas', 'Laporan posisi keuangan (neraca)', 'Laporan arus kas'], 2),
+    pg('3', 'E3', 'Prinsip etika profesi akuntan yang melarang mengungkapkan informasi klien tanpa izin adalah…',
+      ['Objektivitas', 'Kerahasiaan', 'Kompetensi', 'Perilaku profesional'], 1),
+    pg('3', 'F1', 'Menurut hukum permintaan (ceteris paribus), jika harga suatu barang naik maka…',
+      ['Jumlah barang yang diminta naik', 'Jumlah barang yang diminta turun', 'Jumlah barang yang ditawarkan turun', 'Permintaan tidak berubah'], 1),
+    pg('3', 'E4', 'Budaya kerja 5R terdiri atas…',
+      ['Ringkas, Rapi, Resik, Rawat, Rajin', 'Rapi, Rajin, Ramah, Rela, Resik', 'Ringkas, Ramah, Rapi, Rela, Rawat', 'Rajin, Rapi, Ramah, Rawat, Rela'], 0),
+    pg('3', 'E4', 'Fungsi utama bank sebagai lembaga perantara keuangan adalah…',
+      ['Mencetak dan mengedarkan uang', 'Menghimpun dana dari masyarakat dan menyalurkannya kembali kepada masyarakat', 'Menetapkan tingkat suku bunga acuan', 'Memungut pajak dari nasabah'], 1),
+    pg('3', 'E4', 'Penarikan dana tunai dari rekening giro dilakukan dengan menggunakan…', ['Bilyet giro', 'Slip setoran', 'Cek', 'Buku tabungan'], 2),
+    pg('3', 'E1', 'Akun berikut yang TIDAK ditutup pada jurnal penutup adalah…', ['Pendapatan jasa', 'Beban gaji', 'Prive', 'Kas'], 3),
+    pg('3', 'E1', 'Fungsi buku besar adalah…',
+      ['Mencatat transaksi secara kronologis', 'Mengelompokkan dan meringkas transaksi untuk setiap akun', 'Menyajikan laba rugi perusahaan', 'Menyimpan bukti transaksi'], 1),
+    pg('3', 'F1', 'Usaha laundry yang menerima pembayaran atas pencucian pakaian pelanggan termasuk jenis perusahaan…', ['Dagang', 'Manufaktur', 'Jasa', 'Industri'], 2),
+    pg('3', 'E4', 'Tujuan utama penerapan K3 (Keselamatan dan Kesehatan Kerja) di tempat kerja adalah…',
+      ['Meningkatkan penjualan', 'Mencegah kecelakaan kerja dan penyakit akibat kerja', 'Mengurangi jumlah karyawan', 'Mempercepat penyusunan laporan keuangan'], 1),
+    bs('E1', 'Akun Sewa Dibayar di Muka termasuk kelompok aset.', true),
+    bs('E1', 'Neraca saldo yang seimbang menjamin tidak ada kesalahan pencatatan.', false),
+    bs('E1', 'Akumulasi Penyusutan Peralatan memiliki saldo normal kredit.', true),
+    bs('E1', 'Prive dilaporkan sebagai beban dalam laporan laba rugi.', false),
+    bs('E4', 'Deposito berjangka dapat dicairkan sewaktu-waktu tanpa memperhatikan jatuh tempo, sama seperti tabungan.', false),
+    bs('E2', 'Dalam spreadsheet, alamat sel absolut ditulis dengan tanda $, misalnya $B$2.', true),
+    bs('E4', 'Uang kartal terdiri atas uang kertas dan uang logam.', true),
+  ]
+  return {
+    title: 'Simulasi TKA Program Keahlian Akuntansi dan Keuangan Lembaga',
+    instructions: 'Simulasi Tes Kemampuan Akademik (TKA) program keahlian AKL: 30 soal, 60 menit. Materi: wawasan dunia kerja bidang AKL '
+      + '(jenis dan bentuk usaha, konsep dasar dan siklus akuntansi, jurnal, buku besar, laporan keuangan, etika profesi, dasar ekonomi) serta '
+      + 'kecakapan kerja dasar, K3, dan budaya kerja (5R, perbankan dasar, spreadsheet). Pilih satu jawaban paling tepat untuk setiap soal.',
+    final_points: '0',
+    items,
+  }
+}
