@@ -263,13 +263,13 @@ export function Workspace({ user }: { user: string }) {
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
         {schools.length > 0 && <DashboardCard
           title={t('Dashboard sekolah', 'School dashboard')}
-          description={t(`Sekolah yang dikelola: ${schools.length}. Kelola kelas dan ruang praktik siswa dari halaman sekolah.`,
-            `Schools managed: ${schools.length}. Manage classes and student practice companies on the school page.`)}
+          description={t(`Anda mengelola ${schools.length} sekolah. Kelola kelas dan ruang praktik siswa dari halaman sekolah.`,
+            `You manage ${schools.length} school(s). Manage classes and student practice companies on the school page.`)}
           action={t('Kelola sekolah dan kelas', 'Manage schools and classes')} onOpen={() => setSection('school')}/>}
         {taughtClasses > 0 && <DashboardCard
           title={t('Dashboard guru', 'Teacher dashboard')}
-          description={t(`Kelas yang diajar: ${taughtClasses}. Buka kelas untuk mendaftarkan siswa dan membuat perusahaan latihan.`,
-            `Classes taught: ${taughtClasses}. Open your classes to enroll students and create practice companies.`)}
+          description={t(`Anda mengajar ${taughtClasses} kelas. Buka kelas untuk mendaftarkan siswa dan membuat perusahaan latihan.`,
+            `You teach ${taughtClasses} class(es). Open your classes to enroll students and create practice companies.`)}
           action={t('Buka kelas', 'Open classes')} onOpen={() => setSection('school')}/>}
         {(taughtClasses > 0 || studentCompanies.length > 0) && <DashboardCard
           title={t('Tugas dan penilaian', 'Assignments and grading')}

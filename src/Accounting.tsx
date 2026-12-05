@@ -241,6 +241,7 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
   const type = t('Jenis', 'Type')
   const headers = new Set(accounts.filter(a => a.is_header).map(a => a.code))
   const reportRows = trial.filter(row => !headers.has(row.code))
+  const [showZero, setShowZero] = useState(false)
   const statement = buildStatement(section === 'income' ? 'income' : 'balance', reportRows, t, money)
   return <section className="panel stack">
     {dateFiltered && <div className="fields">
@@ -305,8 +306,11 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
     </>}
     {section === 'ledger' && !loading && !error && validRange && <DataTable headers={[date,memo,debit,credit,t('Saldo berjalan (D−K)', 'Running balance (D−C)')]}
       rows={ledger.map(line => ({ key: line.entry_id + ':' + line.line_no, cells: [line.entry_date,line.memo,money(line.debit),money(line.credit),money(line.running)] }))}/>}
+    {section === 'trial' && !loading && !error && validRange && <label className="choice"><input type="checkbox" checked={showZero} onChange={e => setShowZero(e.target.checked)}/>
+      {t('Tampilkan juga akun bersaldo nol', 'Also show zero-balance accounts')}</label>}
     {section === 'trial' && !loading && !error && validRange && <DataTable headers={[code,label,debit,credit]} rows={[
-      ...reportRows.map(a => ({ key: a.code, cells: [a.code,t(a.name,a.name_en),money(a.debit),money(a.credit)] })),
+      ...reportRows.filter(a => showZero || cents(a.debit) !== 0n || cents(a.credit) !== 0n)
+        .map(a => ({ key: a.code, cells: [a.code,t(a.name,a.name_en),money(a.debit),money(a.credit)] })),
       ...(trial.length ? [{ key: 'total', cells: ['',t('Total', 'Total'),
         money(trial.reduce((sum,a) => sum + cents(a.debit), 0n)),money(trial.reduce((sum,a) => sum + cents(a.credit), 0n))] }] : []),
     ]}/>}
