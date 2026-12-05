@@ -6,6 +6,8 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
       - name: Periksa situs
@@ -22,6 +24,9 @@ jobs:
             manifest=$(curl -fsSL "$origin$manifest_href")
             echo "::notice title=$site manifest::$(printf '%s' "$manifest" | tr -d '\n ' | grep -o '"icons":.*')"
             base="$origin$(dirname "$manifest_href" | sed 's#/$##')/"
+            dir="served/$(printf '%s' "$origin" | sed 's#https://##')"; mkdir -p "$dir"
+            curl -sSL -D "$dir/headers-icon-512.txt" -o "$dir/kas-icon-512-v2.png" "${base}icons/kas-icon-512-v2.png?v=0.12.2"
+            curl -sSL -D "$dir/headers-apple.txt" -o "$dir/apple-touch-icon-v2.png" "$origin$apple_href"
             for icon in kas-icon-192-v2 kas-icon-512-v2 kas-maskable-192-v2 kas-maskable-512-v2; do
               served=$(curl -fsSL "${base}icons/$icon.png" | sha256sum | cut -c1-16)
               repo=$(sha256sum "public/icons/$icon.png" | cut -c1-16)
@@ -36,4 +41,15 @@ jobs:
           }
           check "https://kas.kingdombali.com/"
           check "https://tewesemara.github.io/kingdom-accounting-system/"
+          echo "status=$status" > served/status.txt
           exit $status
+      - name: Simpan ikon yang disajikan ke cabang verify-served
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd served
+          git init -q -b verify-served
+          git add -A
+          git -c user.name="KAS verify" -c user.email="noreply@github.com" commit -q -m "Ikon disajikan ${GITHUB_RUN_ID}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" verify-served
