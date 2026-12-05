@@ -10,6 +10,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+      - run: sudo apt-get install -y -qq imagemagick >/dev/null
       - name: Periksa situs
         run: |
           status=0
@@ -27,13 +28,14 @@ jobs:
             dir="served/$(printf '%s' "$origin" | sed 's#https://##')"; mkdir -p "$dir"
             curl -sSL -D "$dir/headers-icon-512.txt" -o "$dir/kas-icon-512-v2.png" "${base}icons/kas-icon-512-v2.png?v=0.12.2"
             curl -sSL -D "$dir/headers-apple.txt" -o "$dir/apple-touch-icon-v2.png" "$origin$apple_href"
+            # CDN boleh mengompres ulang PNG: yang dibandingkan pikselnya (RMSE 0 = gambar identik).
+            same() { [ "$(compare -metric AE "$1" "$2" null: 2>&1 | cut -d' ' -f1)" = "0" ]; }
             for icon in kas-icon-192-v2 kas-icon-512-v2 kas-maskable-192-v2 kas-maskable-512-v2; do
-              served=$(curl -fsSL "${base}icons/$icon.png" | sha256sum | cut -c1-16)
-              repo=$(sha256sum "public/icons/$icon.png" | cut -c1-16)
-              if [ "$served" = "$repo" ]; then echo "::notice title=$site $icon::cocok ($served)"; else echo "::error title=$site $icon::BEDA disajikan=$served repo=$repo"; status=1; fi
+              curl -fsSL -o /tmp/served.png "${base}icons/$icon.png"
+              if same /tmp/served.png "public/icons/$icon.png"; then echo "::notice title=$site $icon::gambar identik dengan repo (K navy)"; else echo "::error title=$site $icon::gambar BEDA dari repo"; status=1; fi
             done
-            served=$(curl -fsSL "$origin$apple_href" | sha256sum | cut -c1-16); repo=$(sha256sum public/apple-touch-icon-v2.png | cut -c1-16)
-            if [ "$served" = "$repo" ]; then echo "::notice title=$site apple-touch-icon::cocok ($served)"; else echo "::error title=$site apple-touch-icon::BEDA disajikan=$served repo=$repo"; status=1; fi
+            curl -fsSL -o /tmp/served.png "$origin$apple_href"
+            if same /tmp/served.png public/apple-touch-icon-v2.png; then echo "::notice title=$site apple-touch-icon::gambar identik dengan repo (K navy)"; else echo "::error title=$site apple-touch-icon::gambar BEDA dari repo"; status=1; fi
             for old in icons/kas-icon-192.png apple-touch-icon.png; do
               code=$(curl -s -o /dev/null -w '%{http_code}' "${base}$old")
               echo "::notice title=$site ikon lama $old::HTTP $code"
