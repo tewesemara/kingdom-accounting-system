@@ -1,0 +1,39 @@
+name: Verify live sites
+# Memeriksa apa yang benar-benar disajikan kas.kingdombali.com dan GitHub Pages:
+# link ikon di index.html, manifest, dan sidik SHA-256 file ikon dibandingkan dengan file di repo.
+on:
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Periksa situs
+        run: |
+          status=0
+          check() {
+            site="$1"
+            html=$(curl -fsSL -H 'Cache-Control: no-cache' "$site?verify=$GITHUB_RUN_ID")
+            manifest_href=$(printf '%s' "$html" | grep -o 'rel="manifest" href="[^"]*"' | sed 's/.*href="//;s/"$//')
+            apple_href=$(printf '%s' "$html" | grep -o 'rel="apple-touch-icon"[^>]*href="[^"]*"' | sed 's/.*href="//;s/"$//')
+            echo "::notice title=$site index::manifest=$manifest_href apple=$apple_href"
+            [ -n "$manifest_href" ] && [ -n "$apple_href" ] || { echo "::error title=$site::link manifest/apple-touch-icon tidak ada di index.html"; status=1; return; }
+            origin=$(printf '%s' "$site" | sed -E 's#(https://[^/]+).*#\1#')
+            manifest=$(curl -fsSL "$origin$manifest_href")
+            echo "::notice title=$site manifest::$(printf '%s' "$manifest" | tr -d '\n ' | grep -o '"icons":.*')"
+            base="$origin$(dirname "$manifest_href" | sed 's#/$##')/"
+            for icon in kas-icon-192-v2 kas-icon-512-v2 kas-maskable-192-v2 kas-maskable-512-v2; do
+              served=$(curl -fsSL "${base}icons/$icon.png" | sha256sum | cut -c1-16)
+              repo=$(sha256sum "public/icons/$icon.png" | cut -c1-16)
+              if [ "$served" = "$repo" ]; then echo "::notice title=$site $icon::cocok ($served)"; else echo "::error title=$site $icon::BEDA disajikan=$served repo=$repo"; status=1; fi
+            done
+            served=$(curl -fsSL "$origin$apple_href" | sha256sum | cut -c1-16); repo=$(sha256sum public/apple-touch-icon-v2.png | cut -c1-16)
+            if [ "$served" = "$repo" ]; then echo "::notice title=$site apple-touch-icon::cocok ($served)"; else echo "::error title=$site apple-touch-icon::BEDA disajikan=$served repo=$repo"; status=1; fi
+            for old in icons/kas-icon-192.png apple-touch-icon.png; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "${base}$old")
+              echo "::notice title=$site ikon lama $old::HTTP $code"
+            done
+          }
+          check "https://kas.kingdombali.com/"
+          check "https://tewesemara.github.io/kingdom-accounting-system/"
+          exit $status
