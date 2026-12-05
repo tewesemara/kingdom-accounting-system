@@ -64,3 +64,7 @@ Setiap push ke `main`, workflow *Deploy KAS to GitHub Pages* juga membangun KAS 
 2. *Deploy static site archive*: `kas-deploy/kas-dist.zip` (menimpa isi situs dengan build terbaru).
 
 GitHub Pages (https://tewesemara.github.io/kingdom-accounting-system/) tetap diperbarui otomatis.
+
+## Aplikasi terpasang (PWA)
+
+KAS bisa dipasang di HP seperti aplikasi: di Android buka situsnya di Chrome lalu pilih *Instal aplikasi* / *Tambahkan ke layar utama*; di iPhone buka di Safari, ketuk *Bagikan* › *Tambah ke Layar Utama*. File terkait ada di `public/`: `manifest.webmanifest` (nama KAS, tampilan standalone), ikon 192/512 biasa dan maskable di `public/icons/`, `apple-touch-icon.png` (180×180), dan `sw.js` (service worker yang hanya menyimpan file aplikasi; data Supabase selalu diambil langsung). Ikon dibuat dari `design/kas-icon.py` (SVG, dirender dengan `rsvg-convert`).
