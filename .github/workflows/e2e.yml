@@ -20,7 +20,7 @@ jobs:
         run: |
           echo n | npx -y supabase@2 init --force || true
           npx -y supabase@2 start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor,realtime,storage-api,postgres-meta
-          npx -y supabase@2 status -o env | sed 's/^/E2E_/' >> "$GITHUB_ENV"
+          npx -y supabase@2 status -o env | sed 's/"//g; s/^/E2E_/' >> "$GITHUB_ENV"
       - name: Isi data uji
         run: |
           set -o pipefail
