@@ -1,0 +1,14 @@
+HTTP/2 200 
+date: Sat, 05 Dec 2026 08:20:58 GMT
+content-type: image/png
+content-length: 33332
+access-control-allow-methods: GET, OPTIONS
+access-control-allow-origin: *
+cache-control: public, max-age=604800
+server: hcdn
+alt-svc: h3=":443"; ma=86400
+x-hcdn-request-id: 44e9e8bbb45214456135f446d56a789a-phx-edge13
+x-hcdn-cache-status: MISS
+x-hcdn-upstream-rt: 0.214
+accept-ranges: bytes
+
