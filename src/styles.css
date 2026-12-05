@@ -253,3 +253,5 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .recon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1.2rem;align-items:start}
 .recon-list{gap:.4rem}
 .recon-row{display:grid;grid-template-columns:1fr 9rem auto;gap:.4rem;align-items:center}
+/* Banner offline */
+.offline-banner{position:sticky;top:0;z-index:50;background:#7a2e0e;color:#fff;padding:.55rem 1rem;font-size:.92rem;text-align:center;line-height:1.4}

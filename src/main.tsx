@@ -6,7 +6,7 @@ import { Auth } from './Auth'
 import { OwnerHome, OwnerLogin, isOwnerRoute, navigateTo, ownerPath } from './OwnerGate'
 import { Workspace } from './Workspace'
 import { supabase } from './data'
-import { Brand, Language, Notice } from './ui'
+import { Brand, Language, Notice, OfflineBanner } from './ui'
 import './styles.css'
 
 function App() {
@@ -50,6 +50,7 @@ function App() {
     return () => subscription.unsubscribe()
   }, [])
   return <Language.Provider value={language}>
+    <OfflineBanner/>
     <header className="topbar"><Brand/><div className="top-actions">
       <label className="language"><Globe size={17}/><select aria-label={t('Bahasa','Language')} value={language} onChange={e => setLanguage(e.target.value as 'id' | 'en')}>
         <option value="id">Indonesia</option><option value="en">English</option>
