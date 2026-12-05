@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BookOpen, CircleAlert } from 'lucide-react'
 
 export const Language = createContext<'id' | 'en'>('id')
@@ -13,7 +13,10 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="field">{label}{children}</label>
 }
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
-  return <p role={error ? 'alert' : 'status'} className={error ? 'notice error' : 'notice'}>{error && <CircleAlert size={17}/>} {children}</p>
+  const t = useT()
+  // Pesan error mentah dari server (kode seperti invalid_lines atau teks bahasa Inggris) selalu diterjemahkan di sini.
+  const shown = error && typeof children === 'string' ? errorText(t, children) : children
+  return <p role={error ? 'alert' : 'status'} className={error ? 'notice error' : 'notice'}>{error && <CircleAlert size={17}/>} {shown}</p>
 }
 export function errorText(t: (id: string, en: string) => string, message: string) {
   const translated: Record<string, string> = {
@@ -43,8 +46,40 @@ export function errorText(t: (id: string, en: string) => string, message: string
     already_posted: t('Sudah pernah diposting.', 'Already posted.'),
     nothing_to_post: t('Tidak ada yang perlu diposting.', 'There is nothing to post.'),
     insufficient_stock: t('Persediaan tidak cukup untuk dikeluarkan pada tanggal tersebut.', 'Not enough stock on hand to issue on that date.'),
+    invalid_amount: t('Nominal tidak valid: gunakan angka positif dengan paling banyak 2 angka desimal.', 'Invalid amount: use a positive number with at most 2 decimals.'),
+    invalid_lines: t('Jurnal harus berisi 2 sampai 200 baris akun.', 'A journal must have 2 to 200 account lines.'),
+    invalid_kind: t('Jenis jurnal tidak dikenal.', 'Unknown journal type.'),
+    invalid_event: t('Jenis aktivitas tidak dikenal.', 'Unknown activity type.'),
+    invalid_student: t('Akun ini bukan akun siswa atau sudah terdaftar sebagai guru/admin di kelas ini.', 'This account cannot be enrolled as a student in this class.'),
+    request_conflict: t('Jurnal ini sudah pernah dikirim dengan isi berbeda. Muat ulang halaman lalu coba lagi.', 'This entry was already sent with different content. Reload the page and try again.'),
   }
-  return translated[message] ?? message
+  if (translated[message]) return translated[message]
+  // Pesan umum dari jaringan, sesi login, dan database.
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(message))
+    return t('Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.', 'Cannot reach the server. Check your internet connection and try again.')
+  if (/jwt expired|invalid jwt|refresh token|not authenticated/i.test(message))
+    return t('Sesi login sudah berakhir. Silakan keluar lalu masuk kembali.', 'Your session has expired. Please sign out and sign in again.')
+  if (/duplicate key|already exists|unique constraint/i.test(message))
+    return t('Data dengan kode atau nama yang sama sudah ada. Gunakan kode lain.', 'An item with the same code or name already exists. Use another code.')
+  if (/violates foreign key|still referenced/i.test(message))
+    return t('Data ini masih dipakai oleh data lain sehingga tidak dapat diubah atau dihapus.', 'This item is still used by other data and cannot be changed or deleted.')
+  if (/statement timeout|canceling statement/i.test(message))
+    return t('Server sedang sibuk. Tunggu sebentar lalu coba lagi.', 'The server is busy. Wait a moment and try again.')
+  return message
+}
+
+// Banner saat perangkat offline: data akuntansi selalu disimpan di server, jadi pengguna perlu tahu kapan koneksi putus.
+export function OfflineBanner() {
+  const t = useT()
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false)
+  useEffect(() => {
+    const on = () => setOffline(false), off = () => setOffline(true)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+  if (!offline) return null
+  return <div className="offline-banner" role="status">{t('Anda sedang offline. Tampilan tetap terbuka, tetapi data baru tidak bisa dimuat atau disimpan sampai koneksi kembali.',
+    'You are offline. The app stays open, but new data cannot be loaded or saved until the connection returns.')}</div>
 }
 export function ActionForm({ children, onSubmit, label, className }: {
   children: ReactNode; onSubmit: (data: FormData) => Promise<void>; label: string; className?: string

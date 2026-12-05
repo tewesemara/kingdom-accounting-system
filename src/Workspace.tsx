@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
@@ -7,6 +7,7 @@ import { Ledgers, type LedgerSection } from './Ledgers'
 import { Finance, type FinanceSection } from './Finance'
 import { Tahap5, type Tahap5Section } from './Tahap5'
 import { Government } from './Government'
+import { Guide } from './Guide'
 import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
@@ -14,7 +15,7 @@ import { ActionForm, DataTable, Field, Notice, useT } from './ui'
 
 const links = [
   ['home','Beranda','Home',LayoutDashboard,'main'], ['company','Buat perusahaan baru','New company',Plus,'main'],
-  ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'],
+  ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'], ['guide','Panduan','Guide',CircleHelp,'education'],
   ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
   ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
   ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'reports'],
@@ -31,8 +32,8 @@ const links = [
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
 ] as const
 const groups: Record<string, [string, string]> = {
-  main: ['', ''], education: ['Kelas', 'Classroom'], accounts: ['Accounts', 'Accounts'], reports: ['Reports', 'Reports'], trading: ['Dagang', 'Trading'], finance: ['Keuangan', 'Finance'],
-  settings: ['Settings & Utilities', 'Settings & Utilities'],
+  main: ['', ''], education: ['Kelas', 'Classroom'], accounts: ['Akuntansi', 'Accounting'], reports: ['Laporan', 'Reports'], trading: ['Dagang', 'Trading'], finance: ['Keuangan', 'Finance'],
+  settings: ['Pengaturan', 'Settings & Utilities'],
 }
 type Section = typeof links[number][0]
 type Company = { id: string; name: string; organization_id: string; template: string }
@@ -228,7 +229,7 @@ export function Workspace({ user }: { user: string }) {
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
   const visible = links
-  const accountingSection = !['home','company','companyinfo','school','tasks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
+  const accountingSection = !['home','company','companyinfo','school','tasks','guide'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -292,6 +293,7 @@ export function Workspace({ user }: { user: string }) {
         ? <CompanyInfo key={currentId} company={currentId} onSaved={refresh}/>
         : <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>)}
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
+      {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} classes={classes} refresh={refresh}/>}
       {cycleSections.includes(section) && current && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
       {ledgerSections.includes(section) && current && <Ledgers key={currentId + ':' + section} company={currentId} section={section as LedgerSection} canPost={canPost}/>}
