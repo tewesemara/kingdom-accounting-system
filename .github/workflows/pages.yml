@@ -67,7 +67,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd dist-hostinger
-          printf 'Options -Indexes\nDirectoryIndex index.html\n' > .htaccess
+          printf 'Options -Indexes\nDirectoryIndex index.html\nAddType application/manifest+json .webmanifest\n<IfModule mod_headers.c>\n<FilesMatch "^(index\\.html|sw\\.js|manifest\\.webmanifest)$">\nHeader set Cache-Control "no-cache"\n</FilesMatch>\n</IfModule>\n' > .htaccess
           git init -q -b hostinger-dist
           git add -A
           git -c user.name="KAS build" -c user.email="noreply@github.com" commit -q -m "Build ${GITHUB_SHA}"
