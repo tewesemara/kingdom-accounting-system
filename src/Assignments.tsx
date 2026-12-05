@@ -10,10 +10,10 @@ type Assignment = { id: string; class_id: string; title: string; instructions: s
   mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean }
 const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle'
 type ItemKind = 'case' | 'choice' | 'short'
-type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting' }
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean }
 type KeyLine = { account_code: string; debit: string; credit: string }
-type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; accepted?: string[] } }
-type Answer = { lines?: KeyLine[]; choice?: number; text?: string }
+type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
+type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: string }
 type Submission = {
   assignment_id: string; status: 'draft' | 'submitted'; answers: Record<string, Answer>; auto_score: string | null; max_score: string | null
   final_earned: string | null; teacher_grade: string | null; teacher_note: string | null; submitted_at: string | null; started_at: string | null
@@ -27,11 +27,11 @@ type Result = {
 }
 type BankRow = { id: string; owner_id: string; kind: ItemKind; cp_element: string | null; prompt: string; item: Payload; shared: boolean; created_at: string }
 type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'
-  answer: { lines?: KeyLine[]; choice?: number; accepted?: string[] } }
+  answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
 type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
   key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
-  options: string[]; choice: number; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'
+  options: string[]; choice: number; multi: boolean; choices: number[]; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'
 }
 type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
@@ -46,18 +46,25 @@ const fromLines = (lines: Line[]): KeyLine[] => lines
   .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
 const newDraft = (kind: ItemKind): Draft => ({
   key: crypto.randomUUID(), kind, prompt: '', points: kind === 'case' ? '10' : '5', tx_date: '', lines: [newLine(), newLine()],
-  options: ['', '', '', ''], choice: 0, accepted: '', cp_element: '', entry_kind: 'general',
+  options: ['', '', '', ''], choice: 0, multi: false, choices: [], accepted: '', cp_element: '', entry_kind: 'general',
 })
-const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind'
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi'
 const toPayload = (d: Draft): Payload => ({
   kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
   ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, answer: { lines: fromLines(d.lines) } } : {}),
-  ...(d.kind === 'choice' ? { options: d.options.map(o => o.trim()).filter(Boolean), answer: { choice: d.choice } } : {}),
+  ...(d.kind === 'choice' ? choicePayload(d) : {}),
   ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
 } as Payload)
+// Pilihan kosong dibuang; indeks kunci dipetakan ulang ke urutan pilihan yang tersisa.
+function choicePayload(d: Draft) {
+  const kept = d.options.map((o, i) => [o.trim(), i] as const).filter(([o]) => o)
+  const at = (i: number) => kept.findIndex(([, j]) => j === i)
+  return { options: kept.map(([o]) => o), answer: d.multi ? { choices: d.choices.map(at).filter(i => i >= 0).sort((a, b) => a - b) } : { choice: at(d.choice) } }
+}
 const fromPayload = (p: Payload): Draft => ({
   key: crypto.randomUUID(), kind: p.kind, prompt: p.prompt, points: String(Number(p.points)), tx_date: p.tx_date ?? '',
   lines: toLines(p.answer.lines), options: p.options?.length ? [...p.options] : ['', '', '', ''], choice: p.answer.choice ?? 0,
+  multi: Array.isArray(p.answer.choices), choices: p.answer.choices ?? [],
   accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general',
 })
 // Urutan acak yang tetap untuk satu siswa (ujian dengan opsi acak).
@@ -192,7 +199,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
             return {
               key: crypto.randomUUID(), kind: item.kind, prompt: item.prompt, points: String(Number(item.points)),
               tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
-              choice: key.choice ?? 0, accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general',
+              choice: key.choice ?? 0, multi: Array.isArray(key.choices), choices: key.choices ?? [], accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general',
             }
           }))
           setReady(true)
@@ -216,8 +223,15 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
     <ActionForm label={t('Simpan draf tugas', 'Save assignment draft')} onSubmit={async () => {
       const items = drafts.map(toPayload)
       if (mode === 'exam' && !(Number(minutes) >= 5 && Number(minutes) <= 600)) throw new Error(t('Durasi ujian 5–600 menit.', 'Exam duration must be 5–600 minutes.'))
-      const bad = drafts.findIndex(d => d.kind === 'choice' && (d.options[d.choice] ?? '').trim() === '')
+      const bad = drafts.findIndex(d => d.kind === 'choice' && !d.multi && (d.options[d.choice] ?? '').trim() === '')
       if (bad >= 0) throw new Error(t(`Soal ${bad + 1}: jawaban benar harus pada pilihan yang terisi.`, `Question ${bad + 1}: the correct answer must be a filled option.`))
+      const badMulti = drafts.findIndex(d => {
+        if (d.kind !== 'choice' || !d.multi) return false
+        const filled = d.options.filter(o => o.trim()).length, right = d.choices.filter(i => (d.options[i] ?? '').trim()).length
+        return right < 2 || right >= filled
+      })
+      if (badMulti >= 0) throw new Error(t(`Soal ${badMulti + 1}: PG kompleks perlu minimal 2 jawaban benar dan minimal 1 jawaban salah.`,
+        `Question ${badMulti + 1}: a multiple-answer question needs at least 2 correct and at least 1 wrong option.`))
       const id = unwrap(await db.rpc('kas_assignment_save', {
         target: assignment?.id ?? null, classroom, assignment_title: title, body: instructions,
         due: due ? new Date(due).toISOString() : null,
@@ -261,18 +275,24 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
           'Key journal — students earn points in proportion to matching lines (account, side, and amount).')}</p>
           <LineEditor label={d.key} lines={d.lines} accounts={accounts} setLines={lines => change(d.key, { lines })}/></>}
         {d.kind === 'choice' && <div className="stack">
+          <label className="choice"><input type="checkbox" checked={d.multi} onChange={e => change(d.key, { multi: e.target.checked, choices: e.target.checked ? [d.choice] : [] })}/>
+            {t('Pilihan ganda kompleks (lebih dari satu jawaban benar)', 'Multiple-answer question (more than one correct option)')}</label>
           {d.options.map((option, i) => <div className="choice-edit" key={i}>
-            <input type="radio" name={'correct-' + d.key} checked={d.choice === i} onChange={() => change(d.key, { choice: i })}
-              aria-label={t('Jawaban benar', 'Correct answer') + ' ' + String.fromCharCode(65 + i)}/>
+            {d.multi
+              ? <input type="checkbox" checked={d.choices.includes(i)} aria-label={t('Jawaban benar', 'Correct answer') + ' ' + String.fromCharCode(65 + i)}
+                  onChange={e => change(d.key, { choices: e.target.checked ? [...d.choices, i] : d.choices.filter(c => c !== i) })}/>
+              : <input type="radio" name={'correct-' + d.key} checked={d.choice === i} onChange={() => change(d.key, { choice: i })}
+                  aria-label={t('Jawaban benar', 'Correct answer') + ' ' + String.fromCharCode(65 + i)}/>}
             <span>{String.fromCharCode(65 + i)}.</span>
             <input value={option} maxLength={500} placeholder={t('Pilihan', 'Option') + ' ' + String.fromCharCode(65 + i)}
               onChange={e => change(d.key, { options: d.options.map((o, j) => j === i ? e.target.value : o) })}/>
           </div>)}
-          <p className="muted">{t('Tandai bulatan pada jawaban yang benar. Pilihan kosong diabaikan.', 'Mark the correct answer. Empty options are ignored.')}</p>
+          <p className="muted">{d.multi ? t('Centang semua jawaban yang benar. Siswa mendapat poin penuh hanya jika pilihannya sama persis dengan kunci.', 'Tick every correct option. Students earn full points only when their selection matches the key exactly.')
+            : t('Tandai bulatan pada jawaban yang benar. Pilihan kosong diabaikan.', 'Mark the correct answer. Empty options are ignored.')}</p>
           <div className="actions">
             <button type="button" className="secondary" disabled={d.options.length >= 6} onClick={() => change(d.key, { options: [...d.options, ''] })}><Plus size={16}/>{t('Tambah pilihan', 'Add option')}</button>
             <button type="button" className="secondary" disabled={d.options.length <= 2} onClick={() => change(d.key, {
-              options: d.options.slice(0, -1), choice: Math.min(d.choice, d.options.length - 2) })}>{t('Kurangi pilihan', 'Remove option')}</button>
+              options: d.options.slice(0, -1), choice: Math.min(d.choice, d.options.length - 2), choices: d.choices.filter(c => c < d.options.length - 1) })}>{t('Kurangi pilihan', 'Remove option')}</button>
           </div></div>}
         {d.kind === 'short' && <Field label={t('Jawaban yang diterima (satu per baris; huruf besar/kecil dan spasi berlebih diabaikan)',
           'Accepted answers (one per line; case and extra spaces are ignored)')}>
@@ -685,7 +705,8 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         if (ls.some(l => !amountPattern.test(normalize(l.debit)) || !amountPattern.test(normalize(l.credit))))
           throw new Error(t(`Soal ${no}: nominal tidak valid (maksimal dua desimal).`, `Question ${no}: invalid amount (at most two decimals).`))
         if (ls.length) out[no] = { lines: fromLines(ls) }
-      } else if (item.kind === 'choice' && answers[no]?.choice !== undefined) out[no] = { choice: answers[no].choice }
+      } else if (item.kind === 'choice' && item.multi && answers[no]?.choices?.length) out[no] = { choices: answers[no].choices }
+      else if (item.kind === 'choice' && answers[no]?.choice !== undefined) out[no] = { choice: answers[no].choice }
       else if (item.kind === 'short' && answers[no]?.text?.trim()) out[no] = { text: answers[no].text }
     }
     return out
@@ -777,11 +798,15 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open}
           setLines={next => setLines(current => ({ ...current, [no]: next }))}/>}
         {item.kind === 'choice' && <div className="stack">{optionOrder(item).map((i, shown) => <label className="choice" key={i}>
-          <input type="radio" name={'q' + no} disabled={!open} checked={answers[no]?.choice === i}
-            onChange={() => setAnswers(a => ({ ...a, [no]: { choice: i } }))}/>
+          {item.multi
+            ? <input type="checkbox" disabled={!open} checked={answers[no]?.choices?.includes(i) ?? false}
+                onChange={e => setAnswers(a => { const now = a[no]?.choices ?? []
+                  return { ...a, [no]: { choices: e.target.checked ? [...now, i] : now.filter(c => c !== i) } } })}/>
+            : <input type="radio" name={'q' + no} disabled={!open} checked={answers[no]?.choice === i}
+                onChange={() => setAnswers(a => ({ ...a, [no]: { choice: i } }))}/>}
           <span>{String.fromCharCode(65 + shown)}. {(item.options ?? [])[i]}</span>
-          {key?.choice === i && <span className="badge good">{t('Kunci', 'Key')}</span>}
-        </label>)}</div>}
+          {(key?.choice === i || key?.choices?.includes(i)) && <span className="badge good">{t('Kunci', 'Key')}</span>}
+        </label>)}{item.multi && <p className="muted">{t('Pilih semua jawaban yang benar.', 'Select every correct answer.')}</p>}</div>}
         {item.kind === 'short' && <><input disabled={!open} maxLength={500} value={answers[no]?.text ?? ''}
           onChange={e => setAnswers(a => ({ ...a, [no]: { text: e.target.value } }))}/>
           {key?.accepted && <p className="muted">{t('Kunci', 'Key')}: {key.accepted.join(' / ')}</p>}</>}
