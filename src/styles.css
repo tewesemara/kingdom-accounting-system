@@ -78,7 +78,9 @@ details[open] summary{margin-bottom:1rem}
 table{width:100%;border-collapse:collapse;font-size:.9rem;text-align:left}
 th,td{padding:.75rem;border-bottom:1px solid #e4eaf2;vertical-align:middle}
 th{background:#f3f6fb;font-weight:700}
-td{overflow-wrap:anywhere}
+td{overflow-wrap:break-word}
+th{white-space:nowrap}
+td.nowrap{white-space:nowrap}
 .empty{padding:1rem;color:#52647b;background:#f5f7fa;border-radius:8px}
 @media(max-width:760px){
   .workspace{display:block}
@@ -91,6 +93,10 @@ td{overflow-wrap:anywhere}
 }
 @media(max-width:500px){
   .editions{grid-template-columns:1fr}
+  .table-scroll table{min-width:560px}
+  .topbar{min-height:60px;padding:.5rem .7rem}
+  .topbar .brand small{display:none}
+  .top-actions{flex-wrap:nowrap}
   .journal-line{grid-template-columns:1fr 1fr auto}
   .journal-line .field:first-child{grid-column:1/-1}
   .top-actions{gap:.2rem}

@@ -48,7 +48,7 @@ export function ukkJasa(year: number) {
     title: `Simulasi UKK Perusahaan Jasa — Laundry Bersih Kilat (Januari ${year})`,
     instructions: 'Kerjakan siklus akuntansi Laundry Bersih Kilat bulan Januari: jurnal umum untuk setiap transaksi, jurnal penyesuaian per 31 Januari, '
       + 'lalu hitung laba bersih dan modal akhir. Gunakan akun yang tersedia pada daftar akun perusahaan jasa. '
-      + 'Setelah dikumpulkan, jurnal Anda masuk ke perusahaan latihan sehingga Kertas kerja, Laba rugi, Perubahan ekuitas, Neraca, dan Arus kas dapat dilihat di menu Reports.',
+      + 'Setelah dikumpulkan, jurnal Anda masuk ke perusahaan latihan sehingga Kertas kerja, Laba rugi, Perubahan ekuitas, Neraca, dan Arus kas dapat dilihat di menu Laporan.',
     final_points: '12',
     items,
   }
