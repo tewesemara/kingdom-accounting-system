@@ -1,6 +1,6 @@
-// Service worker KAS: aplikasi bisa dipasang dan tampilannya terbuka cepat.
+// Service worker KAS (cache v3, versi 0.12.2: ikon K navy): aplikasi bisa dipasang dan tampilannya terbuka cepat.
 // Hanya file KAS sendiri yang disimpan; permintaan ke Supabase (data akuntansi) selalu langsung ke server.
-const CACHE = 'kas-shell-v2'
+const CACHE = 'kas-shell-v3'
 const SHELL = ['./', './manifest.webmanifest', './icons/kas-icon-192-v2.png', './icons/kas-icon-512-v2.png', './apple-touch-icon-v2.png']
 
 self.addEventListener('install', event => {
@@ -9,7 +9,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(key => key.startsWith('kas-') && key !== CACHE).map(key => caches.delete(key))))
+    .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
     .then(() => self.clients.claim()))
 })
 

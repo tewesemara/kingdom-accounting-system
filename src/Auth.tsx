@@ -101,7 +101,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         </article>
       </div>
     </section>
-    <footer className="landing-footer"><span>KAS Education · V0.12.1</span>
+    <footer className="landing-footer"><span>KAS Education · V0.12.2</span>
       <a className="link-button" href={ownerPath} onClick={e => { e.preventDefault(); navigateTo(ownerPath) }}>{t('Login Owner', 'Owner sign-in')}</a></footer>
   </main>
   return <main className="auth-wrap"><section className="panel auth-card">
