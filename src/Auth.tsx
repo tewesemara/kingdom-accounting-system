@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpen, ClipboardCheck, GraduationCap, Layers3, School } from 'lucide-react'
 import { supabase } from './data'
-import { navigateTo, ownerPath } from './OwnerGate'
 import { Field, Notice, useT } from './ui'
 
 type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset'
@@ -101,8 +100,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         </article>
       </div>
     </section>
-    <footer className="landing-footer"><span>KAS Education · V0.16</span>
-      <a className="link-button" href={ownerPath} onClick={e => { e.preventDefault(); navigateTo(ownerPath) }}>{t('Login Owner', 'Owner sign-in')}</a></footer>
+    <footer className="landing-footer"><span>KAS Education · V0.17</span></footer>
   </main>
   return <main className="auth-wrap"><section className="panel auth-card">
     {!recovery && <button className="link-button" onClick={() => navigate('landing')}>{t('Beranda', 'Home')}</button>}
