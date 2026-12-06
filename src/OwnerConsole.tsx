@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, School, ShieldCheck, Trash2, TriangleAlert, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 
@@ -15,6 +15,11 @@ type PlatformUser = {
   journals: number; is_admin: boolean; admin_level: 'super_admin' | 'admin' | null; roles: string[]
   blocked: boolean; manageable: boolean
 }
+type SchoolRow = {
+  id: string; name: string; owner_id: string; owner_name: string | null; owner_email: string | null
+  classes: number; teachers: number; students: number; assignments: number; last_activity: string | null
+}
+type PendingDelete = { kind: 'school' | 'account'; id: string; label: string; expected: string; warning: string }
 type ActivityRow = {
   occurred_at: string; user_id: string; email: string | null; display_name: string | null; source: string
   action: string; company_name: string | null; details: Record<string, unknown>
@@ -35,6 +40,8 @@ const actionNames: Record<string, [string, string]> = {
 const adminActions: Record<string, [string, string]> = {
   user_updated: ['Admin mengubah data pengguna', 'Admin edited a user'], user_blocked: ['Admin menonaktifkan login pengguna', 'Admin blocked a user'],
   user_unblocked: ['Admin mengaktifkan kembali pengguna', 'Admin unblocked a user'], user_deleted: ['Admin menghapus akun', 'Admin deleted an account'],
+  account_deleted: ['Owner menghapus akun beserta datanya', 'Owner deleted an account and its data'],
+  school_deleted: ['Owner menghapus sekolah beserta datanya', 'Owner deleted a school and its data'],
 }
 
 function BarChart({ title, data, value, unit }: { title: string; data: Daily[]; value: (row: Daily) => number; unit: string }) {
@@ -83,6 +90,10 @@ export function OwnerConsole({ me }: { me: string }) {
   const [daily, setDaily] = useState<Daily[]>([])
   const [people, setPeople] = useState<PlatformUser[]>([])
   const [activity, setActivity] = useState<ActivityRow[]>([])
+  const [schools, setSchools] = useState<SchoolRow[]>([])
+  const [pending, setPending] = useState<PendingDelete | null>(null)
+  const [typed, setTyped] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const [level, setLevel] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
@@ -101,13 +112,14 @@ export function OwnerConsole({ me }: { me: string }) {
     async function load() {
       setError('')
       try {
-        const [o, d, u, a, l] = await Promise.all([
+        const [o, d, u, a, l, s] = await Promise.all([
           db.rpc('kas_admin_overview'), db.rpc('kas_admin_daily', { days }), db.rpc('kas_admin_users'),
           db.rpc('kas_admin_activity', { max_rows: 300, only_user: focus || null }), db.rpc('kas_admin_level'),
+          db.rpc('kas_owner_schools'),
         ])
         if (!live) return
         setOverview(unwrap(o) as Overview); setDaily(unwrap(d) as Daily[]); setPeople(unwrap(u) as PlatformUser[])
-        setActivity(unwrap(a) as ActivityRow[]); setLevel((l.data as string | null) ?? null); setUpdated(new Date())
+        setActivity(unwrap(a) as ActivityRow[]); setLevel((l.data as string | null) ?? null); setSchools(unwrap(s) as SchoolRow[]); setUpdated(new Date())
       } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
       finally { if (live) setLoading(false) }
     }
@@ -141,7 +153,8 @@ export function OwnerConsole({ me }: { me: string }) {
       const action = String(row.details.action ?? '')
       const target = people.find(p => p.user_id === row.details.target)
       return (adminActions[action] ? t(...adminActions[action]) : action)
-        + ' · ' + (target?.display_name ?? (typeof row.details.email === 'string' ? row.details.email : t('akun terhapus', 'deleted account')))
+        + ' · ' + (target?.display_name ?? (typeof row.details.email === 'string' ? row.details.email
+          : typeof row.details.school === 'string' ? row.details.school : t('akun terhapus', 'deleted account')))
     }
     return (actionNames[row.action] ? t(...actionNames[row.action]) : row.action)
       + (row.action === 'view_report' && typeof row.details.report === 'string' ? ' · ' + row.details.report : '')
@@ -158,6 +171,9 @@ export function OwnerConsole({ me }: { me: string }) {
           rows: filtered.map(p => [p.display_name, p.email, p.confirmed ? yes : no,
             p.blocked ? yes : no, date(p.created_at), date(p.last_sign_in_at), date(p.last_activity), Number(p.companies), Number(p.journals),
             p.roles.join(', '), p.admin_level === 'super_admin' ? 'Super Admin' : p.admin_level === 'admin' ? 'Admin' : '']) },
+        { name: t('Sekolah', 'Schools'), header: [t('Sekolah', 'School'), t('Pemilik', 'Owner'), 'Email', t('Kelas', 'Classes'), t('Guru', 'Teachers'),
+            t('Siswa', 'Students'), t('Tugas', 'Assignments'), t('Aktivitas terakhir', 'Last activity')],
+          rows: schools.map(s => [s.name, s.owner_name, s.owner_email, Number(s.classes), Number(s.teachers), Number(s.students), Number(s.assignments), date(s.last_activity)]) },
         { name: t('Aktivitas', 'Activity'), header: [t('Waktu', 'Time'), t('Nama', 'Name'), 'Email', t('Jenis', 'Type'), t('Aktivitas', 'Action'), t('Perusahaan', 'Company')],
           rows: activity.map(row => [date(row.occurred_at), row.display_name, row.email,
             row.action === 'admin_action' ? 'Admin' : row.source === 'sesi' ? t('Sesi', 'Session') : t('Transaksi', 'Transaction'), describe(row), row.company_name]) },
@@ -180,6 +196,27 @@ export function OwnerConsole({ me }: { me: string }) {
     } else refresh()
   }
 
+  const errorMessages: Record<string, string> = {
+    not_allowed: t('Anda tidak berwenang melakukan tindakan ini.', 'You are not allowed to do this.'),
+    confirm_mismatch: t('Teks konfirmasi tidak cocok.', 'The confirmation text does not match.'),
+    owns_school: t('Akun ini pemilik sekolah. Hapus sekolahnya dulu di Daftar sekolah, lalu hapus akunnya.', 'This account owns a school. Delete the school first, then the account.'),
+    not_found: t('Sekolah tidak ditemukan (mungkin sudah terhapus).', 'School not found (it may already be deleted).'),
+    user_not_found: t('Akun tidak ditemukan (mungkin sudah terhapus).', 'Account not found (it may already be deleted).'),
+  }
+  const matches = pending ? (pending.kind === 'account' ? typed.trim().toLowerCase() === pending.expected.toLowerCase() : typed.trim() === pending.expected) : false
+  function askDelete(next: PendingDelete) { setTyped(''); setError(''); setPending(next) }
+  async function confirmDelete() {
+    if (!pending || !matches) return
+    setDeleting(true); setError('')
+    const { error } = pending.kind === 'school'
+      ? await db.rpc('kas_owner_delete_school', { target: pending.id, confirm_name: typed.trim() })
+      : await db.rpc('kas_owner_delete_account', { target: pending.id, confirm_email: typed.trim() })
+    setDeleting(false)
+    if (error) { setError(errorMessages[error.message] ?? error.message); return }
+    setPending(null); setTyped(''); refresh()
+  }
+  const superAdmin = level === 'super_admin'
+
   if (loading && !overview) return <p role="status">{t('Memuat konsol owner…', 'Loading owner console…')}</p>
   return <div className="stack">
     <div className="actions spread">
@@ -187,6 +224,18 @@ export function OwnerConsole({ me }: { me: string }) {
       <button className="secondary" onClick={refresh}><RefreshCw size={16}/>{t('Muat ulang', 'Refresh')}</button>
     </div>
     {error && <Notice error>{error}</Notice>}
+    {pending && <section className="delete-confirm" role="alertdialog" aria-labelledby="delete-title">
+      <h2 id="delete-title"><TriangleAlert size={20}/>{pending.kind === 'school' ? t('Hapus sekolah', 'Delete school') : t('Hapus akun', 'Delete account')} · {pending.label}</h2>
+      <p>{pending.warning}</p>
+      <p><strong>{t('Tindakan ini permanen dan tidak bisa dibatalkan.', 'This is permanent and cannot be undone.')}</strong></p>
+      <Field label={pending.kind === 'school' ? t(`Ketik nama sekolah "${pending.expected}" untuk konfirmasi`, `Type the school name "${pending.expected}" to confirm`)
+        : t(`Ketik email "${pending.expected}" untuk konfirmasi`, `Type the email "${pending.expected}" to confirm`)}>
+        <input value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" autoFocus/></Field>
+      <div className="actions">
+        <button className="danger-button" disabled={!matches || deleting} onClick={() => void confirmDelete()}><Trash2 size={16}/>{deleting ? t('Menghapus…', 'Deleting…') : t('Hapus permanen', 'Delete permanently')}</button>
+        <button className="secondary" onClick={() => setPending(null)}>{t('Batal', 'Cancel')}</button>
+      </div>
+    </section>}
     {overview && <section className="kpis" aria-label={t('Ringkasan platform', 'Platform summary')}>
       <div className="kpi"><Users/><span>{t('Pengguna terdaftar', 'Registered users')}</span><strong>{overview.users}</strong>
         <small>{overview.users_confirmed} {t('email terkonfirmasi', 'confirmed')} · +{overview.signups_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
@@ -197,6 +246,22 @@ export function OwnerConsole({ me }: { me: string }) {
       <div className="kpi"><BookOpen/><span>{t('Jurnal diposting', 'Journals posted')}</span><strong>{overview.journals}</strong>
         <small>+{overview.journals_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
     </section>}
+
+    <section className="panel stack">
+      <h2><School size={19}/> {t('Daftar sekolah', 'Schools')} <span className="muted">({schools.length})</span></h2>
+      {superAdmin && <p className="muted">{t('Menghapus sekolah ikut menghapus kelas, tugas, nilai, siswa terdaftar, dan perusahaan latihan di sekolah itu. Akun guru dan siswa tetap ada; hapus akunnya di Pengguna aplikasi bila perlu.',
+        'Deleting a school also deletes its classes, assignments, grades, enrolments and practice companies. Teacher and student accounts remain; delete them under App users if needed.')}</p>}
+      <DataTable headers={[t('Sekolah', 'School'),t('Pemilik', 'Owner'),t('Kelas', 'Classes'),t('Guru', 'Teachers'),t('Siswa', 'Students'),t('Tugas', 'Assignments'),t('Aktivitas terakhir', 'Last activity'),'']}
+        rows={schools.map(school => ({ key: school.id, cells: [
+          <strong>{school.name}</strong>,
+          <span className="user-cell"><strong>{school.owner_name ?? '—'}</strong><small>{school.owner_email ?? ''}</small></span>,
+          school.classes, school.teachers, school.students, school.assignments, ago(school.last_activity),
+          superAdmin ? <button className="icon-button danger" title={t('Hapus sekolah', 'Delete school')} aria-label={t('Hapus sekolah ', 'Delete school ') + school.name}
+            onClick={() => askDelete({ kind: 'school', id: school.id, label: school.name, expected: school.name,
+              warning: t(`Sekolah ${school.name} beserta ${school.classes} kelas, ${school.students} siswa terdaftar, ${school.assignments} tugas, nilai, dan perusahaan latihannya akan dihapus.`,
+                `${school.name} with ${school.classes} classes, ${school.students} enrolments, ${school.assignments} assignments, grades and practice companies will be deleted.`) })}><Trash2 size={15}/></button> : '',
+        ] }))}/>
+    </section>
 
     <section className="panel stack">
       <div className="actions spread"><h2>{t('Tren harian', 'Daily trend')}</h2>
@@ -256,8 +321,12 @@ export function OwnerConsole({ me }: { me: string }) {
                   person.blocked ? undefined : t(`Nonaktifkan login ${person.display_name}? Data akuntansinya tetap tersimpan.`, `Block ${person.display_name} from signing in? Their accounting data is kept.`))}>
                 {person.blocked ? <RotateCcw size={15}/> : <Ban size={15}/>}</button>
               <button className="icon-button danger" title={t('Hapus akun', 'Delete account')} aria-label={t('Hapus ', 'Delete ') + person.display_name}
-                onClick={() => void act(() => db.rpc('kas_admin_delete_user', { target: person.user_id }),
-                  t(`Hapus akun ${person.display_name} (${person.email}) secara permanen?`, `Permanently delete ${person.display_name} (${person.email})?`))}><Trash2 size={15}/></button>
+                onClick={() => superAdmin && person.email && !person.is_admin
+                  ? askDelete({ kind: 'account', id: person.user_id, label: `${person.display_name} (${person.email})`, expected: person.email,
+                    warning: t('Akun ini dihapus beserta kelas yang diajarnya (tugas, nilai, siswa terdaftar), perusahaan latihan, jawaban, nilai, dan bank soalnya. Jurnal yang dibuatnya di perusahaan lain tetap ada dan dicatat atas nama Anda.',
+                      'The account is deleted with the classes it teaches (assignments, grades, enrolments), its practice companies, answers, grades and question bank. Journals it posted in other companies stay and are attributed to you.') })
+                  : void act(() => db.rpc('kas_admin_delete_user', { target: person.user_id }),
+                    t(`Hapus akun ${person.display_name} (${person.email}) secara permanen?`, `Permanently delete ${person.display_name} (${person.email})?`))}><Trash2 size={15}/></button>
             </>}
           </span>,
         ] }))}/>
