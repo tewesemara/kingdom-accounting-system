@@ -1,0 +1,3 @@
+# Pemasang Windows harus tetap memakai akhir baris CRLF
+*.bat -text
+*.pdf binary
