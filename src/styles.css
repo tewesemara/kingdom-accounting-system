@@ -386,6 +386,8 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .lp-pc-card h3{font-size:1.4rem;font-weight:800;line-height:1.2}
 .lp-pc-card p{font-size:.95rem;line-height:1.55;color:#c9d4e6}
 .lp-pc-card small{font-size:.8rem;color:#c9d4e6}
+.lp-pc-card small a{color:var(--lp-amber-soft)}
+.lp-install-note{font-size:.9rem;font-weight:700;color:var(--lp-amber-soft)}
 .lp-steps-card{background:white;border:1px solid var(--lp-line);border-radius:16px;padding:1.3rem}
 .lp-steps-card ol{margin:.8rem 0 0;padding:0;list-style:none;counter-reset:lp;display:flex;flex-direction:column;gap:.75rem}
 .lp-steps-card li{counter-increment:lp;display:flex;gap:.85rem;align-items:flex-start;font-size:1rem;line-height:1.5}

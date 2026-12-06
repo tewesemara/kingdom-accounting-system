@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { Download, Laptop, Minus, Plus, Smartphone } from 'lucide-react'
 import { useT } from './ui'
+import { promptInstall, useInstall } from './install'
 
 // Beranda publik KAS Education (pengunjung yang belum masuk).
 // File unduhan ada di public/unduh dan ikut ter-deploy bersama aplikasi.
@@ -100,6 +101,17 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
   const [mod, setMod] = useState(0)
   const [device, setDevice] = useState<0 | 1 | 2>(() => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? (/Android/i.test(navigator.userAgent) ? 0 : 1) : 2)
   const [faq, setFaq] = useState(0)
+  const install = useInstall()
+  const [installNote, setInstallNote] = useState('')
+  // Chrome/Edge: tombol memunculkan jendela "Instal aplikasi" bawaan browser (tanpa unduhan).
+  // Browser lain: tautan tetap mengunduh pemasang Windows sebagai cadangan.
+  const installHere = (event: MouseEvent<HTMLElement>) => {
+    if (!install.canPrompt) return
+    event.preventDefault()
+    void promptInstall().then(result => setInstallNote(result === 'accepted'
+      ? t('KAS sudah terpasang dan terbuka sebagai aplikasi. Ikonnya tersimpan di komputer ini.', 'KAS is installed and opens as an app. Its icon is saved on this device.')
+      : result === 'dismissed' ? t('Pemasangan dibatalkan. Klik tombolnya lagi kapan saja.', 'Install cancelled. Click the button again any time.') : ''))
+  }
 
   const features: Record<typeof tab, [string, string][]> = {
     guru: [
@@ -129,7 +141,7 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
   const devices: [string, string, string[]][] = [
     [t('HP Android', 'Android phone'), t('Pakai Chrome', 'Use Chrome'), [t('Pindai QR, lalu buka tautannya di Chrome.', 'Scan the QR code and open the link in Chrome.'), t('Ketuk menu ⋮ di kanan atas.', 'Tap the ⋮ menu at the top right.'), t('Pilih Instal aplikasi (atau Tambahkan ke layar utama).', 'Choose Install app (or Add to Home screen).'), t('Ketuk Instal. Ikon KAS muncul di layar utama.', 'Tap Install. The KAS icon appears on your home screen.')]],
     [t('iPhone / iPad', 'iPhone / iPad'), t('Pakai Safari', 'Use Safari'), [t('Pindai QR dengan aplikasi Kamera, buka di Safari.', 'Scan the QR code with the Camera app and open it in Safari.'), t('Ketuk tombol Bagikan (kotak berpanah ke atas).', 'Tap the Share button (box with an up arrow).'), t('Pilih Tambah ke Layar Utama.', 'Choose Add to Home Screen.'), t('Ketuk Tambah. Ikon KAS muncul di layar utama.', 'Tap Add. The KAS icon appears on your home screen.')]],
-    [t('Laptop / PC', 'Laptop / PC'), t('Windows 10/11 · memakai Edge atau Chrome yang sudah ada', 'Windows 10/11 · uses the Edge or Chrome already installed'), [t('Klik tombol Instal di Laptop/PC untuk mengunduh pemasang.', 'Click Install on Laptop/PC to download the installer.'), t('Buka file Pasang-KAS-Education.bat yang terunduh.', 'Open the downloaded Pasang-KAS-Education.bat file.'), t('Jika muncul peringatan Windows, klik Info selengkapnya, lalu Tetap jalankan.', 'If Windows shows a warning, click More info, then Run anyway.'), t('Tunggu jendela loading selesai: ikon KAS muncul di desktop dan menu Start, lalu KAS terbuka otomatis. Pengguna Mac: buka KAS di Chrome, lalu klik ikon Instal di bilah alamat.', 'Wait for the loading window: the KAS icon appears on the desktop and Start menu, then KAS opens. Mac users: open KAS in Chrome and click the Install icon in the address bar.')]],
+    [t('Laptop / PC', 'Laptop / PC'), t('Buka halaman ini di Chrome atau Edge (Windows atau Mac)', 'Open this page in Chrome or Edge (Windows or Mac)'), [t('Klik tombol Instal di Laptop/PC.', 'Click Install on Laptop/PC.'), t('Pada jendela yang muncul dari browser, klik Instal.', 'In the window the browser shows, click Install.'), t('KAS langsung terbuka sebagai aplikasi, dan ikonnya tersimpan di menu Start (Windows) atau Launchpad (Mac).', 'KAS opens as an app right away, with its icon in the Start menu (Windows) or Launchpad (Mac).'), t('Kalau yang terjadi justru file terunduh, buka file Pasang-KAS-Education.bat itu. Bila Windows memberi peringatan, klik Info selengkapnya, lalu Tetap jalankan.', 'If a file downloads instead, open Pasang-KAS-Education.bat. If Windows warns you, click More info, then Run anyway.')]],
   ]
   const faqs: [string, string][] = [
     [t('Apakah KAS berbayar?', 'Is KAS paid?'), t('Tersedia gratis uji coba untuk sekolah, tanpa kewajiban melanjutkan.', 'Schools can try it free, with no obligation to continue.')],
@@ -164,10 +176,11 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
           <p className="lp-lead">{t('Setiap siswa punya perusahaan latihan sendiri. Guru membuat tugas dan ujian, KAS menilai jurnal per baris dan memetakan capaian ke elemen CP Kurikulum Nasional.', 'Every student gets a practice company. Teachers set tasks and exams; KAS grades each journal line and maps results to national curriculum elements.')}</p>
           <div className="lp-row">
             <button className="lp-btn lp-btn-amber lp-btn-lg lp-pulse" onClick={onRegister}>{t('Gratis uji coba', 'Free trial')}</button>
-            <a className="lp-btn lp-btn-white lp-btn-lg lp-hide-phone" href={files.installer} download="Pasang KAS Education.bat"><Laptop size={20} aria-hidden="true"/>{t('Instal di Laptop/PC', 'Install on Laptop/PC')}</a>
+            <a className="lp-btn lp-btn-white lp-btn-lg lp-hide-phone" href={files.installer} download="Pasang KAS Education.bat" onClick={installHere}><Laptop size={20} aria-hidden="true"/>{t('Instal di Laptop/PC', 'Install on Laptop/PC')}</a>
             <a className="lp-btn lp-btn-outline-light lp-btn-lg" href="#pasang">{t('Pasang di HP', 'Install on phone')}</a>
           </div>
-          <div className="lp-hero-notes"><span>{t('Sesuai CP Keputusan BSKAP 046/H/KR/2025', 'Aligned with BSKAP Decree 046/H/KR/2025')}</span><span>{t('Bisa di HP dan laptop', 'Works on phones and laptops')}</span><span>{t('Pemasang Windows 10/11, sekali klik', 'One-click Windows 10/11 installer')}</span></div>
+          <div className="lp-hero-notes"><span>{t('Sesuai CP Keputusan BSKAP 046/H/KR/2025', 'Aligned with BSKAP Decree 046/H/KR/2025')}</span><span>{t('Bisa di HP dan laptop', 'Works on phones and laptops')}</span><span>{t('Pasang di laptop sekali klik', 'One-click laptop install')}</span></div>
+        {installNote && <p className="lp-install-note" role="status">{installNote}</p>}
         </div>
         <div className="lp-hero-art"><JournalTicker t={t}/></div>
       </div>
@@ -236,16 +249,19 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
           {device === 2
             ? <div className="lp-pc-card lp-up">
                 <Laptop size={42} aria-hidden="true"/>
-                <h3>{t('Pasang di Windows sekali klik', 'One-click Windows install')}</h3>
-                <p>{t('Unduh pemasang, buka filenya, dan ikon KAS langsung ada di desktop. Tanpa kamera, tanpa QR.', 'Download the installer, open it, and the KAS icon appears on your desktop. No camera or QR needed.')}</p>
-                <a className="lp-btn lp-btn-amber lp-pulse" href={files.installer} download="Pasang KAS Education.bat"><Download size={18} aria-hidden="true"/>{t('Instal di Laptop/PC', 'Install on Laptop/PC')}</a>
+                <h3>{t('Pasang di laptop sekali klik', 'One-click laptop install')}</h3>
+                <p>{t('Klik tombol di bawah, lalu pilih Instal. KAS langsung terpasang dan terbuka sebagai aplikasi. Tanpa kamera, tanpa QR.', 'Click the button below, then choose Install. KAS installs and opens as an app. No camera or QR needed.')}</p>
+                <a className="lp-btn lp-btn-amber lp-pulse" href={files.installer} download="Pasang KAS Education.bat" onClick={installHere}><Download size={18} aria-hidden="true"/>{t('Instal di Laptop/PC', 'Install on Laptop/PC')}</a>
                 <button className="lp-btn lp-btn-outline-light" onClick={onLogin}>{t('Buka KAS di laptop ini', 'Open KAS on this laptop')}</button>
-                <small>{t('Windows 10/11 · tanpa hak administrator · 56 KB', 'Windows 10/11 · no admin rights · 56 KB')}</small>
+                {installNote && <p role="status">{installNote}</p>}
+                <small>{t('Chrome atau Edge · tanpa unduhan. Cadangan: ', 'Chrome or Edge · no download. Fallback: ')}<a href={files.installer} download="Pasang KAS Education.bat">{t('pemasang Windows (.bat)', 'Windows installer (.bat)')}</a></small>
               </div>
             : <div className="lp-qr-card lp-float">
                 <div className="lp-qr"><img src={files.qr} alt={t('Kode QR untuk membuka dan memasang KAS', 'QR code to open and install KAS')} width={240} height={240}/></div>
                 <strong>{t('Pindai dengan kamera HP', 'Scan with your phone camera')}</strong>
                 <span>kas.kingdombali.com</span>
+                {install.canPrompt && <button className="lp-btn lp-btn-amber" onClick={installHere}>{t('Pasang di perangkat ini', 'Install on this device')}</button>}
+                {installNote && <p className="lp-install-note" role="status">{installNote}</p>}
               </div>}
         </div>
         <div className="lp-install-copy">
@@ -316,6 +332,6 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
       </div>
     </section>
 
-    <footer className="lp-wrap landing-footer"><span>KAS Education · V0.18</span><span>kas.kingdombali.com</span></footer>
+    <footer className="lp-wrap landing-footer"><span>KAS Education · V0.19</span><span>kas.kingdombali.com</span></footer>
   </main>
 }
