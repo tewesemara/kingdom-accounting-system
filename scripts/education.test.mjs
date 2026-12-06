@@ -56,7 +56,7 @@ test('class grade, academic year and bulk enrollment by email', async () => {
     [classroom,'{ani@example.test," BUDI@example.test ",nobody@example.test,teacher@example.test}'])
   assert.deepEqual(result,[
     { email:'ani@example.test', status:'enrolled' }, { email:'budi@example.test', status:'enrolled' },
-    { email:'nobody@example.test', status:'not_found' }, { email:'teacher@example.test', status:'invalid_student' },
+    { email:'nobody@example.test', status:'pending' }, { email:'teacher@example.test', status:'invalid_student' },
   ])
   const again = await rows("select status from kas_enroll_many($1,'{ani@example.test,citra@example.test}','service',2026)",[classroom])
   assert.deepEqual(again.map(r => r.status),['already','enrolled'])

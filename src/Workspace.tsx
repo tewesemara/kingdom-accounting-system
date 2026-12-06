@@ -11,7 +11,7 @@ import { Guide } from './Guide'
 import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
-import { ActionForm, DataTable, Field, Notice, useT } from './ui'
+import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 
 const links = [
   ['home','Beranda','Home',LayoutDashboard,'main'], ['company','Buat perusahaan baru','New company',Plus,'main'],
@@ -67,6 +67,8 @@ type EnrollResult = { email: string; status: string; user_id: string | null }
 const enrollStatus: Record<string, [string, string]> = {
   enrolled: ['Terdaftar', 'Enrolled'], already: ['Sudah di kelas', 'Already in class'],
   not_found: ['Belum punya akun KAS', 'No KAS account yet'], invalid_student: ['Guru/admin tidak bisa jadi siswa', 'Teacher/admin cannot be a student'],
+  pending: ['Menunggu siswa mendaftar (otomatis masuk kelas)', 'Waiting for sign-up (joins automatically)'],
+  invalid_email: ['Format email salah', 'Invalid email'],
   error: ['Gagal', 'Failed'],
 }
 function SchoolTools({ user, schools, classes, refresh }: { user: string; schools: School[]; classes: Classroom[]; refresh: () => void }) {
@@ -74,6 +76,13 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
   const t = useT()
   const manageable = classes.filter(room => room.teacher_id === user || schools.some(s => s.id === room.school_id))
   const [results, setResults] = useState<EnrollResult[]>([])
+  const [pending, setPending] = useState<{ class_id: string; email: string; created_at: string }[]>([])
+  const [pendingVersion, setPendingVersion] = useState(0)
+  useEffect(() => {
+    let live = true
+    void db.from('pending_enrollments').select('class_id,email,created_at').order('created_at').then(r => { if (live && !r.error) setPending(r.data ?? []) })
+    return () => { live = false }
+  }, [db, classes, results, pendingVersion])
   const [teachers, setTeachers] = useState<Record<string, { name: string; email: string }>>({})
   useEffect(() => {
     let live = true
@@ -111,8 +120,8 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
         <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
       </div></ActionForm></details>}
     {manageable.length > 0 && <details><summary>{t('Daftarkan banyak siswa sekaligus (dari daftar email)','Enroll many students at once (from an email list)')}</summary>
-      <p className="muted">{t('Siswa harus sudah membuat akun KAS (boleh memakai email belajar.id). Setiap siswa otomatis mendapat perusahaan latihan "Latihan <nama>".',
-        'Students must already have a KAS account (belajar.id email is fine). Each student automatically gets a practice company "Latihan <name>".')}</p>
+      <p className="muted">{t('Boleh mendaftarkan siswa yang belum punya akun KAS: email mereka disimpan sebagai pendaftaran tertunda, dan siswa otomatis masuk kelas begitu mendaftar dan mengonfirmasi email (boleh email belajar.id). Setiap siswa mendapat perusahaan latihan "Latihan <nama>".',
+        'You can enroll students who have no KAS account yet: their emails are kept as pending enrollments and they join the class automatically once they sign up and confirm their email. Each student gets a practice company "Latihan <name>".')}</p>
       <ActionForm label={t('Daftarkan siswa','Enroll students')} onSubmit={async form => {
         const emails = get(form,'emails').split(/[\s,;]+/).map(e => e.trim()).filter(Boolean)
         if (!emails.length) throw new Error(t('Masukkan minimal satu email.', 'Enter at least one email.'))
@@ -128,8 +137,18 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
       </div>
       <Field label={t('Email siswa (satu per baris, atau dipisah koma)','Student emails (one per line, or comma-separated)')}><textarea name="emails" rows={6} required/></Field>
       </ActionForm>
+      {pending.length > 0 && <section className="stack">
+        <h3>{t('Menunggu siswa mendaftar', 'Waiting for students to sign up')} ({pending.length})</h3>
+        <DataTable headers={[t('Kelas','Class'), 'Email', t('Didaftarkan','Added'), '']} rows={pending.map(p => ({ key: p.class_id + p.email, cells: [
+          classes.find(c => c.id === p.class_id)?.name ?? '—', p.email, p.created_at.slice(0, 10),
+          <button className="link-button" onClick={async () => {
+            if (!window.confirm(t(`Batalkan pendaftaran ${p.email}?`, `Cancel the pending enrollment for ${p.email}?`))) return
+            const r = await db.rpc('kas_pending_cancel', { classroom: p.class_id, address: p.email })
+            if (r.error) window.alert(errorText(t, r.error.message)); else setPendingVersion(v => v + 1)
+          }}>{t('Batalkan', 'Cancel')}</button>] }))}/>
+      </section>}
       {results.length > 0 && <DataTable headers={['Email', t('Hasil','Result')]} rows={results.map((r, i) => ({ key: r.email + i, cells: [
-        r.email, <span className={r.status === 'enrolled' ? 'badge good' : r.status === 'already' ? 'badge' : 'badge warn'}>{t(...(enrollStatus[r.status] ?? [r.status, r.status]))}</span>,
+        r.email, <span className={r.status === 'enrolled' ? 'badge good' : r.status === 'already' || r.status === 'pending' ? 'badge' : 'badge warn'}>{t(...(enrollStatus[r.status] ?? [r.status, r.status]))}</span>,
       ] }))}/>}
     </details>}
     {manageable.length > 0 && <details><summary>{t('Daftarkan satu siswa','Enroll one student')}</summary>
