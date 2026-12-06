@@ -164,7 +164,7 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
           <p className="lp-lead">{t('Setiap siswa punya perusahaan latihan sendiri. Guru membuat tugas dan ujian, KAS menilai jurnal per baris dan memetakan capaian ke elemen CP Kurikulum Nasional.', 'Every student gets a practice company. Teachers set tasks and exams; KAS grades each journal line and maps results to national curriculum elements.')}</p>
           <div className="lp-row">
             <button className="lp-btn lp-btn-amber lp-btn-lg lp-pulse" onClick={onRegister}>{t('Gratis uji coba', 'Free trial')}</button>
-            <a className="lp-btn lp-btn-white lp-btn-lg" href={files.installer} download="Pasang KAS Education.bat"><Laptop size={20} aria-hidden="true"/>{t('Instal di Laptop/PC', 'Install on Laptop/PC')}</a>
+            <a className="lp-btn lp-btn-white lp-btn-lg lp-hide-phone" href={files.installer} download="Pasang KAS Education.bat"><Laptop size={20} aria-hidden="true"/>{t('Instal di Laptop/PC', 'Install on Laptop/PC')}</a>
             <a className="lp-btn lp-btn-outline-light lp-btn-lg" href="#pasang">{t('Pasang di HP', 'Install on phone')}</a>
           </div>
           <div className="lp-hero-notes"><span>{t('Sesuai CP Keputusan BSKAP 046/H/KR/2025', 'Aligned with BSKAP Decree 046/H/KR/2025')}</span><span>{t('Bisa di HP dan laptop', 'Works on phones and laptops')}</span><span>{t('Pemasang Windows 10/11, sekali klik', 'One-click Windows 10/11 installer')}</span></div>

@@ -274,7 +274,7 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .lp-row{display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}
 .lp-section{padding-top:clamp(3.5rem,7vw,5.5rem);display:flex;flex-direction:column;gap:1.1rem}
 .lp-section>h2,.lp-split-copy h2,.lp-install-copy h2,.lp-cta h2{font-size:clamp(1.9rem,3.6vw,2.6rem);font-weight:800;line-height:1.15;letter-spacing:-.02em;text-wrap:balance;max-width:24ch}
-.lp-eyebrow{font-size:.82rem;font-weight:800;letter-spacing:.08em;color:#b45309}
+.lp .lp-eyebrow{font-size:.82rem;font-weight:800;letter-spacing:.08em;line-height:1.4;color:#b45309}
 .lp-muted,.lp-split-copy>p,.lp-install-copy>p{color:var(--lp-text);font-size:1rem;line-height:1.6}
 .lp-small{font-size:.88rem;color:var(--lp-muted)}
 .lp-narrow{max-width:860px}
@@ -406,4 +406,5 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .lp-cta>div:first-child{flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:1rem}
 .lp-cta p{color:#c9d4e6;font-size:1.05rem;line-height:1.6}
 .lp-cta .lp-light{font-size:.88rem}
-@media(max-width:620px){.lp-hero-inner{padding-top:2rem}.lp-hero-art{display:none}.lp-stats-wrap{margin-top:-1.5rem}.lp-links{display:none}.lp-file{flex-direction:column}}
+.lp-hide-phone{}
+@media(max-width:620px){.lp-hide-phone{display:none}.lp-hero-inner{padding-top:2rem}.lp-hero-art{display:none}.lp-stats-wrap{margin-top:-1.5rem}.lp-links{display:none}.lp-file{flex-direction:column}}
