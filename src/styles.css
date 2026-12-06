@@ -386,6 +386,14 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .lp-pc-card h3{font-size:1.4rem;font-weight:800;line-height:1.2}
 .lp-pc-card p{font-size:.95rem;line-height:1.55;color:#c9d4e6}
 .lp-pc-card small{font-size:.8rem;color:#c9d4e6}
+.lp-pc-card small a{color:var(--lp-amber-soft)}
+.lp-toast{position:fixed;right:clamp(.75rem,3vw,1.5rem);bottom:clamp(.75rem,3vw,1.5rem);z-index:50;width:min(420px,calc(100vw - 1.5rem));box-sizing:border-box;background:var(--lp-navy);color:white;border-radius:18px;padding:1.1rem 1.2rem;box-shadow:0 24px 60px rgba(0,0,0,.35);border:2px solid var(--lp-amber)}
+.lp-toast-head{display:flex;align-items:center;gap:.6rem}
+.lp-toast-head svg{color:var(--lp-amber-soft);flex:none}
+.lp-toast-head strong{flex:1;font-size:1.02rem}
+.lp-toast-close{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:white}
+.lp-toast ol{margin:.7rem 0 0;padding-left:1.2rem;display:flex;flex-direction:column;gap:.5rem;font-size:.9rem;line-height:1.5;color:#dbe3f0}
+.lp-install-note{font-size:.9rem;font-weight:700;color:var(--lp-amber-soft)}
 .lp-steps-card{background:white;border:1px solid var(--lp-line);border-radius:16px;padding:1.3rem}
 .lp-steps-card ol{margin:.8rem 0 0;padding:0;list-style:none;counter-reset:lp;display:flex;flex-direction:column;gap:.75rem}
 .lp-steps-card li{counter-increment:lp;display:flex;gap:.85rem;align-items:flex-start;font-size:1rem;line-height:1.5}
