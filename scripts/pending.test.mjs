@@ -71,3 +71,15 @@ test('teachers can cancel a pending enrollment; re-enrolling a known student say
   const again = await rows("select * from kas_enroll_many($1,'{rina@example.test}','service',2026)",[classroom])
   assert.equal(again[0].status, 'already')
 })
+
+test('confirmation without any signed-in user (as Supabase Auth does) still enrolls', async () => {
+  await acting(guru)
+  await db.query("select * from kas_enroll_many($1,'{dewi@example.test}','service',2026)",[classroom])
+  const dewi = '00000000-0000-4000-a800-000000000004'
+  await db.exec("reset role; select set_config('request.jwt.claim.sub','',false); select set_config('request.jwt.claims','',false)")
+  await db.query("insert into auth.users(id,raw_user_meta_data,email) values($1,'{\"display_name\":\"Dewi\"}','dewi@example.test')",[dewi])
+  await db.query('update auth.users set email_confirmed_at=now() where id=$1',[dewi])
+  assert.equal(Number(await scalar('select count(*) from public.students where user_id=$1 and class_id=$2',[dewi, classroom])), 1)
+  const log = await rows("select actor_id from public.audit_logs where action='student_enrolled' and details->>'user_id'=$1",[dewi])
+  assert.deepEqual(log.map(r => r.actor_id), [guru])
+})
