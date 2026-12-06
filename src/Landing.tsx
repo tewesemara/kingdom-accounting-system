@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react'
-import { Download, Laptop, Minus, Plus, Smartphone } from 'lucide-react'
+import { Download, Laptop, Minus, Plus, Smartphone, X } from 'lucide-react'
 import { useT } from './ui'
 import { promptInstall, useInstall } from './install'
 
@@ -105,8 +105,10 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
   const [installNote, setInstallNote] = useState('')
   // Chrome/Edge: tombol memunculkan jendela "Instal aplikasi" bawaan browser (tanpa unduhan).
   // Browser lain: tautan tetap mengunduh pemasang Windows sebagai cadangan.
+  const [downloadHelp, setDownloadHelp] = useState(false)
   const installHere = (event: MouseEvent<HTMLElement>) => {
-    if (!install.canPrompt) return
+    // Tanpa jendela Instal bawaan: biarkan tautan mengunduh pemasang, lalu tampilkan petunjuk membukanya.
+    if (!install.canPrompt) { setDownloadHelp(true); return }
     event.preventDefault()
     void promptInstall().then(result => setInstallNote(result === 'accepted'
       ? t('KAS sudah terpasang dan terbuka sebagai aplikasi. Ikonnya tersimpan di komputer ini.', 'KAS is installed and opens as an app. Its icon is saved on this device.')
@@ -254,7 +256,7 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
                 <a className="lp-btn lp-btn-amber lp-pulse" href={files.installer} download="Pasang KAS Education.bat" onClick={installHere}><Download size={18} aria-hidden="true"/>{t('Instal di Laptop/PC', 'Install on Laptop/PC')}</a>
                 <button className="lp-btn lp-btn-outline-light" onClick={onLogin}>{t('Buka KAS di laptop ini', 'Open KAS on this laptop')}</button>
                 {installNote && <p role="status">{installNote}</p>}
-                <small>{t('Chrome atau Edge · tanpa unduhan. Cadangan: ', 'Chrome or Edge · no download. Fallback: ')}<a href={files.installer} download="Pasang KAS Education.bat">{t('pemasang Windows (.bat)', 'Windows installer (.bat)')}</a></small>
+                <small>{t('Chrome atau Edge · tanpa unduhan. Cadangan: ', 'Chrome or Edge · no download. Fallback: ')}<a href={files.installer} download="Pasang KAS Education.bat" onClick={() => setDownloadHelp(true)}>{t('pemasang Windows (.bat)', 'Windows installer (.bat)')}</a></small>
               </div>
             : <div className="lp-qr-card lp-float">
                 <div className="lp-qr"><img src={files.qr} alt={t('Kode QR untuk membuka dan memasang KAS', 'QR code to open and install KAS')} width={240} height={240}/></div>
@@ -331,6 +333,20 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
         </div>
       </div>
     </section>
+
+    {downloadHelp && <aside className="lp-toast lp-up" role="status" aria-live="polite">
+      <div className="lp-toast-head">
+        <Download size={22} aria-hidden="true"/>
+        <strong>{t('Pemasang KAS sedang diunduh', 'The KAS installer is downloading')}</strong>
+        <button className="lp-toast-close" aria-label={t('Tutup', 'Close')} onClick={() => setDownloadHelp(false)}><X size={18} aria-hidden="true"/></button>
+      </div>
+      <ol>
+        <li>{t('Setelah unduhan selesai, buka file Pasang-KAS-Education.bat: klik di daftar unduhan browser (ikon unduhan di kanan atas Chrome/Edge, atau tekan Ctrl+J), atau buka folder Unduhan.', 'When the download finishes, open Pasang-KAS-Education.bat: click it in the browser downloads list (download icon at the top right of Chrome/Edge, or press Ctrl+J), or open your Downloads folder.')}</li>
+        <li>{t('Jika browser bertanya, pilih Simpan atau Tetap simpan.', 'If the browser asks, choose Keep.')}</li>
+        <li>{t('Jika muncul peringatan biru Windows, klik Info selengkapnya, lalu Tetap jalankan.', 'If a blue Windows warning appears, click More info, then Run anyway.')}</li>
+        <li>{t('Tunggu jendela loading selesai: ikon KAS muncul di desktop dan menu Start, lalu KAS terbuka otomatis.', 'Wait for the loading window: the KAS icon appears on the desktop and Start menu, then KAS opens.')}</li>
+      </ol>
+    </aside>}
 
     <footer className="lp-wrap landing-footer"><span>KAS Education · V0.19</span><span>kas.kingdombali.com</span></footer>
   </main>
