@@ -416,3 +416,12 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .password-toggle{position:absolute;right:.25rem;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:2.3rem;height:2.3rem;border-radius:7px;background:transparent;color:#526178;cursor:pointer}
 .password-toggle:hover{background:#edf2f9;color:var(--ink)}
 .password-toggle:focus-visible{outline:2px solid #23558c;outline-offset:1px}
+.role-choice{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;border:0;padding:0;margin:0}
+.role-choice legend{font-size:.875rem;font-weight:650;margin-bottom:.4rem}
+.role-option{display:flex;align-items:flex-start;gap:.55rem;padding:.75rem;border:1.5px solid var(--border);border-radius:11px;cursor:pointer;background:white}
+.role-option input{position:absolute;opacity:0;pointer-events:none}
+.role-option span{display:grid;gap:.15rem}
+.role-option small{font-size:.75rem;color:#5b6a80;font-weight:400}
+.role-option.selected{border-color:#23558c;background:#eef4fc;box-shadow:0 0 0 1px #23558c}
+.role-option:focus-within{outline:2px solid #23558c;outline-offset:2px}
+@media (max-width:380px){.role-choice{grid-template-columns:1fr}}

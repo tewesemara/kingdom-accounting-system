@@ -2,6 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase, supabaseUrl, supabaseKey } from './data'
 import { Landing } from './Landing'
 import { pendingInviteCode } from './ClassCode'
+
+// Peran yang dipilih di halaman Buat akun; disimpan juga di browser agar ikut terpakai setelah daftar lewat Google.
+export const roleKey = 'kas-signup-role'
+import { GraduationCap, Presentation } from 'lucide-react'
 import { Field, Notice, PasswordInput, useT } from './ui'
 
 type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset'
@@ -28,6 +32,9 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
   const redirectTo = window.location.origin + window.location.pathname
   // Tombol Google hanya muncul bila penyedia Google sudah diaktifkan di Supabase (Authentication → Providers).
   const [google, setGoogle] = useState(false)
+  const [role, setRole] = useState<'student' | 'teacher'>(() =>
+    pendingInviteCode() ? 'student' : localStorage.getItem(roleKey) === 'teacher' ? 'teacher' : 'student')
+  function chooseRole(value: 'student' | 'teacher') { setRole(value); localStorage.setItem(roleKey, value) }
   useEffect(() => {
     if (!supabaseUrl || !supabaseKey) return
     let live = true
@@ -38,6 +45,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
   async function withGoogle() {
     if (!supabase) return
     setNotice(''); setFailed(false); setBusy(true)
+    if (activeMode === 'register') localStorage.setItem(roleKey, role)
     const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, queryParams: { prompt: 'select_account' } } })
     if (error) { setFailed(true); setNotice(error.message); setBusy(false) }
   }
@@ -62,7 +70,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
       }
       if (activeMode === 'register') {
         const { data, error } = await supabase.auth.signUp({ email, password,
-          options: { emailRedirectTo: pendingInviteCode() ? `${redirectTo}?kode=${pendingInviteCode()}` : redirectTo, data: { display_name: form.get('name'), edition: 'education' } } })
+          options: { emailRedirectTo: pendingInviteCode() ? `${redirectTo}?kode=${pendingInviteCode()}` : redirectTo, data: { display_name: form.get('name'), edition: 'education', role } } })
         if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') throw error
         if (!data.session) setNotice(t(
           'Jika ini akun baru, periksa email untuk konfirmasi. Jika sudah punya akun KAS, pilih Masuk dan gunakan email serta kata sandi yang sama.',
@@ -89,10 +97,21 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     {!recovery && activeMode !== 'login' && <p className="eyebrow">KAS Education</p>}
     <h1>{heading}</h1>
     {!supabase && <Notice error>{t('Konfigurasi Supabase belum tersedia.', 'Supabase configuration is missing.')}</Notice>}
-    {activeMode === 'register' && <p className="muted">{t(
-      'Guru dan siswa dapat memakai email belajar.id. Siswa: pakai email yang sama dengan yang didaftarkan guru, Anda otomatis masuk kelas setelah mengonfirmasi email.',
-      'Teachers and students can use their belajar.id email. Students: use the email your teacher enrolled; you join the class automatically after confirming it.',
-    )}</p>}
+    {activeMode === 'register' && <fieldset className="role-choice" disabled={busy}>
+      <legend>{t('Saya mendaftar sebagai', 'I am signing up as')}</legend>
+      {(['student', 'teacher'] as const).map(value => <label key={value} className={role === value ? 'role-option selected' : 'role-option'}>
+        <input type="radio" name="role-choice" value={value} checked={role === value} onChange={() => chooseRole(value)}/>
+        {value === 'student' ? <GraduationCap size={22} aria-hidden="true"/> : <Presentation size={22} aria-hidden="true"/>}
+        <span><strong>{value === 'student' ? t('Murid', 'Student') : t('Guru', 'Teacher')}</strong>
+          <small>{value === 'student' ? t('Gabung kelas dengan kode dari guru', 'Join a class with a code from your teacher')
+            : t('Buat sekolah, kelas, dan kode kelas', 'Create a school, classes and class codes')}</small></span>
+      </label>)}
+    </fieldset>}
+    {activeMode === 'register' && <p className="muted">{role === 'student'
+      ? t('Setelah akun aktif, buka Beranda → Gabung kelas lalu masukkan kode kelas dari guru. Boleh memakai email belajar.id atau akun Google.',
+        'Once your account is active, open Home → Join a class and enter the class code from your teacher. You can use a belajar.id email or a Google account.')
+      : t('Setelah akun aktif, buat sekolah dan kelas, lalu bagikan kode kelas ke murid. Boleh memakai email belajar.id atau akun Google.',
+        'Once your account is active, create your school and classes, then share the class code with students. You can use a belajar.id email or a Google account.')}</p>}
     {google && (activeMode === 'login' || activeMode === 'register') && <div className="stack">
       <button type="button" className="secondary google-button" disabled={busy} onClick={() => void withGoogle()}>
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
