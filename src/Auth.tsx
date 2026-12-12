@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase, supabaseUrl, supabaseKey } from './data'
 import { Landing } from './Landing'
 import { pendingInviteCode } from './ClassCode'
-import { Field, Notice, useT } from './ui'
+import { Field, Notice, PasswordInput, useT } from './ui'
 
 type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset'
 export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered: () => void }) {
@@ -102,8 +102,8 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     <form key={activeMode} onSubmit={submit}><fieldset disabled={busy || !supabase}>
       {activeMode === 'register' && <Field label={t('Nama lengkap', 'Full name')}><input name="name" required maxLength={120}/></Field>}
       {activeMode !== 'reset' && <Field label="Email"><input name="email" type="email" autoComplete="email" defaultValue={submittedEmail} required/></Field>}
-      {activeMode !== 'forgot' && <Field label={t('Kata sandi', 'Password')}><input name="password" type="password" required minLength={activeMode === 'login' ? undefined : 8} autoComplete={activeMode === 'login' ? 'current-password' : 'new-password'}/></Field>}
-      {(activeMode === 'register' || activeMode === 'reset') && <Field label={t('Konfirmasi kata sandi', 'Confirm password')}><input name="confirm" type="password" autoComplete="new-password" minLength={8} required/></Field>}
+      {activeMode !== 'forgot' && <Field label={t('Kata sandi', 'Password')}><PasswordInput name="password" required minLength={activeMode === 'login' ? undefined : 8} autoComplete={activeMode === 'login' ? 'current-password' : 'new-password'}/></Field>}
+      {(activeMode === 'register' || activeMode === 'reset') && <Field label={t('Konfirmasi kata sandi', 'Confirm password')}><PasswordInput name="confirm" autoComplete="new-password" minLength={8} required/></Field>}
       <button type="submit" className="primary">{busy ? t('Memproses…', 'Working…') : activeMode === 'forgot' ? t('Kirim tautan', 'Send link') : title}</button>
     </fieldset></form>
     {notice && <Notice error={failed}>{notice}</Notice>}

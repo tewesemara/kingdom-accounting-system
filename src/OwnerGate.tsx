@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, LayoutDashboard, ShieldCheck } from 'lucide-react'
 import { OwnerConsole } from './OwnerConsole'
 import { supabase } from './data'
-import { Field, Notice, useT } from './ui'
+import { Field, Notice, PasswordInput, useT } from './ui'
 
 const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/'
 export const ownerPath = base + 'owner'
@@ -50,7 +50,7 @@ export function OwnerLogin() {
       {!supabase && <Notice error>{t('Konfigurasi Supabase belum tersedia.', 'Supabase configuration is missing.')}</Notice>}
       <form onSubmit={submit}><fieldset className="stack" disabled={busy || !supabase}>
         <Field label="Email"><input name="email" type="email" autoComplete="username" required/></Field>
-        <Field label={t('Kata sandi', 'Password')}><input name="password" type="password" autoComplete="current-password"/></Field>
+        <Field label={t('Kata sandi', 'Password')}><PasswordInput name="password" autoComplete="current-password"/></Field>
         <button type="submit" name="mode" value="login" className="primary">{busy ? t('Memproses…', 'Working…') : t('Masuk ke Konsol Owner', 'Sign in to owner console')}</button>
         <button type="submit" name="mode" value="forgot" className="link-button" formNoValidate>{t('Lupa kata sandi?', 'Forgot password?')}</button>
       </fieldset></form>
