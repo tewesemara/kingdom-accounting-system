@@ -100,3 +100,14 @@ test('guessing is limited to 10 wrong codes per 15 minutes', async () => {
   assert.equal((await join(code)).status, 'too_many_attempts')
   assert.equal(Number(await scalar("select count(*) from students where user_id=$1",[tebak])), 0)
 })
+
+test('a Google sign-up gets its name from full_name and can join with the code', async () => {
+  const google = '00000000-0000-4000-a900-000000000005'
+  await db.exec('reset role')
+  await db.query(`insert into auth.users(id,raw_user_meta_data,email,email_confirmed_at)
+    values($1,'{"full_name":"Sari Google","name":"Sari Google","avatar_url":"x"}','sari@gmail.test',now())`,[google])
+  assert.equal(await scalar('select display_name from public.profiles where id=$1',[google]), 'Sari Google')
+  await acting(google)
+  assert.equal((await join(code)).status, 'joined')
+  assert.equal(await scalar('select name from companies'), 'Latihan Sari Google')
+})
