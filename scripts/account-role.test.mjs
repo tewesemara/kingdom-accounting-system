@@ -52,3 +52,16 @@ test('an account without a role (Google) picks it once and cannot change it', as
   await acting(user(1))
   await assert.rejects(db.query("select kas_account_role('student')"), /invalid_input/)
 })
+
+test('a student sign-up stores the NIS; a Google student sets it once afterwards', async () => {
+  await signUp(5, { display_name: 'Rani', role: 'student', nis: ' 2024001 ' })
+  await signUp(6, { display_name: 'Salah', role: 'student', nis: 'ada spasi' })
+  await signUp(7, { full_name: 'Google Murid' })
+  assert.equal(await scalar('select student_number from public.profiles where id=$1', [user(5)]), '2024001')
+  assert.equal(await scalar('select student_number from public.profiles where id=$1', [user(6)]), null)
+  await acting(user(7))
+  await assert.rejects(db.query("select kas_profile_nis('a b')"), /invalid_input/)
+  await db.query("select kas_profile_nis('2024/77')")
+  assert.equal(await scalar('select student_number from profiles where id=$1', [user(7)]), '2024/77')
+  await assert.rejects(db.query("select kas_profile_nis('999')"), /invalid_input/)
+})
