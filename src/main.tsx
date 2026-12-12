@@ -5,9 +5,12 @@ import { Globe, LogOut, ShieldCheck } from 'lucide-react'
 import { Auth } from './Auth'
 import { OwnerHome, OwnerLogin, isOwnerRoute, navigateTo, ownerPath } from './OwnerGate'
 import { Workspace } from './Workspace'
+import { captureInviteCode, pendingInviteCode } from './ClassCode'
 import { supabase } from './data'
 import { Brand, Language, Notice, OfflineBanner } from './ui'
 import './styles.css'
+
+captureInviteCode()
 
 function App() {
   const [language, setLanguage] = useState<'id' | 'en'>(() => localStorage.getItem('kas-language') === 'en' ? 'en' : 'id')
@@ -66,7 +69,9 @@ function App() {
     {loading ? <main className="auth-wrap" role="status">{t('Memuat…','Loading…')}</main>
       : owner && !recovery ? (session ? <OwnerHome user={session.user.id} admin={admin}/> : <OwnerLogin/>)
       : session && !recovery ? <Workspace key={session.user.id} user={session.user.id}/>
-      : <Auth recovery={recovery} onRecovered={() => setRecovery(false)}/>}
+      : <>{!recovery && pendingInviteCode() && <Notice>{t(`Anda diundang ke kelas dengan kode ${pendingInviteCode()}. Masuk atau daftar akun dulu, lalu Anda bisa langsung bergabung.`,
+          `You were invited to a class with code ${pendingInviteCode()}. Sign in or create an account first, then you can join right away.`)}</Notice>}
+        <Auth recovery={recovery} onRecovered={() => setRecovery(false)}/></>}
   </Language.Provider>
 }
 
