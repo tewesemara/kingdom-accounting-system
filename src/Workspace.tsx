@@ -11,7 +11,7 @@ import { Guide } from './Guide'
 import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
-import { roleKey } from './Auth'
+import { nisKey, roleKey } from './Auth'
 import { JoinSchool, SchoolTeachers } from './Approvals'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
@@ -41,7 +41,7 @@ const groups: Record<string, [string, string]> = {
 type Section = typeof links[number][0]
 type Company = { id: string; name: string; organization_id: string; template: string }
 type Membership = { company_id: string; role_id: string }
-type Profile = { display_name: string; account_role: 'teacher' | 'student' | 'school_admin' | null; approval: 'pending' | 'approved' | 'rejected' | null }
+type Profile = { display_name: string; student_number: string | null; account_role: 'teacher' | 'student' | 'school_admin' | null; approval: 'pending' | 'approved' | 'rejected' | null }
 const reports: Section[] = ['trial', 'income', 'balance', 'ledger', 'worksheet', 'equity', 'cashflow']
 const cycleSections: Section[] = ['worksheet', 'equity', 'cashflow']
 const ledgerSections: Section[] = ['contacts', 'specialjournal', 'inventory']
@@ -223,7 +223,7 @@ export function Workspace({ user }: { user: string }) {
       setError('')
       try {
         const [person, available, membership, campus, grade, owned] = await Promise.all([
-          db.from('profiles').select('display_name,account_role,approval').eq('id',user).single(),
+          db.from('profiles').select('display_name,account_role,approval,student_number').eq('id',user).single(),
           db.from('companies').select('id,name,organization_id,template').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
           db.from('schools').select('id,name,organization_id,join_code').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year').order('name'),
@@ -240,6 +240,13 @@ export function Workspace({ user }: { user: string }) {
           if (!saved.error) { personData.account_role = stored; personData.approval = stored === 'student' ? null : 'pending' }
         }
         if (personData.account_role) localStorage.removeItem(roleKey)
+        // NIS murid yang mendaftar lewat Google.
+        const storedNis = localStorage.getItem(nisKey)
+        if (storedNis && !personData.student_number) {
+          const saved = await db.rpc('kas_profile_nis', { nis: storedNis })
+          if (!saved.error) personData.student_number = storedNis
+        }
+        if (personData.student_number) localStorage.removeItem(nisKey)
         setProfile(personData); setAvailableCompanies(availableData); setMembers(membershipData)
         const ownedIds = new Set(unwrap(owned).map(org => org.id))
         setSchools(unwrap(campus).filter(school => ownedIds.has(school.organization_id)))
@@ -295,7 +302,7 @@ export function Workspace({ user }: { user: string }) {
       {!loading && section === 'home' && <div className="stack">
         <section className="welcome"><div><h2>{t('Selamat datang','Welcome')}, {profile.display_name}</h2>
           <p>{current ? `${current.name} · ${roleNames[role ?? ''] ? t(...roleNames[role!]) : '—'}` : t('Belum ada perusahaan aktif.','No active company yet.')}</p></div>
-          <details className="account-id"><summary>{t('ID akun','Account ID')}</summary><code>{user}</code></details></section>
+          {profile.student_number && <p className="muted">NIS: {profile.student_number}</p>}<details className="account-id"><summary>{t('ID akun','Account ID')}</summary><code>{user}</code></details></section>
         {staffRole && profile.approval === 'pending' && !educator && <Notice>{profile.account_role === 'school_admin'
           ? t('Akun admin sekolah Anda menunggu persetujuan owner KAS. Setelah disetujui, Anda bisa membuat sekolah, kelas, dan menyetujui guru.',
             'Your school admin account is waiting for approval by the KAS owner. Once approved, you can create your school and classes and approve teachers.')

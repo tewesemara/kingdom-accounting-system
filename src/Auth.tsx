@@ -5,6 +5,9 @@ import { pendingInviteCode, rememberClassCode } from './ClassCode'
 
 // Peran yang dipilih di halaman Buat akun; disimpan juga di browser agar ikut terpakai setelah daftar lewat Google.
 export const roleKey = 'kas-signup-role'
+// NIS murid yang mendaftar lewat Google: disimpan sampai akun aktif lalu dikirim ke profil.
+export const nisKey = 'kas-signup-nis'
+const nisPattern = /^[0-9A-Za-z./-]{1,30}$/
 import { GraduationCap, Presentation, School } from 'lucide-react'
 import { Field, Notice, PasswordInput, useT } from './ui'
 
@@ -38,12 +41,20 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     return pendingInviteCode() ? 'student' : stored === 'teacher' || stored === 'school_admin' ? stored : 'student'
   })
   const [classCode, setClassCode] = useState(pendingInviteCode)
+  const [nis, setNis] = useState(() => localStorage.getItem(nisKey) ?? '')
+  const studentRegister = mode === 'register' && !recovery && role === 'student'
   function chooseRole(value: Role) { setRole(value); localStorage.setItem(roleKey, value) }
   async function withGoogle() {
     if (!supabase) return
     setNotice(''); setFailed(false); setBusy(true)
     if (activeMode === 'register') {
       localStorage.setItem(roleKey, role)
+      if (role === 'student' && !nisPattern.test(nis.trim())) {
+        setFailed(true); setBusy(false)
+        setNotice(t('Isi NIS terlebih dahulu (angka atau huruf, tanpa spasi).', 'Fill in your NIS first (digits or letters, no spaces).'))
+        return
+      }
+      if (role === 'student') localStorage.setItem(nisKey, nis.trim())
       if (role === 'student' && !rememberClassCode(classCode)) {
         setFailed(true); setBusy(false)
         setNotice(t('Kode kelas terdiri dari 6 huruf/angka. Periksa lagi atau kosongkan.', 'A class code has 6 letters/digits. Check it or leave it empty.'))
@@ -77,7 +88,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
       }
       if (activeMode === 'register') {
         const { data, error } = await supabase.auth.signUp({ email, password,
-          options: { emailRedirectTo: pendingInviteCode() ? `${redirectTo}?kode=${pendingInviteCode()}` : redirectTo, data: { display_name: form.get('name'), edition: 'education', role } } })
+          options: { emailRedirectTo: pendingInviteCode() ? `${redirectTo}?kode=${pendingInviteCode()}` : redirectTo, data: { display_name: form.get('name'), edition: 'education', role, ...(role === 'student' ? { nis: nis.trim() } : {}) } } })
         if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') throw error
         if (!data.session) setNotice(t(
           'Jika ini akun baru, periksa email untuk konfirmasi. Jika sudah punya akun KAS, pilih Masuk dan gunakan email serta kata sandi yang sama.',
@@ -98,6 +109,9 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     } catch (error) { setFailed(true); setNotice(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
+  const googleButton = <button type="button" className="secondary google-button" disabled={busy} onClick={() => void withGoogle()}>
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+        {activeMode === 'register' ? t('Daftar dengan Google', 'Sign up with Google') : t('Masuk dengan Google', 'Sign in with Google')}</button>
   if (activeMode === 'landing') return <Landing onLogin={() => openEdition('login')} onRegister={() => openEdition('register')}/>
   return <main className="auth-wrap"><section className="panel auth-card">
     {!recovery && <button className="link-button" onClick={() => navigate('landing')}>{t('Beranda', 'Home')}</button>}
@@ -123,22 +137,28 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         'Once your account is active, enter the school code from your school admin. Teacher accounts become active after approval by the school admin or the KAS owner.')
       : t('Akun admin sekolah aktif setelah disetujui owner KAS. Setelah itu Anda bisa membuat sekolah, kelas, dan menyetujui guru.',
         'School admin accounts become active after approval by the KAS owner. Then you can create your school and classes and approve teachers.')}</p>}
-    {activeMode === 'register' && role === 'student' && <Field label={t('Kode kelas dari guru (boleh dikosongkan)', 'Class code from your teacher (optional)')}>
-        <input value={classCode} onChange={e => setClassCode(e.target.value.toUpperCase())} maxLength={8} autoComplete="off" spellCheck={false}
-          placeholder="K7M3QX" style={{ fontFamily: 'monospace', letterSpacing: '.2em', textTransform: 'uppercase' }}/></Field>}
-    {google && (activeMode === 'login' || activeMode === 'register') && <div className="stack">
-      <button type="button" className="secondary google-button" disabled={busy} onClick={() => void withGoogle()}>
-        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
-        {activeMode === 'register' ? t('Daftar dengan Google', 'Sign up with Google') : t('Masuk dengan Google', 'Sign in with Google')}</button>
+    {google && !studentRegister && (activeMode === 'login' || activeMode === 'register') && <div className="stack">
+      {googleButton}
       <p className="muted auth-divider">{t('atau pakai email', 'or use email')}</p>
     </div>}
     <form key={activeMode} onSubmit={submit}><fieldset disabled={busy || !supabase}>
-      {activeMode === 'register' && <Field label={t('Nama lengkap', 'Full name')}><input name="name" required maxLength={120}/></Field>}
+      {studentRegister && <Field label={t('Kode kelas dari guru', 'Class code from your teacher')}>
+        <input name="class_code" value={classCode} onChange={e => setClassCode(e.target.value.toUpperCase())} maxLength={8} autoComplete="off" spellCheck={false}
+          placeholder={t('mis. K7M3QX (boleh dikosongkan)', 'e.g. K7M3QX (optional)')} style={{ fontFamily: 'monospace', letterSpacing: '.2em', textTransform: 'uppercase' }}/></Field>}
+      {activeMode === 'register' && !studentRegister && <Field label={t('Nama lengkap', 'Full name')}><input name="name" required maxLength={120}/></Field>}
       {activeMode !== 'reset' && <Field label="Email"><input name="email" type="email" autoComplete="email" defaultValue={submittedEmail} required/></Field>}
+      {studentRegister && <Field label={t('NIS (Nomor Induk Siswa)', 'Student ID number (NIS)')}>
+        <input name="nis" value={nis} onChange={e => setNis(e.target.value)} required maxLength={30} inputMode="numeric" autoComplete="off"
+          pattern="[0-9A-Za-z./\-]{1,30}" title={t('Angka atau huruf, tanpa spasi', 'Digits or letters, no spaces')}/></Field>}
+      {studentRegister && <Field label={t('Nama lengkap', 'Full name')}><input name="name" required maxLength={120} autoComplete="name"/></Field>}
       {activeMode !== 'forgot' && <Field label={t('Kata sandi', 'Password')}><PasswordInput name="password" required minLength={activeMode === 'login' ? undefined : 8} autoComplete={activeMode === 'login' ? 'current-password' : 'new-password'}/></Field>}
       {(activeMode === 'register' || activeMode === 'reset') && <Field label={t('Konfirmasi kata sandi', 'Confirm password')}><PasswordInput name="confirm" autoComplete="new-password" minLength={8} required/></Field>}
       <button type="submit" className="primary">{busy ? t('Memproses…', 'Working…') : activeMode === 'forgot' ? t('Kirim tautan', 'Send link') : title}</button>
     </fieldset></form>
+    {google && studentRegister && <div className="stack">
+      <p className="muted auth-divider">{t('atau daftar dengan Google (isi kode kelas dan NIS di atas dulu)', 'or sign up with Google (fill in the class code and NIS above first)')}</p>
+      {googleButton}
+    </div>}
     {notice && <Notice error={failed}>{notice}</Notice>}
     {!recovery && <div className="actions">
       {activeMode !== 'login' && <button className="link-button" onClick={() => navigate('login')}>{t('Masuk', 'Sign in')}</button>}
