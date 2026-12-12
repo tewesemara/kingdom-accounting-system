@@ -411,3 +411,8 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 
 .google-button{display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%}
 .auth-divider{text-align:center;margin:0}
+.password-input{position:relative;display:block}
+.password-input input{width:100%;padding-right:2.8rem}
+.password-toggle{position:absolute;right:.25rem;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:2.3rem;height:2.3rem;border-radius:7px;background:transparent;color:#526178;cursor:pointer}
+.password-toggle:hover{background:#edf2f9;color:var(--ink)}
+.password-toggle:focus-visible{outline:2px solid #23558c;outline-offset:1px}

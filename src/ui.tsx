@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { BookOpen, CircleAlert } from 'lucide-react'
+import { createContext, useContext, useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
+import { BookOpen, CircleAlert, Eye, EyeOff } from 'lucide-react'
 
 export const Language = createContext<'id' | 'en'>('id')
 export function useT() {
@@ -11,6 +11,19 @@ export function Brand() {
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field">{label}{children}</label>
+}
+// Kotak kata sandi dengan tombol mata untuk menampilkan/menyembunyikan isinya.
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const t = useT()
+  const [shown, setShown] = useState(false)
+  return <span className="password-input">
+    <input {...props} type={shown ? 'text' : 'password'} autoCapitalize="none" spellCheck={false}/>
+    <button type="button" className="password-toggle" onClick={e => { e.preventDefault(); setShown(v => !v) }}
+      aria-label={shown ? t('Sembunyikan kata sandi', 'Hide password') : t('Tampilkan kata sandi', 'Show password')}
+      aria-pressed={shown} title={shown ? t('Sembunyikan kata sandi', 'Hide password') : t('Tampilkan kata sandi', 'Show password')}>
+      {shown ? <EyeOff size={18} aria-hidden="true"/> : <Eye size={18} aria-hidden="true"/>}
+    </button>
+  </span>
 }
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
   const t = useT()
