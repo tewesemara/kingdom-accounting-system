@@ -10,6 +10,7 @@ import { Government } from './Government'
 import { Guide } from './Guide'
 import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
+import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 
@@ -98,6 +99,7 @@ function SchoolTools({ user, schools, classes, refresh }: { user: string; school
   return <section className="panel stack">
     <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('Guru','Teacher')]}
       rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', teacherOf(room)] }))}/>
+    {manageable.length > 0 && <ClassCodes classes={manageable} templateNames={templateNames}/>}
     {schools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
       <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {
         const id = unwrap(await db.rpc('kas_class_by_email', { school: get(form,'school'), teacher_email: get(form,'teacher'), class_name: get(form,'name') }))
@@ -277,8 +279,9 @@ export function Workspace({ user }: { user: string }) {
         <section className="welcome"><div><h2>{t('Selamat datang','Welcome')}, {profile.display_name}</h2>
           <p>{current ? `${current.name} · ${roleNames[role ?? ''] ? t(...roleNames[role!]) : '—'}` : t('Belum ada perusahaan aktif.','No active company yet.')}</p></div>
           <details className="account-id"><summary>{t('ID akun','Account ID')}</summary><code>{user}</code></details></section>
-        {!current && <div className="panel stack"><p>{t('Siswa: berikan email akun KAS Anda kepada guru agar didaftarkan ke kelas. Guru atau admin sekolah: buat perusahaan baru terlebih dahulu.',
-          'Students: give your KAS account email to your teacher to be enrolled. Teachers or school admins: create a new company first.')}</p>
+        {(!current || pendingInviteCode() || (taughtClasses === 0 && schools.length === 0)) && <JoinClass onJoined={company => { if (company) setSelected(company); refresh() }}/>}
+        {!current && <div className="panel stack"><p>{t('Siswa: masukkan kode kelas dari guru di atas, atau berikan email akun KAS Anda kepada guru agar didaftarkan. Guru atau admin sekolah: buat perusahaan baru terlebih dahulu.',
+          'Students: enter the class code from your teacher above, or give your KAS account email to your teacher. Teachers or school admins: create a new company first.')}</p>
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
         {schools.length > 0 && <DashboardCard
           title={t('Dashboard sekolah', 'School dashboard')}

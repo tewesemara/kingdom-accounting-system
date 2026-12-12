@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from './data'
 import { Landing } from './Landing'
+import { pendingInviteCode } from './ClassCode'
 import { Field, Notice, useT } from './ui'
 
 type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset'
 export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered: () => void }) {
   const t = useT()
-  const [mode, setMode] = useState<Mode>('landing')
+  const [mode, setMode] = useState<Mode>(() => pendingInviteCode() ? 'register' : 'landing')
   const [submittedEmail, setSubmittedEmail] = useState('')
   const [notice, setNotice] = useState('')
   const [failed, setFailed] = useState(false)
@@ -46,7 +47,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
       }
       if (activeMode === 'register') {
         const { data, error } = await supabase.auth.signUp({ email, password,
-          options: { emailRedirectTo: redirectTo, data: { display_name: form.get('name'), edition: 'education' } } })
+          options: { emailRedirectTo: pendingInviteCode() ? `${redirectTo}?kode=${pendingInviteCode()}` : redirectTo, data: { display_name: form.get('name'), edition: 'education' } } })
         if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') throw error
         if (!data.session) setNotice(t(
           'Jika ini akun baru, periksa email untuk konfirmasi. Jika sudah punya akun KAS, pilih Masuk dan gunakan email serta kata sandi yang sama.',
