@@ -408,3 +408,6 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .lp-cta .lp-light{font-size:.88rem}
 .lp-hide-phone{}
 @media(max-width:620px){.lp-hide-phone{display:none}.lp-hero-inner{padding-top:2rem}.lp-hero-art{display:none}.lp-stats-wrap{margin-top:-1.5rem}.lp-links{display:none}.lp-file{flex-direction:column}}
+
+.google-button{display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%}
+.auth-divider{text-align:center;margin:0}
