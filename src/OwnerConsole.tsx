@@ -1,3 +1,4 @@
+import { OwnerApprovals } from './Approvals'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
@@ -197,6 +198,8 @@ export function OwnerConsole({ me }: { me: string }) {
       <div className="kpi"><BookOpen/><span>{t('Jurnal diposting', 'Journals posted')}</span><strong>{overview.journals}</strong>
         <small>+{overview.journals_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
     </section>}
+
+    <OwnerApprovals/>
 
     <section className="panel stack">
       <div className="actions spread"><h2>{t('Tren harian', 'Daily trend')}</h2>

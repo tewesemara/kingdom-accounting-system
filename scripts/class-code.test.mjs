@@ -29,6 +29,8 @@ before(async () => {
   `)
   const directory = new URL('../supabase/migrations/', import.meta.url)
   for (const f of (await readdir(directory)).sort()) await db.exec(await readFile(new URL(f,directory),'utf8'))
+  // Tes ini tidak menguji persetujuan akun (lihat approval.test.mjs): setiap pengguna boleh membuat sekolah.
+  await db.exec("create or replace function kas_private.can_open_school() returns boolean language sql as 'select true'")
   for (const [id, name, email] of [[guru,'Guru','guru@example.test'],[lain,'Lain','lain@example.test'],[rina,'Rina','rina@example.test'],[tebak,'Tebak','tebak@example.test']])
     await db.query("insert into auth.users(id,raw_user_meta_data,email,email_confirmed_at) values($1,jsonb_build_object('display_name',$2::text),$3,now())",[id,name,email])
   await acting(guru)

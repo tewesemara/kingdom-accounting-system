@@ -43,6 +43,7 @@ export function errorText(t: (id: string, en: string) => string, message: string
     invalid_original: t('Jurnal ini tidak dapat dibalik atau sudah pernah dibalik.', 'This entry cannot be reversed or was already reversed.'),
     before_opening: t('Tanggal jurnal sebelum saldo awal.', 'The entry date is before the opening balance.'),
     user_has_data: t('Akun ini sudah memiliki data akuntansi atau keanggotaan, jadi tidak dapat dihapus.', 'This account has accounting data or memberships and cannot be deleted.'),
+    approval_required: t('Akun Anda belum disetujui untuk membuat sekolah. Tunggu persetujuan owner KAS atau admin sekolah.', 'Your account is not yet approved to create a school. Wait for approval by the KAS owner or a school admin.'),
     invalid_input: t('Data yang dimasukkan tidak valid.', 'The entered data is invalid.'),
     user_not_found: t('Pengguna dengan email atau ID tersebut belum terdaftar di KAS.', 'No registered KAS user has that email or ID.'),
     invalid_item: t('Ada soal yang belum lengkap: periksa teks soal, poin, pilihan, kunci jawaban, dan keseimbangan jurnal kunci.', 'A question is incomplete: check the prompt, points, options, answer key, and that key journals balance.'),
