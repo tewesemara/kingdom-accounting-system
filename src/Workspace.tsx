@@ -11,6 +11,7 @@ import { Guide } from './Guide'
 import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
+import { roleKey } from './Auth'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 
@@ -39,7 +40,7 @@ const groups: Record<string, [string, string]> = {
 type Section = typeof links[number][0]
 type Company = { id: string; name: string; organization_id: string; template: string }
 type Membership = { company_id: string; role_id: string }
-type Profile = { display_name: string }
+type Profile = { display_name: string; account_role: 'teacher' | 'student' | null }
 const reports: Section[] = ['trial', 'income', 'balance', 'ledger', 'worksheet', 'equity', 'cashflow']
 const cycleSections: Section[] = ['worksheet', 'equity', 'cashflow']
 const ledgerSections: Section[] = ['contacts', 'specialjournal', 'inventory']
@@ -218,7 +219,7 @@ export function Workspace({ user }: { user: string }) {
       setError('')
       try {
         const [person, available, membership, campus, grade, owned] = await Promise.all([
-          db.from('profiles').select('display_name').eq('id',user).single(),
+          db.from('profiles').select('display_name,account_role').eq('id',user).single(),
           db.from('companies').select('id,name,organization_id,template').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
           db.from('schools').select('id,name,organization_id').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year').order('name'),
@@ -228,6 +229,13 @@ export function Workspace({ user }: { user: string }) {
         const personData = unwrap(person) as Profile
         const membershipData = unwrap(membership)
         const availableData = (unwrap(available) as Company[]).filter(c => membershipData.some(m => m.company_id === c.id))
+        // Akun tanpa peran (daftar lewat Google): pakai peran yang dipilih di halaman Buat akun bila ada.
+        const stored = localStorage.getItem(roleKey)
+        if (!personData.account_role && (stored === 'teacher' || stored === 'student')) {
+          const saved = await db.rpc('kas_account_role', { chosen: stored })
+          if (!saved.error) personData.account_role = stored
+        }
+        if (personData.account_role) localStorage.removeItem(roleKey)
         setProfile(personData); setAvailableCompanies(availableData); setMembers(membershipData)
         const ownedIds = new Set(unwrap(owned).map(org => org.id))
         setSchools(unwrap(campus).filter(school => ownedIds.has(school.organization_id)))
@@ -249,7 +257,9 @@ export function Workspace({ user }: { user: string }) {
       ? <Notice error>{error} <button className="link-button" onClick={refresh}>{t('Coba lagi','Retry')}</button></Notice>
       : <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
   </main>
-  const visible = links
+  const educator = taughtClasses > 0 || schools.length > 0
+  const studentOnly = profile.account_role === 'student' && !educator
+  const visible = studentOnly ? links.filter(link => link[0] !== 'company' && link[0] !== 'school') : links
   const accountingSection = !['home','company','companyinfo','school','tasks','guide'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
@@ -279,9 +289,17 @@ export function Workspace({ user }: { user: string }) {
         <section className="welcome"><div><h2>{t('Selamat datang','Welcome')}, {profile.display_name}</h2>
           <p>{current ? `${current.name} · ${roleNames[role ?? ''] ? t(...roleNames[role!]) : '—'}` : t('Belum ada perusahaan aktif.','No active company yet.')}</p></div>
           <details className="account-id"><summary>{t('ID akun','Account ID')}</summary><code>{user}</code></details></section>
-        {(!current || pendingInviteCode() || (taughtClasses === 0 && schools.length === 0)) && <JoinClass onJoined={company => { if (company) setSelected(company); refresh() }}/>}
-        {!current && <div className="panel stack"><p>{t('Siswa: masukkan kode kelas dari guru di atas, atau berikan email akun KAS Anda kepada guru agar didaftarkan. Guru atau admin sekolah: buat perusahaan baru terlebih dahulu.',
-          'Students: enter the class code from your teacher above, or give your KAS account email to your teacher. Teachers or school admins: create a new company first.')}</p>
+        {!profile.account_role && !educator && <section className="panel stack">
+          <h2>{t('Anda guru atau murid?', 'Are you a teacher or a student?')}</h2>
+          <p>{t('Pilih sekali saja agar menu KAS sesuai kebutuhan Anda.', 'Choose once so KAS shows the right menus for you.')}</p>
+          <div className="badges">{(['student', 'teacher'] as const).map(value => <button key={value} className={value === 'student' ? 'primary' : 'secondary'} onClick={async () => {
+            const r = await db.rpc('kas_account_role', { chosen: value })
+            if (r.error) setError(r.error.message); else refresh()
+          }}>{value === 'student' ? t('Saya murid', 'I am a student') : t('Saya guru', 'I am a teacher')}</button>)}</div>
+        </section>}
+        {(!current || pendingInviteCode() || profile.account_role === 'student' || !educator) && profile.account_role !== 'teacher' && <JoinClass onJoined={company => { if (company) setSelected(company); refresh() }}/>}
+        {!current && profile.account_role === 'teacher' && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
+          'Start by creating a company together with your school name. Then create classes under Schools and classes and share the class code with students.')}</p>
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
         {schools.length > 0 && <DashboardCard
           title={t('Dashboard sekolah', 'School dashboard')}
