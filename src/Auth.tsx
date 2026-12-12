@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from './data'
 import { Landing } from './Landing'
-import { pendingInviteCode } from './ClassCode'
+import { pendingInviteCode, rememberClassCode } from './ClassCode'
 
 // Peran yang dipilih di halaman Buat akun; disimpan juga di browser agar ikut terpakai setelah daftar lewat Google.
 export const roleKey = 'kas-signup-role'
@@ -37,11 +37,19 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     const stored = localStorage.getItem(roleKey)
     return pendingInviteCode() ? 'student' : stored === 'teacher' || stored === 'school_admin' ? stored : 'student'
   })
+  const [classCode, setClassCode] = useState(pendingInviteCode)
   function chooseRole(value: Role) { setRole(value); localStorage.setItem(roleKey, value) }
   async function withGoogle() {
     if (!supabase) return
     setNotice(''); setFailed(false); setBusy(true)
-    if (activeMode === 'register') localStorage.setItem(roleKey, role)
+    if (activeMode === 'register') {
+      localStorage.setItem(roleKey, role)
+      if (role === 'student' && !rememberClassCode(classCode)) {
+        setFailed(true); setBusy(false)
+        setNotice(t('Kode kelas terdiri dari 6 huruf/angka. Periksa lagi atau kosongkan.', 'A class code has 6 letters/digits. Check it or leave it empty.'))
+        return
+      }
+    }
     const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, queryParams: { prompt: 'select_account' } } })
     if (error) { setFailed(true); setNotice(error.message); setBusy(false) }
   }
@@ -63,6 +71,9 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     try {
       if ((activeMode === 'register' || activeMode === 'reset') && password !== form.get('confirm')) {
         throw new Error(t('Konfirmasi kata sandi tidak cocok.', 'Password confirmation does not match.'))
+      }
+      if (activeMode === 'register' && role === 'student' && !rememberClassCode(classCode)) {
+        throw new Error(t('Kode kelas terdiri dari 6 huruf/angka. Periksa lagi atau kosongkan.', 'A class code has 6 letters/digits. Check it or leave it empty.'))
       }
       if (activeMode === 'register') {
         const { data, error } = await supabase.auth.signUp({ email, password,
@@ -105,13 +116,16 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
       </label>)}
     </fieldset>}
     {activeMode === 'register' && <p className="muted">{role === 'student'
-      ? t('Setelah akun aktif, buka Beranda → Gabung kelas lalu masukkan kode kelas dari guru.',
-        'Once your account is active, open Home → Join a class and enter the class code from your teacher.')
+      ? t('Isi kode kelas dari guru: begitu akun aktif, Anda langsung masuk kelas, seperti Google Classroom. Kode juga bisa dimasukkan nanti di Beranda → Gabung kelas.',
+        'Enter the class code from your teacher: once your account is active you join the class right away, like Google Classroom. You can also enter it later under Home → Join a class.')
       : role === 'teacher'
       ? t('Setelah akun aktif, masukkan kode sekolah dari admin sekolah Anda. Akun guru aktif setelah disetujui admin sekolah atau owner KAS.',
         'Once your account is active, enter the school code from your school admin. Teacher accounts become active after approval by the school admin or the KAS owner.')
       : t('Akun admin sekolah aktif setelah disetujui owner KAS. Setelah itu Anda bisa membuat sekolah, kelas, dan menyetujui guru.',
         'School admin accounts become active after approval by the KAS owner. Then you can create your school and classes and approve teachers.')}</p>}
+    {activeMode === 'register' && role === 'student' && <Field label={t('Kode kelas dari guru (boleh dikosongkan)', 'Class code from your teacher (optional)')}>
+        <input value={classCode} onChange={e => setClassCode(e.target.value.toUpperCase())} maxLength={8} autoComplete="off" spellCheck={false}
+          placeholder="K7M3QX" style={{ fontFamily: 'monospace', letterSpacing: '.2em', textTransform: 'uppercase' }}/></Field>}
     {google && (activeMode === 'login' || activeMode === 'register') && <div className="stack">
       <button type="button" className="secondary google-button" disabled={busy} onClick={() => void withGoogle()}>
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>

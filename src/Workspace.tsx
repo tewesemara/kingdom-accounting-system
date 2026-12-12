@@ -312,7 +312,7 @@ export function Workspace({ user }: { user: string }) {
             if (r.error) setError(r.error.message); else refresh()
           }}>{value === 'student' ? t('Saya murid', 'I am a student') : value === 'teacher' ? t('Saya guru', 'I am a teacher') : t('Saya admin sekolah', 'I am a school admin')}</button>)}</div>
         </section>}
-        {(!current || pendingInviteCode() || profile.account_role === 'student' || !educator) && !staffRole && <JoinClass onJoined={company => { if (company) setSelected(company); refresh() }}/>}
+        {(!current || pendingInviteCode() || profile.account_role === 'student' || !educator) && !staffRole && <JoinClass autoJoin={profile.account_role === 'student'} onJoined={company => { if (company) setSelected(company); refresh() }}/>}
         {!current && canOpenSchool && schools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
           'Start by creating a company together with your school name. Then create classes under Schools and classes and share the class code with students.')}</p>
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
