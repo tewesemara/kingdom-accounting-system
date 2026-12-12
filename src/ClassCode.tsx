@@ -20,11 +20,17 @@ export function captureInviteCode() {
   history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
 }
 export const pendingInviteCode = () => localStorage.getItem(storageKey) ?? ''
+// Kode kelas yang diketik murid di halaman Buat akun: disimpan sampai akun aktif, lalu dipakai otomatis.
+export function rememberClassCode(raw: string) {
+  const code = clean(raw)
+  if (codePattern.test(code)) localStorage.setItem(storageKey, code)
+  return codePattern.test(code) || code === ''
+}
 export const inviteLink = (code: string) => `${window.location.origin}${import.meta.env.BASE_URL}?kode=${code}`
 
 type JoinResult = { status: string; class_id: string | null; class_name: string | null; company_id: string | null }
 
-export function JoinClass({ onJoined }: { onJoined: (company: string | null) => void }) {
+export function JoinClass({ onJoined, autoJoin = false }: { onJoined: (company: string | null) => void; autoJoin?: boolean }) {
   const db = supabase!
   const t = useT()
   const [code, setCode] = useState(pendingInviteCode)
@@ -36,9 +42,16 @@ export function JoinClass({ onJoined }: { onJoined: (company: string | null) => 
     invalid_student: ['Guru atau admin sekolah kelas ini tidak bisa bergabung sebagai siswa.', 'The teacher or school admin of this class cannot join as a student.'],
     too_many_attempts: ['Terlalu banyak kode salah. Coba lagi 15 menit lagi.', 'Too many wrong codes. Try again in 15 minutes.'],
   }
+  // Murid yang mengisi kode saat mendaftar langsung digabungkan begitu masuk pertama kali.
+  const [autoTried, setAutoTried] = useState(false)
+  useEffect(() => {
+    if (autoJoin && !autoTried && codePattern.test(clean(code))) { setAutoTried(true); void join(clean(code)) }
+  }, [autoJoin, autoTried, code]) // eslint-disable-line react-hooks/exhaustive-deps
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const value = clean(code)
+    await join(clean(code))
+  }
+  async function join(value: string) {
     if (!codePattern.test(value)) { setMessage({ text: t('Kode kelas terdiri dari 6 huruf/angka.', 'A class code has 6 letters/digits.'), error: true }); return }
     setBusy(true); setMessage(null)
     try {

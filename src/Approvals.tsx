@@ -1,0 +1,147 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Check, Copy, School as SchoolIcon, UserCheck, X } from 'lucide-react'
+import { supabase, unwrap, type School } from './data'
+import { DataTable, Field, Notice, errorText, useT } from './ui'
+
+// Persetujuan akun: admin sekolah disetujui owner; guru bergabung ke sekolah dengan kode sekolah dan disetujui admin sekolah atau owner.
+export const accountRoleNames: Record<string, [string, string]> = {
+  student: ['Murid', 'Student'], teacher: ['Guru', 'Teacher'], school_admin: ['Admin sekolah', 'School admin'],
+}
+const approvalNames: Record<string, [string, string]> = {
+  pending: ['Menunggu', 'Pending'], approved: ['Disetujui', 'Approved'], rejected: ['Ditolak', 'Rejected'],
+}
+
+// Guru: masukkan kode sekolah untuk meminta bergabung.
+export function JoinSchool({ onChanged }: { onChanged: () => void }) {
+  const db = supabase!
+  const t = useT()
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [requests, setRequests] = useState<{ school_id: string; status: string }[]>([])
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let live = true
+    void db.from('school_teachers').select('school_id,status').then(r => { if (live && !r.error) setRequests(r.data ?? []) })
+    return () => { live = false }
+  }, [db, version])
+  const pending = requests.filter(r => r.status === 'pending').length
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setMessage(null)
+    try {
+      const result = (unwrap(await db.rpc('kas_school_request', { school_code: code })) as { status: string; school_name: string | null }[])[0]
+      const texts: Record<string, [string, string]> = {
+        requested: [`Permintaan terkirim ke ${result.school_name}. Tunggu persetujuan admin sekolah.`, `Request sent to ${result.school_name}. Wait for the school admin to approve.`],
+        pending: [`Permintaan ke ${result.school_name} masih menunggu persetujuan.`, `Your request to ${result.school_name} is still pending.`],
+        already: [`Anda sudah menjadi guru di ${result.school_name}.`, `You already teach at ${result.school_name}.`],
+        invalid_code: ['Kode sekolah tidak ditemukan. Minta kode ke admin sekolah Anda.', 'School code not found. Ask your school admin for the code.'],
+        too_many_attempts: ['Terlalu banyak kode salah. Coba lagi 15 menit lagi.', 'Too many wrong codes. Try again in 15 minutes.'],
+      }
+      setMessage({ text: t(...(texts[result.status] ?? [result.status, result.status])), error: result.status === 'invalid_code' || result.status === 'too_many_attempts' })
+      if (result.status === 'requested') { setCode(''); setVersion(v => v + 1); onChanged() }
+    } catch (error) {
+      setMessage({ text: errorText(t, error instanceof Error ? error.message : String(error)), error: true })
+    } finally { setBusy(false) }
+  }
+  return <section className="panel stack">
+    <h2><SchoolIcon size={20} aria-hidden="true"/> {t('Gabung sekolah', 'Join a school')}</h2>
+    <p>{t('Masukkan kode sekolah dari admin sekolah Anda. Setelah disetujui, Anda bisa membuat kelas dan membagikan kode kelas ke murid.',
+      'Enter the school code from your school admin. Once approved, you can create classes and share class codes with students.')}</p>
+    {pending > 0 && <Notice>{t(`${pending} permintaan bergabung masih menunggu persetujuan admin sekolah.`, `${pending} join request(s) waiting for the school admin.`)}</Notice>}
+    <form className="action-form" onSubmit={submit}><fieldset disabled={busy}>
+      <Field label={t('Kode sekolah', 'School code')}><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={8} required
+        autoComplete="off" spellCheck={false} placeholder="S4K7LM" style={{ fontFamily: 'monospace', letterSpacing: '.2em' }}/></Field>
+      <button className="primary" type="submit">{busy ? t('Memproses…', 'Working…') : t('Kirim permintaan', 'Send request')}</button>
+    </fieldset></form>
+    {message && <Notice error={message.error}>{message.text}</Notice>}
+  </section>
+}
+
+type TeacherRow = { school_id: string; user_id: string; display_name: string; email: string | null; status: string; created_at: string }
+
+// Admin sekolah: kode sekolah dan persetujuan guru.
+export function SchoolTeachers({ schools }: { schools: (School & { join_code?: string | null })[] }) {
+  const db = supabase!
+  const t = useT()
+  const [teachers, setTeachers] = useState<TeacherRow[]>([])
+  const [version, setVersion] = useState(0)
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  useEffect(() => {
+    let live = true
+    void db.rpc('kas_school_teachers').then(r => { if (live && !r.error) setTeachers((r.data ?? []) as TeacherRow[]) })
+    return () => { live = false }
+  }, [db, schools, version])
+  if (!schools.length) return null
+  async function review(row: TeacherRow, approve: boolean) {
+    setMessage(null)
+    const r = await db.rpc('kas_teacher_review', { school: row.school_id, teacher: row.user_id, approve })
+    if (r.error) setMessage({ text: errorText(t, r.error.message), error: true })
+    else { setVersion(v => v + 1); setMessage({ text: approve ? t(`${row.display_name} disetujui sebagai guru.`, `${row.display_name} approved as a teacher.`)
+      : t(`Permintaan ${row.display_name} ditolak.`, `${row.display_name}'s request declined.`), error: false }) }
+  }
+  const pending = teachers.filter(x => x.status === 'pending')
+  return <section className="stack">
+    <h3><UserCheck size={18} aria-hidden="true"/> {t('Guru di sekolah', 'Teachers at your school')}</h3>
+    <p className="muted">{t('Bagikan kode sekolah ke guru. Guru memasukkannya di Beranda → Gabung sekolah, lalu Anda menyetujui di sini.',
+      'Share the school code with teachers. They enter it under Home → Join a school, then you approve them here.')}</p>
+    <div className="badges">{schools.map(s => s.join_code && <span key={s.id} className="badge" style={{ fontSize: '.85rem' }}>
+      {s.name}: <strong style={{ fontFamily: 'monospace', letterSpacing: '.12em' }}>{s.join_code}</strong>
+      <button className="link-button" aria-label={t('Salin kode sekolah', 'Copy school code')} onClick={() => void navigator.clipboard.writeText(s.join_code!).then(
+        () => setMessage({ text: t('Kode sekolah disalin.', 'School code copied.'), error: false }), () => window.prompt(t('Salin manual:', 'Copy manually:'), s.join_code!))}><Copy size={13}/></button>
+    </span>)}</div>
+    {pending.length > 0 && <Notice>{t(`${pending.length} guru menunggu persetujuan Anda.`, `${pending.length} teacher(s) waiting for your approval.`)}</Notice>}
+    {teachers.length > 0 && <DataTable headers={[t('Guru', 'Teacher'), 'Email', t('Sekolah', 'School'), t('Status', 'Status'), '']}
+      rows={teachers.map(row => ({ key: row.school_id + row.user_id, cells: [
+        row.display_name, row.email ?? '—', schools.find(s => s.id === row.school_id)?.name ?? '—',
+        <span className={row.status === 'approved' ? 'badge good' : 'badge warn'}>{t(...(approvalNames[row.status] ?? [row.status, row.status]))}</span>,
+        row.status === 'pending' ? <span className="badges">
+          <button className="link-button" onClick={() => void review(row, true)}><Check size={14}/> {t('Setujui', 'Approve')}</button>
+          <button className="link-button" onClick={() => void review(row, false)}><X size={14}/> {t('Tolak', 'Decline')}</button>
+        </span> : '',
+      ] }))}/>}
+    {message && <Notice error={message.error}>{message.text}</Notice>}
+  </section>
+}
+
+type ApprovalRow = { user_id: string; display_name: string; email: string | null; account_role: string; approval: string | null; created_at: string | null; schools: string | null }
+
+// Konsol Owner: setujui akun admin sekolah dan guru.
+export function OwnerApprovals() {
+  const db = supabase!
+  const t = useT()
+  const [rows, setRows] = useState<ApprovalRow[]>([])
+  const [version, setVersion] = useState(0)
+  const [showAll, setShowAll] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    void db.rpc('kas_admin_approvals').then(r => { if (!live) return; if (r.error) setError(r.error.message); else setRows((r.data ?? []) as ApprovalRow[]) })
+    return () => { live = false }
+  }, [db, version])
+  const pending = rows.filter(r => r.approval === 'pending')
+  const shown = showAll ? rows : pending
+  async function review(row: ApprovalRow, approve: boolean) {
+    setError('')
+    const r = await db.rpc('kas_admin_review', { target: row.user_id, approve })
+    if (r.error) setError(errorText(t, r.error.message)); else setVersion(v => v + 1)
+  }
+  return <section className="panel stack">
+    <div className="actions spread"><h2><UserCheck size={20} aria-hidden="true"/> {t('Persetujuan guru & admin sekolah', 'Teacher & school admin approvals')} ({pending.length})</h2>
+      <label className="badges"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)}/> {t('Tampilkan semua', 'Show all')}</label></div>
+    <p className="muted">{t('Admin sekolah baru bisa membuat sekolah setelah disetujui di sini. Guru juga bisa disetujui oleh admin sekolahnya.',
+      'New school admins can create a school once approved here. Teachers can also be approved by their school admin.')}</p>
+    {error && <Notice error>{error}</Notice>}
+    {shown.length === 0 ? <p className="muted">{t('Tidak ada akun yang menunggu persetujuan.', 'No accounts waiting for approval.')}</p>
+      : <DataTable headers={[t('Nama', 'Name'), 'Email', t('Peran', 'Role'), t('Sekolah diminta', 'Requested school'), t('Daftar', 'Signed up'), t('Status', 'Status'), '']}
+        rows={shown.map(row => ({ key: row.user_id, cells: [
+          row.display_name, row.email ?? '—', t(...(accountRoleNames[row.account_role] ?? [row.account_role, row.account_role])), row.schools ?? '—',
+          row.created_at?.slice(0, 10) ?? '—',
+          <span className={row.approval === 'approved' ? 'badge good' : 'badge warn'}>{t(...(approvalNames[row.approval ?? ''] ?? ['—', '—']))}</span>,
+          <span className="badges">
+            {row.approval !== 'approved' && <button className="link-button" onClick={() => void review(row, true)}><Check size={14}/> {t('Setujui', 'Approve')}</button>}
+            {row.approval !== 'rejected' && <button className="link-button" onClick={() => void review(row, false)}><X size={14}/> {t('Tolak', 'Reject')}</button>}
+          </span>,
+        ] }))}/>}
+  </section>
+}
