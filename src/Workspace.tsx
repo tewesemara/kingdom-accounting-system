@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ChevronDown, Menu, X, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
@@ -17,41 +17,27 @@ import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 
 const links = [
-  ['home','Beranda','Home',LayoutDashboard,'main','',''],
-  ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education','Kerjakan dan nilai tugas','Work on and grade assignments'],
-  ['guide','Panduan','Guide',CircleHelp,'education','Cara memakai KAS','How to use KAS'],
-  ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'education','Kelas, kode kelas, daftar murid','Classes, class codes, students'],
-  ['accounts','Daftar akun','Accounts list',List,'accounts','Bagan akun perusahaan','Chart of accounts'],
-  ['journal','Jurnal umum','General journal',BookOpen,'accounts','Catat transaksi harian','Record daily transactions'],
-  ['ledger','Buku besar','General ledger',ClipboardList,'accounts','Saldo per akun','Balance per account'],
-  ['trial','Neraca saldo','Trial balance',Scale,'accounts','Cek debit = kredit','Check debits = credits'],
-  ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'accounts','Neraca lajur dan penyesuaian','Worksheet and adjustments'],
-  ['contacts','Buku pembantu','Subsidiary ledgers',Users,'trading','Piutang dan utang per pelanggan/pemasok','Receivables and payables per customer/supplier'],
-  ['specialjournal','Jurnal khusus','Special journals',BookOpen,'trading','Penjualan, pembelian, kas masuk/keluar','Sales, purchases, cash receipts/payments'],
-  ['inventory','Kartu persediaan','Stock cards',Package,'trading','FIFO dan rata-rata','FIFO and average'],
-  ['pettycash','Kas kecil','Petty cash',Receipt,'cash','Dana tetap dan pengisian','Imprest fund and replenishment'],
-  ['bankrec','Rekonsiliasi bank','Bank reconciliation',Banknote,'cash','Cocokkan rekening koran','Match the bank statement'],
-  ['assets','Aset tetap','Fixed assets',Building2,'cash','Penyusutan aset','Asset depreciation'],
-  ['longterm','Utang jangka panjang','Long-term liabilities',Landmark,'cash','Obligasi dan pinjaman','Bonds and loans'],
-  ['costing','Manufaktur','Manufacturing',Factory,'special','Harga pokok pesanan/proses','Job order/process costing'],
-  ['tax','Perpajakan','Taxation',Percent,'special','PPh dan PPN','Income tax and VAT'],
-  ['government','Instansi pemerintah','Government entity',SchoolIcon,'special','Akuntansi SAP','Government accounting (SAP)'],
-  ['income','Laba rugi','Income statement',FileChartColumn,'reports','Pendapatan dikurangi beban','Revenue less expenses'],
-  ['equity','Perubahan ekuitas','Changes in equity',FileChartColumn,'reports','Modal awal sampai akhir','Opening to closing equity'],
-  ['balance','Neraca','Balance sheet',FileChartColumn,'reports','Aset, liabilitas, ekuitas','Assets, liabilities, equity'],
-  ['cashflow','Arus kas','Cash flow',FileChartColumn,'reports','Kas masuk dan keluar','Cash in and out'],
-  ['companyinfo','Informasi perusahaan','Company information',Building2,'settings','Nama, alamat, tahun buku','Name, address, fiscal year'],
-  ['company','Buat perusahaan baru','New company',Plus,'settings','Ruang praktik baru','New practice workspace'],
-  ['periods','Periode','Periods',CalendarDays,'settings','Buka dan kunci periode','Open and lock periods'],
-  ['audit','Jejak audit','Audit trail',ScrollText,'settings','Riwayat perubahan data','History of data changes'],
+  ['home','Beranda','Home',LayoutDashboard,'main'], ['company','Buat perusahaan baru','New company',Plus,'main'],
+  ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'], ['guide','Panduan','Guide',CircleHelp,'education'],
+  ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
+  ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
+  ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'reports'],
+  ['income','Laba rugi','Income statement',FileChartColumn,'reports'], ['equity','Perubahan ekuitas','Changes in equity',FileChartColumn,'reports'],
+  ['balance','Neraca','Balance sheet',FileChartColumn,'reports'], ['cashflow','Arus kas','Cash flow',FileChartColumn,'reports'],
+  ['contacts','Buku pembantu','Subsidiary ledgers',Users,'trading'], ['specialjournal','Jurnal khusus','Special journals',BookOpen,'trading'],
+  ['inventory','Kartu persediaan','Stock cards',Package,'trading'],
+  ['pettycash','Kas kecil','Petty cash',Receipt,'finance'], ['bankrec','Rekonsiliasi bank','Bank reconciliation',Banknote,'finance'],
+  ['assets','Aset tetap','Fixed assets',Building2,'finance'], ['longterm','Utang jangka panjang','Long-term liabilities',Landmark,'finance'],
+  ['costing','Manufaktur','Manufacturing',Factory,'finance'], ['tax','Perpajakan','Taxation',Percent,'finance'],
+  ['government','Instansi pemerintah','Government entity',SchoolIcon,'finance'],
+  ['periods','Periode','Periods',CalendarDays,'settings'],
+  ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['companyinfo','Informasi perusahaan','Company information',Building2,'settings'],
+  ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
 ] as const
-// Menu atas ala MYOB: satu baris menu utama, tiap menu membuka daftar halaman.
 const groups: Record<string, [string, string]> = {
-  main: ['Beranda', 'Home'], education: ['Kelas', 'Classroom'], accounts: ['Akuntansi', 'Accounting'], trading: ['Dagang', 'Trading'],
-  cash: ['Kas dan bank', 'Cash and bank'], special: ['Akuntansi khusus', 'Specialised'], reports: ['Laporan', 'Reports'],
-  settings: ['Pengaturan', 'Settings'],
+  main: ['', ''], education: ['Kelas', 'Classroom'], accounts: ['Akuntansi', 'Accounting'], reports: ['Laporan', 'Reports'], trading: ['Dagang', 'Trading'], finance: ['Keuangan', 'Finance'],
+  settings: ['Pengaturan', 'Settings & Utilities'],
 }
-type LinkRow = typeof links[number]
 type Section = typeof links[number][0]
 type Company = { id: string; name: string; organization_id: string; template: string }
 type Membership = { company_id: string; role_id: string }
@@ -196,50 +182,6 @@ function DashboardCard({ title, description, action, onOpen }: {
   </section>
 }
 
-function MenuBar({ items, section, onPick }: { items: readonly LinkRow[]; section: Section; onPick: (key: Section) => void }) {
-  const t = useT()
-  const [open, setOpen] = useState<string | null>(null)
-  const [drawer, setDrawer] = useState(false)
-  const ref = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (!open || drawer) return
-    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(null) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open, drawer])
-  const menus = Object.keys(groups).map(group => ({ group, items: items.filter(link => link[4] === group) })).filter(menu => menu.items.length > 0)
-  const activeGroup = items.find(link => link[0] === section)?.[4] ?? null
-  const pick = (key: Section) => { setOpen(null); setDrawer(false); onPick(key) }
-  return <nav ref={ref} className={drawer ? 'menubar drawer-open' : 'menubar'} aria-label={t('Menu utama','Main menu')}
-    onKeyDown={event => { if (event.key === 'Escape') { setOpen(null); setDrawer(false) } }}>
-    <button className="menu-toggle" aria-label={t('Buka menu','Open menu')} aria-expanded={drawer}
-      onClick={() => { setDrawer(true); setOpen(activeGroup === 'main' ? null : activeGroup) }}><Menu size={22} aria-hidden="true"/><span>Menu</span></button>
-    {drawer && <div className="menu-backdrop" aria-hidden="true" onClick={() => setDrawer(false)}/>}
-    <div className="menu-panel">
-      <div className="menu-panel-head"><strong>{t('Menu KAS','KAS menu')}</strong>
-        <button aria-label={t('Tutup menu','Close menu')} onClick={() => setDrawer(false)}><X size={22} aria-hidden="true"/></button></div>
-      <ul className="menu-list">
-        {menus.map(({ group, items: entries }) => {
-          const active = entries.some(link => link[0] === section)
-          if (group === 'main' && entries.length === 1) return <li key={group} className="menu">
-            <button className="menu-top" aria-current={active ? 'page' : undefined} onClick={() => pick(entries[0][0])}>{t(entries[0][1], entries[0][2])}</button></li>
-          const expanded = open === group
-          return <li key={group} className="menu">
-            <button className="menu-top" aria-expanded={expanded} aria-current={active ? 'true' : undefined}
-              onClick={() => setOpen(expanded ? null : group)}>{t(...groups[group])}<ChevronDown size={14} aria-hidden="true"/></button>
-            {expanded && <div className="menu-drop" role="menu" aria-label={t(...groups[group])}>
-              <p className="menu-label" aria-hidden="true">{t(...groups[group])}</p>
-              {entries.map(([key, id, en, , , hintId, hintEn]) => <button key={key} role="menuitem" aria-label={t(id, en)} className="menu-item"
-                aria-current={section === key ? 'page' : undefined} onClick={() => pick(key)}>
-                <strong>{t(id, en)}</strong>{hintId && <span>{t(hintId, hintEn)}</span>}</button>)}
-            </div>}
-          </li>
-        })}
-      </ul>
-    </div>
-  </nav>
-}
-
 export function Workspace({ user }: { user: string }) {
   const db = supabase!
   const t = useT()
@@ -333,18 +275,28 @@ export function Workspace({ user }: { user: string }) {
   const visible = links.filter(link =>
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole))
   const accountingSection = !['home','company','companyinfo','school','tasks','guide'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
-  const groupLabel = title[4] === 'main' ? '' : t(...groups[title[4]])
   return <div className="workspace" data-edition="education">
-    <MenuBar items={visible} section={section} onPick={setSection}/>
+    <aside className="sidebar">
+      <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
+      <Field label={t('Ruang praktik aktif','Active practice workspace')}><select value={currentId} onChange={e => setSelected(e.target.value)}>
+        {!companies.length && <option value="">{t('Belum ada ruang praktik','No practice workspace yet')}</option>}
+        {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+      </select></Field>
+      <nav aria-label={t('Ruang kerja','Workspace')}>
+        {Object.keys(groups).map(group => {
+          const items = visible.filter(link => link[4] === group)
+          if (!items.length) return null
+          return <div key={group} className="nav-group">
+            {groups[group][0] && <p className="nav-label">{t(...groups[group])}</p>}
+            {items.map(([key,id,en,Icon]) => <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => setSection(key)}>
+              <Icon size={18}/>{t(id,en)}</button>)}
+          </div>
+        })}
+      </nav>
+    </aside>
     <main className="workspace-main">
-      <header className="page-heading"><div>
-        <p className="eyebrow">{['KAS Education', groupLabel, current?.name].filter(Boolean).join(' · ')}</p>
-        <h1>{heading}</h1></div>
-        <Field label={t('Ruang praktik aktif','Active practice workspace')}><select value={currentId} onChange={e => setSelected(e.target.value)}>
-          {!companies.length && <option value="">{t('Belum ada ruang praktik','No practice workspace yet')}</option>}
-          {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
-        </select></Field>
-      </header>
+      <header className="page-heading"><p className="eyebrow">{current ? `KAS Education · ${current.name}` : 'KAS Education'}</p>
+        <h1>{heading}</h1></header>
       {error && <Notice error>{error} <button className="link-button" onClick={refresh}>{t('Coba lagi','Retry')}</button></Notice>}
       {loading && <p role="status">{t('Memuat ruang kerja…','Loading workspace…')}</p>}
       {!loading && section === 'home' && <div className="stack">

@@ -54,46 +54,15 @@ input,select{max-width:100%;min-width:0;padding:.6rem .7rem;border:1px solid #c9
 .notice{display:flex;align-items:center;gap:.45rem;padding:.8rem;border-radius:8px;background:#eaf4ed;color:#174a2c;overflow-wrap:anywhere}
 .notice.error{background:#fff0ef;color:#852c27}
 .notice svg{flex:none}
-.workspace{display:block;min-height:calc(100vh - 75px)}
-.workspace-main{padding:clamp(.9rem,3vw,2.7rem);min-width:0;max-width:1400px;width:100%;margin:0 auto;box-sizing:border-box}
-.page-heading{margin-bottom:1.25rem;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem}
-.page-heading .field{min-width:min(100%,280px)}
-/* Menu atas ala MYOB (Workspace.tsx MenuBar) */
-.menubar{background:var(--navy);position:relative;z-index:20}
-.menu-toggle,.menu-panel-head,.menu-backdrop{display:none}
-.menu-list{display:flex;margin:0;padding:0 .75rem;list-style:none}
-.menu{position:relative;flex:1 1 auto}
-.menu-top{width:100%;display:flex;align-items:center;justify-content:center;gap:.3rem;min-height:48px;padding:0 .5rem;color:#fff;font-size:clamp(.78rem,1.1vw,.97rem);font-weight:700;white-space:nowrap}
-.menu-top:hover{background:rgba(255,255,255,.12)}
-.menu-top[aria-current]{box-shadow:inset 0 -3px 0 var(--gold)}
-.menu-top[aria-expanded=true]{background:white;color:var(--navy);box-shadow:none}
-.menu-drop{position:absolute;top:100%;left:0;min-width:290px;background:white;border:1px solid var(--border);border-radius:0 0 12px 12px;box-shadow:0 18px 40px rgba(13,74,102,.18);padding:.5rem;display:grid;gap:2px}
-.menu:nth-last-child(-n+2) .menu-drop{left:auto;right:0}
-.menu-label{padding:.4rem .65rem;font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#52647b}
-.menu-item{display:grid;gap:2px;text-align:left;padding:.6rem .75rem;border-radius:8px;min-height:44px}
-.menu-item:hover,.menu-item[aria-current]{background:#e8f4f9}
-.menu-item[aria-current]{box-shadow:inset 3px 0 0 var(--blue)}
-.menu-item strong{font-size:.9rem;color:var(--ink)}
-.menu-item span{font-size:.78rem;color:#52647b}
-@media(max-width:900px){
-  .menubar{display:flex;justify-content:flex-end;padding:.25rem .5rem}
-  .menu-toggle{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:0 .75rem;color:white;font-weight:700}
-  .menu-backdrop{display:block;position:fixed;inset:0;background:rgba(13,40,56,.45);z-index:40}
-  .menu-panel{position:fixed;top:0;right:0;bottom:0;width:min(320px,86vw);background:white;display:flex;flex-direction:column;z-index:41;transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility .2s;box-shadow:-12px 0 30px rgba(0,0,0,.2)}
-  .drawer-open .menu-panel{transform:none;visibility:visible}
-  .menu-panel-head{display:flex;justify-content:space-between;align-items:center;min-height:56px;padding:0 .4rem 0 1.1rem;background:var(--navy);color:white}
-  .menu-panel-head button{display:grid;place-items:center;width:48px;height:48px;color:white}
-  .menu-list{display:block;flex:1;overflow-y:auto;padding:.3rem 0}
-  .menu{border-bottom:1px solid #e4eaf2}
-  .menu-top{justify-content:space-between;color:var(--ink);font-size:.95rem;min-height:50px;padding:0 1.1rem}
-  .menu-top:hover{background:#f3f6fb}
-  .menu-top[aria-current]{box-shadow:none;color:var(--blue)}
-  .menu-top[aria-expanded=true]{background:white;color:var(--ink)}
-  .menu-top[aria-expanded=true] svg{transform:rotate(180deg)}
-  .menu-drop{position:static;min-width:0;border:0;border-radius:0;box-shadow:none;background:#f6fafc;padding:0 0 .5rem}
-  .menu-label,.menu-item span{display:none}
-  .menu-item{padding:.6rem 1.1rem .6rem 2.1rem;border-radius:0}
-}
+.workspace{display:grid;grid-template-columns:minmax(205px,244px) minmax(0,1fr);min-height:calc(100vh - 75px)}
+.sidebar{background:var(--navy);color:#d9e4f3;padding:1.25rem .9rem}
+.sidebar .field{padding:0 .35rem 1rem}
+.sidebar nav{display:grid;gap:.3rem}
+.sidebar nav button{display:flex;align-items:center;gap:.65rem;text-align:left;padding:.65rem .7rem;border-radius:8px;font-size:.9rem}
+.sidebar nav button[aria-current],.sidebar nav button:hover{background:#1a4f97;color:#fff}
+.sidebar nav button[aria-current] svg{color:var(--gold)}
+.workspace-main{padding:clamp(.9rem,3vw,2.7rem);min-width:0;max-width:1400px;width:100%}
+.page-heading{margin-bottom:1.25rem}
 .page-heading .eyebrow{color:var(--blue);overflow-wrap:anywhere}
 .metrics,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.85rem}
 .metrics div{display:grid;gap:.35rem;background:#f5f7fb;border:1px solid #e5ebf4;border-radius:10px;padding:1rem}
@@ -114,6 +83,11 @@ th{white-space:nowrap}
 td.nowrap{white-space:nowrap}
 .empty{padding:1rem;color:#52647b;background:#f5f7fa;border-radius:8px}
 @media(max-width:760px){
+  .workspace{display:block}
+  .sidebar{padding:.75rem}
+  .sidebar nav{display:flex;overflow:auto;padding:.2rem}
+  .sidebar nav button{flex-shrink:0}
+  .sidebar .field{max-width:340px;padding-bottom:.5rem}
   .hero{grid-template-columns:1fr}
   .hero-art{display:none}
 }
@@ -129,7 +103,17 @@ td.nowrap{white-space:nowrap}
   .top-actions .secondary{padding:.4rem}
 }
 
+.edition-identity{display:flex;align-items:center;gap:.6rem;padding:.35rem .35rem 1rem;color:white}
+.edition-identity svg{color:var(--gold);flex:none}
+.edition-switch{margin:0 .35rem 1rem;text-decoration:underline;text-underline-offset:3px;font-size:.875rem}
 .workspace[data-edition="education"]{--navy:#0d4a66;--blue:#127aa3;--gold:#9fe3d6;background:#eff7fa}
+.workspace[data-edition="education"] .sidebar nav button[aria-current],
+.workspace[data-edition="education"] .sidebar nav button:hover{background:#17617f}
+
+/* Navigation groups */
+.nav-group{display:grid;gap:.2rem;margin-bottom:.6rem}
+.nav-label{padding:.5rem .7rem .15rem;font-size:.68rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:#9dbbe3}
+@media(max-width:760px){.nav-group{display:contents}.nav-label{display:none}}
 
 /* Command Centre */
 .welcome{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center;padding:1.2rem 1.4rem;border-radius:15px;color:white;background:linear-gradient(120deg,var(--navy),var(--blue))}
