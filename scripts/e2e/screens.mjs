@@ -32,8 +32,16 @@ async function shot(page, name) {
   await page.screenshot({ path: `screens/${name}.png`, fullPage: true })
   steps.push(name)
 }
+// Panel kiri: menu inti membuka submenu. Buka menu inti satu per satu sampai halaman yang dicari terlihat.
 async function go(page, label) {
-  await page.getByRole('navigation').getByRole('button', { name: label, exact: true }).click()
+  const nav = page.getByRole('navigation')
+  const target = nav.getByRole('button', { name: label, exact: true })
+  for (const group of ['Kelas', 'Akuntansi', 'Dagang', 'Kas dan bank', 'Akuntansi khusus', 'Laporan', 'Pengaturan']) {
+    if (await target.count()) break
+    const core = nav.getByRole('button', { name: group, exact: true })
+    if (await core.count() && await core.getAttribute('aria-expanded') === 'false') await core.click()
+  }
+  await target.click()
   await page.waitForTimeout(1500)
 }
 async function workspace(page, name) {

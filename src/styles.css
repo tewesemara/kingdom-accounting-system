@@ -85,8 +85,6 @@ td.nowrap{white-space:nowrap}
 @media(max-width:760px){
   .workspace{display:block}
   .sidebar{padding:.75rem}
-  .sidebar nav{display:flex;overflow:auto;padding:.2rem}
-  .sidebar nav button{flex-shrink:0}
   .sidebar .field{max-width:340px;padding-bottom:.5rem}
   .hero{grid-template-columns:1fr}
   .hero-art{display:none}
@@ -110,10 +108,16 @@ td.nowrap{white-space:nowrap}
 .workspace[data-edition="education"] .sidebar nav button[aria-current],
 .workspace[data-edition="education"] .sidebar nav button:hover{background:#17617f}
 
-/* Navigation groups */
-.nav-group{display:grid;gap:.2rem;margin-bottom:.6rem}
-.nav-label{padding:.5rem .7rem .15rem;font-size:.68rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:#9dbbe3}
-@media(max-width:760px){.nav-group{display:contents}.nav-label{display:none}}
+/* Navigation: menu inti + submenu (Workspace.tsx) */
+.nav-group{display:grid;gap:.15rem}
+.sidebar nav .nav-core{font-weight:700;min-height:44px}
+.nav-chevron{margin-left:auto;transition:transform .15s;opacity:.8}
+.nav-core[aria-expanded=true] .nav-chevron{transform:rotate(180deg)}
+.sidebar nav .nav-core[data-active]{color:#fff}
+.sidebar nav .nav-core[data-active] svg:first-child{color:var(--gold)}
+.nav-sub{display:grid;gap:.1rem;margin:0 0 .4rem 1.1rem;padding-left:.75rem;border-left:1px solid rgba(255,255,255,.18)}
+.sidebar nav .nav-sub button{padding:.5rem .7rem;font-size:.86rem;color:#cfe0ea}
+.sidebar nav .nav-sub button[aria-current]{color:#fff;font-weight:700}
 
 /* Command Centre */
 .welcome{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center;padding:1.2rem 1.4rem;border-radius:15px;color:white;background:linear-gradient(120deg,var(--navy),var(--blue))}

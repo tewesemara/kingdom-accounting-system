@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
@@ -17,26 +17,28 @@ import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 
 const links = [
-  ['home','Beranda','Home',LayoutDashboard,'main'], ['company','Buat perusahaan baru','New company',Plus,'main'],
+  ['home','Beranda','Home',LayoutDashboard,'main'],
   ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'], ['guide','Panduan','Guide',CircleHelp,'education'],
+  ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'education'],
   ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
   ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
-  ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'reports'],
-  ['income','Laba rugi','Income statement',FileChartColumn,'reports'], ['equity','Perubahan ekuitas','Changes in equity',FileChartColumn,'reports'],
-  ['balance','Neraca','Balance sheet',FileChartColumn,'reports'], ['cashflow','Arus kas','Cash flow',FileChartColumn,'reports'],
+  ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'accounts'],
   ['contacts','Buku pembantu','Subsidiary ledgers',Users,'trading'], ['specialjournal','Jurnal khusus','Special journals',BookOpen,'trading'],
   ['inventory','Kartu persediaan','Stock cards',Package,'trading'],
-  ['pettycash','Kas kecil','Petty cash',Receipt,'finance'], ['bankrec','Rekonsiliasi bank','Bank reconciliation',Banknote,'finance'],
-  ['assets','Aset tetap','Fixed assets',Building2,'finance'], ['longterm','Utang jangka panjang','Long-term liabilities',Landmark,'finance'],
-  ['costing','Manufaktur','Manufacturing',Factory,'finance'], ['tax','Perpajakan','Taxation',Percent,'finance'],
-  ['government','Instansi pemerintah','Government entity',SchoolIcon,'finance'],
-  ['periods','Periode','Periods',CalendarDays,'settings'],
-  ['audit','Jejak audit','Audit trail',ScrollText,'settings'], ['companyinfo','Informasi perusahaan','Company information',Building2,'settings'],
-  ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'settings'],
+  ['pettycash','Kas kecil','Petty cash',Receipt,'cash'], ['bankrec','Rekonsiliasi bank','Bank reconciliation',Banknote,'cash'],
+  ['assets','Aset tetap','Fixed assets',Building2,'cash'], ['longterm','Utang jangka panjang','Long-term liabilities',Landmark,'cash'],
+  ['costing','Manufaktur','Manufacturing',Factory,'special'], ['tax','Perpajakan','Taxation',Percent,'special'],
+  ['government','Instansi pemerintah','Government entity',SchoolIcon,'special'],
+  ['income','Laba rugi','Income statement',FileChartColumn,'reports'], ['equity','Perubahan ekuitas','Changes in equity',FileChartColumn,'reports'],
+  ['balance','Neraca','Balance sheet',FileChartColumn,'reports'], ['cashflow','Arus kas','Cash flow',FileChartColumn,'reports'],
+  ['companyinfo','Informasi perusahaan','Company information',Building2,'settings'], ['company','Buat perusahaan baru','New company',Plus,'settings'],
+  ['periods','Periode','Periods',CalendarDays,'settings'], ['audit','Jejak audit','Audit trail',ScrollText,'settings'],
 ] as const
-const groups: Record<string, [string, string]> = {
-  main: ['', ''], education: ['Kelas', 'Classroom'], accounts: ['Akuntansi', 'Accounting'], reports: ['Laporan', 'Reports'], trading: ['Dagang', 'Trading'], finance: ['Keuangan', 'Finance'],
-  settings: ['Pengaturan', 'Settings & Utilities'],
+// Panel kiri: 8 menu inti; menu dengan submenu terbuka ke bawah saat diklik.
+const groups: Record<string, [string, string, LucideIcon]> = {
+  main: ['Beranda', 'Home', LayoutDashboard], education: ['Kelas', 'Classroom', GraduationCap], accounts: ['Akuntansi', 'Accounting', BookOpen],
+  trading: ['Dagang', 'Trading', Package], cash: ['Kas dan bank', 'Cash and bank', Banknote], special: ['Akuntansi khusus', 'Specialised', Factory],
+  reports: ['Laporan', 'Reports', FileChartColumn], settings: ['Pengaturan', 'Settings', Settings],
 }
 type Section = typeof links[number][0]
 type Company = { id: string; name: string; organization_id: string; template: string }
@@ -186,6 +188,7 @@ export function Workspace({ user }: { user: string }) {
   const db = supabase!
   const t = useT()
   const [section, setSection] = useState<Section>('home')
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [selected, setSelected] = useState('')
   const [profile, setProfile] = useState<Profile | null>(null)
   const [availableCompanies, setAvailableCompanies] = useState<Company[]>([])
@@ -274,6 +277,7 @@ export function Workspace({ user }: { user: string }) {
   const canOpenSchool = staffRole && profile.approval === 'approved'
   const visible = links.filter(link =>
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole))
+  const activeGroup = links.find(link => link[0] === section)?.[4] ?? null
   const accountingSection = !['home','company','companyinfo','school','tasks','guide'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
@@ -286,10 +290,16 @@ export function Workspace({ user }: { user: string }) {
         {Object.keys(groups).map(group => {
           const items = visible.filter(link => link[4] === group)
           if (!items.length) return null
+          const [labelId, labelEn, GroupIcon] = groups[group]
+          const active = items.some(link => link[0] === section)
+          if (group === 'main') return <button key={group} className="nav-core" aria-current={section === 'home' ? 'page' : undefined}
+            onClick={() => setSection('home')}><GroupIcon size={18}/>{t(labelId, labelEn)}</button>
+          const expanded = (openGroup ?? activeGroup) === group
           return <div key={group} className="nav-group">
-            {groups[group][0] && <p className="nav-label">{t(...groups[group])}</p>}
-            {items.map(([key,id,en,Icon]) => <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => setSection(key)}>
-              <Icon size={18}/>{t(id,en)}</button>)}
+            <button className="nav-core" aria-expanded={expanded} data-active={active || undefined}
+              onClick={() => setOpenGroup(expanded ? '' : group)}><GroupIcon size={18}/>{t(labelId, labelEn)}<ChevronDown className="nav-chevron" size={16}/></button>
+            {expanded && <div className="nav-sub">{items.map(([key,id,en]) => <button key={key} aria-current={section === key ? 'page' : undefined}
+              onClick={() => { setSection(key); if (window.matchMedia('(max-width: 760px)').matches) setOpenGroup('') }}>{t(id,en)}</button>)}</div>}
           </div>
         })}
       </nav>
