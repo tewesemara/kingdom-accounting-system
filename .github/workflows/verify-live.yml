@@ -26,17 +26,19 @@ jobs:
             echo "::notice title=$site manifest::$(printf '%s' "$manifest" | tr -d '\n ' | grep -o '"icons":.*')"
             base="$origin$(dirname "$manifest_href" | sed 's#/$##')/"
             dir="served/$(printf '%s' "$origin" | sed 's#https://##')"; mkdir -p "$dir"
-            curl -sSL -D "$dir/headers-icon-512.txt" -o "$dir/kas-icon-512-v2.png" "${base}icons/kas-icon-512-v2.png?v=0.12.2"
-            curl -sSL -D "$dir/headers-apple.txt" -o "$dir/apple-touch-icon-v2.png" "$origin$apple_href"
+            curl -sSL -D "$dir/headers-icon-512.txt" -o "$dir/kas-icon-512-v3.png" "${base}icons/kas-icon-512-v3.png?v=0.13.0"
+            curl -sSL -D "$dir/headers-apple.txt" -o "$dir/apple-touch-icon-v3.png" "$origin$apple_href"
             # CDN boleh mengompres ulang PNG: yang dibandingkan pikselnya (RMSE 0 = gambar identik).
             same() { [ "$(compare -metric AE "$1" "$2" null: 2>&1 | cut -d' ' -f1)" = "0" ]; }
-            for icon in kas-icon-192-v2 kas-icon-512-v2 kas-maskable-192-v2 kas-maskable-512-v2; do
+            for icon in kas-icon-192-v3 kas-icon-512-v3 kas-maskable-192-v3 kas-maskable-512-v3; do
               curl -fsSL -o /tmp/served.png "${base}icons/$icon.png"
-              if same /tmp/served.png "public/icons/$icon.png"; then echo "::notice title=$site $icon::gambar identik dengan repo (K navy)"; else echo "::error title=$site $icon::gambar BEDA dari repo"; status=1; fi
+              if same /tmp/served.png "public/icons/$icon.png"; then echo "::notice title=$site $icon::gambar identik dengan repo (logo baru)"; else echo "::error title=$site $icon::gambar BEDA dari repo"; status=1; fi
             done
             curl -fsSL -o /tmp/served.png "$origin$apple_href"
-            if same /tmp/served.png public/apple-touch-icon-v2.png; then echo "::notice title=$site apple-touch-icon::gambar identik dengan repo (K navy)"; else echo "::error title=$site apple-touch-icon::gambar BEDA dari repo"; status=1; fi
-            for old in icons/kas-icon-192.png apple-touch-icon.png; do
+            if same /tmp/served.png public/apple-touch-icon-v3.png; then echo "::notice title=$site apple-touch-icon::gambar identik dengan repo (logo baru)"; else echo "::error title=$site apple-touch-icon::gambar BEDA dari repo"; status=1; fi
+            curl -fsSL -o /tmp/served.png "${base}kas-logo.png"
+            if same /tmp/served.png public/kas-logo.png; then echo "::notice title=$site kas-logo::logo bilah atas identik dengan repo"; else echo "::error title=$site kas-logo::logo bilah atas BEDA dari repo"; status=1; fi
+            for old in icons/kas-icon-192-v2.png apple-touch-icon-v2.png; do
               code=$(curl -s -o /dev/null -w '%{http_code}' "${base}$old")
               echo "::notice title=$site ikon lama $old::HTTP $code"
             done

@@ -1,7 +1,7 @@
 // Service worker KAS (cache v4, versi 0.18: beranda baru dan folder unduhan): aplikasi bisa dipasang dan tampilannya terbuka cepat.
 // Hanya file KAS sendiri yang disimpan; permintaan ke Supabase (data akuntansi) selalu langsung ke server.
-const CACHE = 'kas-shell-v4'
-const SHELL = ['./', './manifest.webmanifest', './icons/kas-icon-192-v2.png', './icons/kas-icon-512-v2.png', './apple-touch-icon-v2.png']
+const CACHE = 'kas-shell-v5'
+const SHELL = ['./', './manifest.webmanifest', './icons/kas-icon-192-v3.png', './icons/kas-icon-512-v3.png', './apple-touch-icon-v3.png']
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()))

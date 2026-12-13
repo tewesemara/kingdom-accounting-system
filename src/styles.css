@@ -11,9 +11,10 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(1.75rem,4vw,2.65rem);font-weight:760;letter-spacing:-.045em;line-height:1.09}
 h2{font-size:1.25rem;font-weight:730;letter-spacing:-.02em}
 .topbar{min-height:75px;padding:.7rem clamp(.8rem,4vw,3.5rem);background:white;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:.6rem}
-.brand{display:flex;align-items:center;gap:.65rem;font-size:1.12rem;font-weight:760;line-height:1.05}
+.brand{display:flex;align-items:center;gap:.6rem;font-size:1.25rem;font-weight:760;line-height:1.05}
 .brand small{display:block;margin-top:.25rem;font-size:.58rem;letter-spacing:.11em}
-.brand-icon{display:grid;place-items:center;width:42px;height:42px;background:var(--navy);color:var(--gold);border-radius:10px}
+.brand-logo{width:58px;height:58px;object-fit:contain;flex:none}
+.brand{color:#13294b}
 .top-actions,.actions{display:flex;gap:.65rem;flex-wrap:wrap;align-items:center}
 .language{display:flex;gap:.25rem;align-items:center}
 .language select{padding:.42rem;font-size:.875rem}

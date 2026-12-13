@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
-import { BookOpen, CircleAlert, Eye, EyeOff } from 'lucide-react'
+import { CircleAlert, Eye, EyeOff } from 'lucide-react'
 
 export const Language = createContext<'id' | 'en'>('id')
 export function useT() {
@@ -7,7 +7,7 @@ export function useT() {
   return (id: string, en: string) => language === 'id' ? id : en
 }
 export function Brand() {
-  return <div className="brand"><span className="brand-icon"><BookOpen size={21} aria-hidden="true"/></span><span>Kingdom<small>ACCOUNTING SYSTEM</small></span></div>
+  return <div className="brand"><img className="brand-logo" src={`${import.meta.env.BASE_URL}kas-logo.png`} alt="" width={58} height={58}/><span>Kingdom<small>ACCOUNTING SYSTEM</small></span></div>
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field">{label}{children}</label>
