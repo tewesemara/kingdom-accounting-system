@@ -11,6 +11,7 @@ import { Guide } from './Guide'
 import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
+import { ClassMaterials } from './ClassMaterials'
 import { nisKey, roleKey } from './Auth'
 import { JoinSchool, SchoolTeachers } from './Approvals'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
@@ -105,6 +106,7 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
     <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('Guru','Teacher')]}
       rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', teacherOf(room)] }))}/>
     {manageable.length > 0 && <ClassCodes classes={manageable} templateNames={templateNames}/>}
+    {manageable.length > 0 && <ClassMaterials classes={manageable} templateNames={templateNames}/>}
     <SchoolTeachers schools={schools}/>
     {classSchools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
       <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {

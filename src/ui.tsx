@@ -65,6 +65,7 @@ export function errorText(t: (id: string, en: string) => string, message: string
     invalid_kind: t('Jenis jurnal tidak dikenal.', 'Unknown journal type.'),
     invalid_event: t('Jenis aktivitas tidak dikenal.', 'Unknown activity type.'),
     invalid_student: t('Akun ini bukan akun siswa atau sudah terdaftar sebagai guru/admin di kelas ini.', 'This account cannot be enrolled as a student in this class.'),
+    too_many_materials: t('Satu kelas paling banyak punya 20 materi.', 'A class can have at most 20 materials.'),
     request_conflict: t('Jurnal ini sudah pernah dikirim dengan isi berbeda. Muat ulang halaman lalu coba lagi.', 'This entry was already sent with different content. Reload the page and try again.'),
   }
   if (translated[message]) return translated[message]

@@ -7,8 +7,9 @@ import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from 
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
-  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean }
-const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle'
+  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null }
+const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id'
+type Material = { id: string; title: string }
 type ItemKind = 'case' | 'choice' | 'short'
 type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean }
 type KeyLine = { account_code: string; debit: string; credit: string }
@@ -170,6 +171,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
   const [mode, setMode] = useState<Assignment['mode']>(assignment?.mode ?? 'task')
   const [minutes, setMinutes] = useState(String(assignment?.duration_minutes ?? 60))
   const [shuffle, setShuffle] = useState(assignment?.shuffle ?? false)
+  const [material, setMaterial] = useState(assignment?.material_id ?? '')
+  const [materials, setMaterials] = useState<Material[]>([])
   const [picking, setPicking] = useState(false)
   const [bankMessage, setBankMessage] = useState('')
   const [drafts, setDrafts] = useState<Draft[]>([])
@@ -181,12 +184,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
     let live = true
     void (async () => {
       try {
-        const practice = unwrap(await db.from('companies').select('id').eq('practice_class', classroom).limit(1))
-        if (practice.length) {
-          const coa = unwrap(await db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active')
-            .eq('company_id', practice[0].id).order('code'))
-          if (live) setAccounts(coa)
-        }
+        const list = unwrap(await db.from('class_materials').select('id,title').eq('class_id', classroom).order('created_at')) as Material[]
+        if (live) setMaterials(list)
         if (assignment) {
           const [items, keys] = await Promise.all([
             db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
@@ -208,6 +207,20 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
     })()
     return () => { live = false }
   }, [assignment?.id, classroom]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Daftar akun diambil dari perusahaan latihan materi yang dipilih (jasa, dagang, dst.).
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const base = db.from('companies').select('id').eq('practice_class', classroom)
+        const practice = unwrap(await (material ? base.eq('practice_material', material) : base.is('practice_material', null)).limit(1))
+        const coa = practice.length ? unwrap(await db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active')
+          .eq('company_id', practice[0].id).order('code')) : []
+        if (live) setAccounts(coa)
+      } catch (e) { if (live) fail(e) }
+    })()
+    return () => { live = false }
+  }, [classroom, material]) // eslint-disable-line react-hooks/exhaustive-deps
   const change = (key: string, patch: Partial<Draft>) => setDrafts(list => list.map(d => d.key === key ? { ...d, ...patch } : d))
   const move = (index: number, step: number) => setDrafts(list => {
     const next = [...list]; const [item] = next.splice(index, 1); next.splice(index + step, 0, item); return next
@@ -238,6 +251,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
         final_check: drafts.some(d => d.kind === 'case') ? (finalPoints || '0').replace(',', '.') : '0', items,
       })) as string
       unwrap(await db.rpc('kas_assignment_mode', { target: id, new_mode: mode, minutes: mode === 'exam' ? Number(minutes) : null, shuffled: shuffle }))
+      if ((assignment?.material_id ?? '') !== material || (!assignment && material))
+        unwrap(await db.rpc('kas_assignment_material', { target: id, material: material || null }))
       onDone()
     }}>
       <div className="fields">
@@ -246,6 +261,10 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
           <option value="task">{t('Tugas (tanpa batas durasi)', 'Assignment (no time limit)')}</option>
           <option value="exam">{t('Ujian berwaktu', 'Timed exam')}</option>
           <option value="practice">{t('Latihan mandiri (boleh diulang)', 'Self-practice (retryable)')}</option></select></Field>
+        {materials.length > 0 && <Field label={t('Materi / perusahaan latihan', 'Material / practice company')}>
+          <select value={material} onChange={e => setMaterial(e.target.value)}>
+            <option value="">{t('Materi awal', 'First material')}</option>
+            {materials.map(m => <option key={m.id} value={m.id}>{m.title}</option>)}</select></Field>}
         {mode === 'exam' && <Field label={t('Durasi ujian (menit)', 'Exam duration (minutes)')}><input type="number" min={5} max={600} required value={minutes} onChange={e => setMinutes(e.target.value)}/></Field>}
         <Field label={t('Batas waktu (opsional)', 'Deadline (optional)')}><input type="datetime-local" value={due} onChange={e => setDue(e.target.value)}/></Field>
         <Field label={t('Poin cek hasil akhir (saldo per akun)', 'Final result check points (balance per account)')}>
@@ -661,7 +680,9 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
             .eq('assignment_id', assignment.id).eq('student_id', user).maybeSingle(),
           db.from('submission_items').select('item_no,earned,possible,correct').eq('assignment_id', assignment.id).eq('student_id', user),
           db.from('assignment_keys').select('item_no,answer').eq('assignment_id', assignment.id),
-          db.from('companies').select('id').eq('practice_class', assignment.class_id).eq('practice_student', user).maybeSingle(),
+          (assignment.material_id
+            ? db.from('companies').select('id').eq('practice_class', assignment.class_id).eq('practice_student', user).eq('practice_material', assignment.material_id)
+            : db.from('companies').select('id').eq('practice_class', assignment.class_id).eq('practice_student', user).is('practice_material', null)).maybeSingle(),
         ])
         const company = unwrap(practice) as { id: string } | null
         const coa = company ? unwrap(await db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active')
