@@ -32,9 +32,19 @@ async function shot(page, name) {
   await page.screenshot({ path: `screens/${name}.png`, fullPage: true })
   steps.push(name)
 }
+// Menu atas ala MYOB: buka tombol Menu (HP) lalu tiap menu sampai halaman yang dicari ketemu.
 async function go(page, label) {
-  await page.getByRole('navigation').getByRole('button', { name: label, exact: true }).click()
-  await page.waitForTimeout(1500)
+  const nav = page.getByRole('navigation', { name: 'Menu utama' })
+  const toggle = nav.getByRole('button', { name: 'Buka menu' })
+  if (await toggle.isVisible()) await toggle.click()
+  const direct = nav.getByRole('button', { name: label, exact: true })
+  if (await direct.count()) { await direct.click(); await page.waitForTimeout(1500); return }
+  for (const top of await nav.locator('button.menu-top[aria-expanded]').all()) {
+    if (await top.getAttribute('aria-expanded') !== 'true') await top.click()
+    const item = nav.getByRole('menuitem', { name: label, exact: true })
+    if (await item.count()) { await item.click(); await page.waitForTimeout(1500); return }
+  }
+  throw new Error(`menu ${label} tidak ditemukan`)
 }
 async function workspace(page, name) {
   const select = page.getByLabel('Ruang praktik aktif')
@@ -52,7 +62,7 @@ for (const size of ['desktop', 'hp']) {
     const { page, context } = await open('guru@kas.test', size)
     await workspace(page, 'UD Uji Coba')
     await shot(page, `${size}-01-guru-beranda`)
-    for (const [label, file] of [['Jurnal', '02-guru-jurnal'], ['Buku besar', '03-guru-buku-besar'], ['Neraca saldo', '04-guru-neraca-saldo'],
+    for (const [label, file] of [['Jurnal umum', '02-guru-jurnal'], ['Buku besar', '03-guru-buku-besar'], ['Neraca saldo', '04-guru-neraca-saldo'],
       ['Kertas kerja', '05-guru-kertas-kerja'], ['Laba rugi', '06-guru-laba-rugi'], ['Neraca', '07-guru-neraca'], ['Arus kas', '08-guru-arus-kas'],
       ['Sekolah dan kelas', '09-guru-sekolah-kelas'], ['Panduan', '10-guru-panduan']])
       await attempt(`guru ${size} ${label}`, async () => { await go(page, label); await shot(page, `${size}-${file}`) })
@@ -71,7 +81,7 @@ for (const size of ['desktop', 'hp']) {
       await go(page, 'Tugas dan penilaian'); await shot(page, `${size}-21-siswa-tugas`)
       await page.getByRole('button', { name: /^(Lihat|Kerjakan)$/ }).first().click(); await shot(page, `${size}-22-siswa-lembar-jawab`)
     })
-    for (const [label, file] of [['Jurnal', '23-siswa-jurnal'], ['Neraca saldo', '24-siswa-neraca-saldo'], ['Panduan', '25-siswa-panduan']])
+    for (const [label, file] of [['Jurnal umum', '23-siswa-jurnal'], ['Neraca saldo', '24-siswa-neraca-saldo'], ['Panduan', '25-siswa-panduan']])
       await attempt(`siswa ${size} ${label}`, async () => { await go(page, label); await shot(page, `${size}-${file}`) })
     await context.close()
   })
