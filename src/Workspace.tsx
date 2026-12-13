@@ -177,10 +177,10 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
 function DashboardCard({ title, description, action, onOpen }: {
   title: string; description: string; action: string; onOpen: () => void
 }) {
-  return <section className="panel stack">
+  return <section className="dash-card">
     <h2>{title}</h2>
     <p>{description}</p>
-    <div><button className="secondary" onClick={onOpen}>{action}</button></div>
+    <button className="secondary" onClick={onOpen}>{action}</button>
   </section>
 }
 
@@ -333,6 +333,8 @@ export function Workspace({ user }: { user: string }) {
         {!current && canOpenSchool && schools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
           'Start by creating a company together with your school name. Then create classes under Schools and classes and share the class code with students.')}</p>
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
+        {current && <CommandCentre key={currentId} company={currentId} onNavigate={target => setSection(target)}/>}
+        <div className="dash-grid">
         {schools.length > 0 && <DashboardCard
           title={t('Dashboard sekolah', 'School dashboard')}
           description={t(`Anda mengelola ${schools.length} sekolah. Kelola kelas dan ruang praktik siswa dari halaman sekolah.`,
@@ -358,7 +360,7 @@ export function Workspace({ user }: { user: string }) {
             setSelected(practice.id)
             setSection('journal')
           }}/>}
-        {current && <CommandCentre key={currentId} company={currentId} onNavigate={target => setSection(target)}/>}
+        </div>
       </div>}
       {!loading && section === 'company' && <CompanyWizard schools={schools} onCreated={id => { setSelected(id); refresh() }} onNavigate={target => setSection(target)}/>}
       {!loading && section === 'companyinfo' && (current
