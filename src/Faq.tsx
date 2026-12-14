@@ -99,16 +99,16 @@ export function FaqPanel({ staff }: { staff: boolean }) {
   }
 
   if (!open) return <div className="kas-fab-wrap">
-    <span className="kas-fab-bubble" aria-hidden="true">Bisa catat cepat &amp; tanya kas!</span>
+    <span className="kas-fab-bubble" aria-hidden="true">Tanyakan apa saja soal KAS!</span>
     <button className="kas-fab" onClick={() => setOpen(true)} aria-label={t('Buka Asisten KAS', 'Open KAS Assistant')}>
       <span className="kas-fab-avatar"><RobotIcon/></span>
-      <span className="kas-fab-text"><strong><span className="kas-fab-emoji" aria-hidden="true">🤖</span>Asisten KAS</strong><small>Tanya Wayan Ai</small></span>
+      <span className="kas-fab-text"><strong><span className="kas-fab-emoji" aria-hidden="true">🤖</span>Asisten KAS</strong><small>Tanya Pak Tewe</small></span>
     </button>
   </div>
   const chips = (list: FaqItem[]) => <div className="faq-chips">{list.map(item =>
     <button key={item.q} className="chip" onClick={() => showItem(item)}>{item.q}</button>)}</div>
   return <section className="assistant-panel faq-panel" aria-label={t('FAQ KAS', 'KAS FAQ')}>
-    <header><div><strong>{t('🤖 Asisten KAS', '🤖 KAS Assistant')}</strong><small>Tanya Wayan Ai</small></div>
+    <header><div><strong>{t('🤖 Asisten KAS', '🤖 KAS Assistant')}</strong><small>Tanya Pak Tewe</small></div>
       <div className="assistant-actions">{msgs.length > 0 && <button className="link-button" onClick={() => setMsgs([])}>{t('Mulai baru', 'New chat')}</button>}
         <button className="icon-button" onClick={() => setOpen(false)} aria-label={t('Tutup', 'Close')}><X size={18}/></button></div></header>
     <div className="assistant-log" aria-live="polite">
