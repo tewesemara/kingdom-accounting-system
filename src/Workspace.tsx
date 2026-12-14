@@ -12,6 +12,7 @@ import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { ClassMaterials } from './ClassMaterials'
+import { AssistantChat } from './AssistantChat'
 import { nisKey, roleKey } from './Auth'
 import { JoinSchool, SchoolTeachers } from './Approvals'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
@@ -381,5 +382,6 @@ export function Workspace({ user }: { user: string }) {
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
         : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat perusahaan baru.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>)}
     </main>
+    {staffRole && profile.approval === 'approved' && <AssistantChat/>}
   </div>
 }

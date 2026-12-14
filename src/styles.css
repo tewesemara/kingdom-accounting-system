@@ -434,3 +434,22 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .role-option:focus-within{outline:2px solid #23558c;outline-offset:2px}
 @media (max-width:520px){.role-choice{grid-template-columns:1fr}}
 .role-option svg{width:22px;height:22px;flex:none;margin-top:.1rem;color:#23558c}
+/* Asisten KAS (chat Claude untuk guru) */
+.assistant-fab{position:fixed;right:1.2rem;bottom:1.2rem;z-index:40;border-radius:999px;box-shadow:0 6px 20px #0b3a7840;padding:.7rem 1.1rem}
+.assistant-panel{position:fixed;right:1.2rem;bottom:1.2rem;z-index:40;width:min(420px,calc(100vw - 2rem));height:min(620px,calc(100vh - 2.4rem));display:grid;grid-template-rows:auto 1fr auto;background:white;border:1px solid var(--border);border-radius:16px;box-shadow:0 12px 40px #0b3a7838;overflow:hidden}
+.assistant-panel header{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.75rem .9rem;background:linear-gradient(120deg,var(--navy),var(--blue));color:white}
+.assistant-panel header div:first-child{display:grid}
+.assistant-panel header small{opacity:.8;font-size:.75rem}
+.assistant-panel .assistant-actions{display:flex;align-items:center;gap:.4rem}
+.assistant-panel .assistant-actions .link-button{color:white}
+.assistant-panel .icon-button{min-height:34px;padding:.3rem .5rem}
+.assistant-log{overflow-y:auto;padding:.9rem;display:flex;flex-direction:column;gap:.6rem;background:#f6fafd}
+.assistant-intro{display:grid;gap:.5rem;justify-items:start}
+.assistant-intro .chip{text-align:left;height:auto;min-height:36px;padding:.45rem .8rem}
+.assistant-msg{margin:0;padding:.6rem .8rem;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;max-width:92%;font-size:.92rem}
+.assistant-msg.user{align-self:flex-end;background:var(--blue);color:white;border-bottom-right-radius:4px}
+.assistant-msg.assistant{align-self:flex-start;background:white;border:1px solid var(--border);border-bottom-left-radius:4px}
+.assistant-msg.error{align-self:stretch;background:#fdecec;color:#8a1c1c;border:1px solid #f3c1c1}
+.assistant-panel form{display:flex;gap:.5rem;padding:.7rem;border-top:1px solid var(--border)}
+.assistant-panel textarea{flex:1;resize:none;padding:.55rem .7rem;border:1px solid #c9d3e2;border-radius:8px;font:inherit;font-size:.95rem}
+@media print{.assistant-fab,.assistant-panel{display:none}}
