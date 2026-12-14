@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite'
 
 // Ganti nama dan hapus sekolah: hanya pemilik sekolah atau admin KAS; hapus hanya bila belum ada kelas.
 const db = new PGlite()
-const admin = '00000000-0000-4000-a960-000000000001', lain = '00000000-0000-4000-a960-000000000002', owner = '00000000-0000-4000-a960-000000000003'
+const murid = '00000000-0000-4000-a960-000000000004', admin = '00000000-0000-4000-a960-000000000001', lain = '00000000-0000-4000-a960-000000000002', owner = '00000000-0000-4000-a960-000000000003'
 const rows = async (query, args) => (await db.query(query, args)).rows
 const scalar = async (query, args) => Object.values((await rows(query, args))[0])[0]
 async function acting(id) {
@@ -29,7 +29,7 @@ before(async () => {
   const directory = new URL('../supabase/migrations/', import.meta.url)
   for (const f of (await readdir(directory)).sort()) await db.exec(await readFile(new URL(f, directory), 'utf8'))
   await db.exec("create or replace function kas_private.can_open_school() returns boolean language sql as 'select true'")
-  for (const [id, name, email] of [[admin, 'Admin', 'admin@example.test'], [lain, 'Lain', 'lain@example.test'], [owner, 'Owner', 'owner@example.test']])
+  for (const [id, name, email] of [[murid, 'Murid', 'murid@example.test'], [admin, 'Admin', 'admin@example.test'], [lain, 'Lain', 'lain@example.test'], [owner, 'Owner', 'owner@example.test']])
     await db.query("insert into auth.users(id,raw_user_meta_data,email,email_confirmed_at) values($1,jsonb_build_object('display_name',$2::text),$3,now())", [id, name, email])
   await db.query('insert into kas_private.platform_admins(user_id) values($1)', [owner])
 })
@@ -78,4 +78,39 @@ test('owner KAS bisa menghapus sekolah orang lain', async () => {
   await db.query('select kas_school_delete($1)', [school])
   await db.exec('reset role')
   assert.equal(Number(await scalar('select count(*) from schools')), 0)
+})
+
+test('guru menghapus kelas: tugas, nilai, murid, dan perusahaan latihan ikut terhapus; lalu sekolah bisa dihapus', async () => {
+  await acting(admin)
+  await scalar("select kas_company_file('UD Tiga','service',2026,null,'SMK Tiga','','','','')")
+  const school = await scalar('select id from schools limit 1')
+  const classroom = await scalar("select kas_class_by_email($1,'','XI AKL 2')", [school])
+  const code = await scalar('select code from class_codes where class_id=$1', [classroom])
+  await db.query("select kas_material_add($1,'Dagang','trading',2026,'UD Dagang',true)", [classroom])
+  const item = { kind: 'case', prompt: 'Setor modal', tx_date: '2026-01-02', points: '10', answer: {
+    lines: [{ account_code: '1-1100', debit: '100', credit: '0' }, { account_code: '3-1000', debit: '0', credit: '100' }] } }
+  const assignment = await scalar("select kas_assignment_save(null,$1,'Tugas 1','',null,0,$2)", [classroom, JSON.stringify([item])])
+  await db.query("select kas_assignment_status($1,'published')", [assignment])
+  await acting(murid)
+  await rows('select * from kas_join_class($1)', [code])
+  await db.query('select kas_answer_submit($1,$2)', [assignment, JSON.stringify({ 1: { lines: item.answer.lines } })])
+  await db.exec('reset role')
+  assert.equal(Number(await scalar('select count(*) from companies where practice_class=$1', [classroom])), 2)
+  assert.equal(Number(await scalar('select count(*) from submissions')), 1)
+  await acting(lain)
+  await assert.rejects(db.query('select kas_class_delete($1)', [classroom]), /not_allowed/)
+  await acting(murid)
+  await assert.rejects(db.query('select kas_class_delete($1)', [classroom]), /not_allowed/)
+  await acting(admin)
+  await assert.rejects(db.query('select kas_school_delete($1)', [school]), /school_has_classes/)
+  await db.query('select kas_class_delete($1)', [classroom])
+  await db.exec('reset role')
+  for (const table of ['classes', 'students', 'assignments', 'submissions', 'class_codes', 'class_materials'])
+    assert.equal(Number(await scalar(`select count(*) from ${table}`)), 0, table)
+  assert.equal(Number(await scalar('select count(*) from companies where practice_class is not null')), 0)
+  assert.equal(Number(await scalar('select count(*) from profiles where id=$1', [murid])), 1, 'akun murid tetap ada')
+  await acting(admin)
+  await db.query('select kas_school_delete($1)', [school])
+  await db.exec('reset role')
+  assert.equal(Number(await scalar('select count(*) from companies')), 0)
 })

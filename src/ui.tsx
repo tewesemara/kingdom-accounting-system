@@ -69,7 +69,7 @@ export function errorText(t: (id: string, en: string) => string, message: string
     user_has_data: t('Akun ini sudah memiliki data akuntansi atau keanggotaan, jadi tidak dapat dihapus.', 'This account has accounting data or memberships and cannot be deleted.'),
     approval_required: t('Akun Anda belum disetujui untuk membuat sekolah. Tunggu persetujuan owner KAS atau admin sekolah.', 'Your account is not yet approved to create a school. Wait for approval by the KAS owner or a school admin.'),
     invalid_input: t('Data yang dimasukkan tidak valid.', 'The entered data is invalid.'),
-    school_has_classes: t('Sekolah yang sudah punya kelas tidak bisa dihapus. Ganti namanya saja bila perlu.', 'A school that has classes cannot be deleted. Rename it instead if needed.'),
+    school_has_classes: t('Sekolah ini masih punya kelas. Hapus kelasnya dulu, lalu hapus sekolahnya.', 'This school still has classes. Delete them first, then delete the school.'),
     user_not_found: t('Pengguna dengan email atau ID tersebut belum terdaftar di KAS.', 'No registered KAS user has that email or ID.'),
     invalid_item: t('Ada soal yang belum lengkap: periksa teks soal, poin, pilihan, kunci jawaban, dan keseimbangan jurnal kunci.', 'A question is incomplete: check the prompt, points, options, answer key, and that key journals balance.'),
     assignment_locked: t('Tugas yang sudah diterbitkan tidak dapat diubah.', 'A published assignment can no longer be edited.'),

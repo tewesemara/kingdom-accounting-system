@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp, Trash2 } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
@@ -87,7 +87,7 @@ function SchoolManage({ schools, classes, refresh }: { schools: School[]; classe
   async function remove(school: School) {
     setError('')
     if (classes.some(c => c.school_id === school.id)) {
-      setError(t(`Sekolah ${school.name} sudah punya kelas, jadi tidak bisa dihapus. Ganti namanya saja bila perlu.`, `${school.name} already has classes, so it cannot be deleted. Rename it instead if needed.`)); return
+      setError(t(`Sekolah ${school.name} masih punya kelas. Hapus kelasnya dulu (ikon tempat sampah di tabel kelas), lalu hapus sekolahnya.`, `${school.name} still has classes. Delete them first (trash icon in the class table), then delete the school.`)); return
     }
     if (!window.confirm(t(`Hapus sekolah "${school.name}" secara permanen? Perusahaan contoh milik sekolah ini beserta jurnalnya ikut terhapus dan tidak bisa dikembalikan.`,
       `Permanently delete "${school.name}"? Its sample companies and their journals are deleted too and cannot be restored.`))) return
@@ -105,7 +105,7 @@ function SchoolManage({ schools, classes, refresh }: { schools: School[]; classe
         </div></ActionForm>
         <div><button type="button" className="secondary danger" onClick={() => void remove(school)}>{t('Hapus sekolah', 'Delete school')} {school.name}</button></div>
       </div>)}
-      <p className="muted">{t('Sekolah hanya bisa dihapus bila belum punya kelas. Perusahaan contoh milik sekolah ikut terhapus.', 'A school can only be deleted when it has no classes. Its sample companies are deleted too.')}</p>
+      <p className="muted">{t('Sekolah hanya bisa dihapus bila tidak punya kelas lagi. Perusahaan contoh milik sekolah ikut terhapus.', 'A school can only be deleted once it has no classes. Its sample companies are deleted too.')}</p>
       {error && <Notice error>{error}</Notice>}
     </div>
   </details>
@@ -134,11 +134,23 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
     })
     return () => { live = false }
   }, [db, classes])
+  const [classError, setClassError] = useState('')
+  async function removeClass(room: Classroom) {
+    setClassError('')
+    if (!window.confirm(t(`Hapus kelas "${room.name}" secara permanen? Semua tugas dan nilai, daftar murid, kode kelas, materi, dan perusahaan latihan murid di kelas ini ikut terhapus dan tidak bisa dikembalikan. Akun murid tetap ada.`,
+      `Permanently delete class "${room.name}"? All its assignments and grades, student list, class code, materials and student practice companies are deleted and cannot be restored. Student accounts remain.`))) return
+    const r = await db.rpc('kas_class_delete', { classroom: room.id })
+    if (r.error) setClassError(errorText(t, r.error.message)); else refresh()
+  }
   const teacherOf = (room: Classroom) => room.teacher_id === user ? t('Saya', 'Me')
     : teachers[room.id] ? `${teachers[room.id].name} (${teachers[room.id].email})` : '—'
   return <section className="panel stack">
-    <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('Guru','Teacher')]}
-      rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', teacherOf(room)] }))}/>
+    <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('Guru','Teacher'),'']}
+      rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', teacherOf(room),
+        manageable.some(m => m.id === room.id)
+          ? <button className="icon-button danger" title={t('Hapus kelas', 'Delete class')} aria-label={t('Hapus kelas ', 'Delete class ') + room.name} onClick={() => void removeClass(room)}><Trash2 size={15}/></button>
+          : ''] }))}/>
+    {classError && <Notice error>{classError}</Notice>}
     {manageable.length > 0 && <ClassCodes classes={manageable} templateNames={templateNames}/>}
     {manageable.length > 0 && <ClassMaterials classes={manageable} templateNames={templateNames}/>}
     <SchoolTeachers schools={schools}/>
