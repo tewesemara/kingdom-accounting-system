@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Session } from '@supabase/supabase-js'
-import { Globe, LogOut, ShieldCheck } from 'lucide-react'
+import { ChevronDown, Globe, LogOut, ShieldCheck } from 'lucide-react'
 import { Auth } from './Auth'
 import { OwnerHome, OwnerLogin, isOwnerRoute, navigateTo, ownerPath } from './OwnerGate'
 import { Workspace } from './Workspace'
 import { captureInviteCode, pendingInviteCode } from './ClassCode'
 import { supabase } from './data'
-import { Brand, Language, Notice, OfflineBanner } from './ui'
+import { Brand, Language, Notice, OfflineBanner, TopbarDecor } from './ui'
 import './styles.css'
 
 captureInviteCode()
@@ -54,16 +54,18 @@ function App() {
   }, [])
   return <Language.Provider value={language}>
     <OfflineBanner/>
-    <header className="topbar"><Brand/><div className="top-actions">
-      <label className="language"><Globe size={17}/><select aria-label={t('Bahasa','Language')} value={language} onChange={e => setLanguage(e.target.value as 'id' | 'en')}>
+    <header className="topbar"><TopbarDecor/><Brand/>
+    <div className="topbar-status" aria-hidden="true">SYSTEM OK<span>•</span>CLOUD SYNCED</div>
+    <div className="top-actions">
+      <label className="language hud-frame"><Globe size={19}/><select aria-label={t('Bahasa','Language')} value={language} onChange={e => setLanguage(e.target.value as 'id' | 'en')}>
         <option value="id">Indonesia</option><option value="en">English</option>
-      </select></label>
-      {session && !recovery && admin && !owner && <a className="secondary" href={ownerPath} onClick={e => { e.preventDefault(); navigateTo(ownerPath) }}><ShieldCheck size={16}/>{t('Konsol Owner','Owner console')}</a>}
-      {session && <button className="secondary" onClick={async () => {
+      </select><ChevronDown className="language-chevron" size={16} aria-hidden="true"/></label>
+      {session && !recovery && admin && !owner && <a className="secondary owner-button" href={ownerPath} title={t('Konsol Owner','Owner console')} onClick={e => { e.preventDefault(); navigateTo(ownerPath) }}><ShieldCheck size={18}/><span className="top-label">{t('Konsol Owner','Owner console')}</span></a>}
+      {session && <button className="secondary logout-button" title={t('Keluar','Sign out')} onClick={async () => {
         await supabase!.rpc('kas_log_activity', { event_name: 'logout' }).then(() => undefined, () => undefined)
         const result = await supabase!.auth.signOut({ scope: 'local' })
         setError(result.error?.message ?? '')
-      }}><LogOut size={16}/>{t('Keluar','Sign out')}</button>}
+      }}><LogOut size={18}/><span className="top-label">{t('Keluar','Sign out')}</span></button>}
     </div></header>
     {error && <Notice error>{error}</Notice>}
     {loading ? <main className="auth-wrap" role="status">{t('Memuat…','Loading…')}</main>

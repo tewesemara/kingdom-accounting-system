@@ -7,7 +7,31 @@ export function useT() {
   return (id: string, en: string) => language === 'id' ? id : en
 }
 export function Brand() {
-  return <div className="brand"><img className="brand-logo" src={`${import.meta.env.BASE_URL}kas-logo.png`} alt="" width={58} height={58}/><span>Kingdom<small>ACCOUNTING SYSTEM</small></span></div>
+  return <div className="brand"><img className="brand-logo" src={`${import.meta.env.BASE_URL}kas-logo.png`} alt="" width={58} height={58}/><span className="brand-text"><b>Kingdom</b><small>ACCOUNTING SYSTEM<i className="brand-version">V2.0</i></small></span></div>
+}
+// Hiasan bilah atas bergaya panel sci-fi (garis cahaya atas dan bawah tengah). Murni dekorasi.
+export function TopbarDecor() {
+  return <svg className="topbar-decor" viewBox="0 0 640 116" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="tb-fade" x1="0" x2="1"><stop offset="0" stopColor="#3fc4ff" stopOpacity="0"/><stop offset=".5" stopColor="#5fd6ff"/><stop offset="1" stopColor="#3fc4ff" stopOpacity="0"/></linearGradient>
+      <linearGradient id="tb-notch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#10345f"/><stop offset="1" stopColor="#0a2444"/></linearGradient>
+      <filter id="tb-glow" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <path d="M150 0 L180 30 L460 30 L490 0 Z" fill="url(#tb-notch)"/>
+    <path d="M150 0 L180 30 L460 30 L490 0" fill="none" stroke="#2f8fd6" strokeWidth="1.4"/>
+    <path d="M205 29 L435 29" stroke="url(#tb-fade)" strokeWidth="2.4" filter="url(#tb-glow)"/>
+    <g stroke="#2a74b3" strokeWidth="1.2" fill="none"><path d="M6 21 H95 L104 27 H112"/><path d="M634 21 H545 L528 27"/></g>
+    <g fill="#3a86c4"><circle cx="6" cy="21" r="2.6"/><circle cx="634" cy="21" r="2.6"/></g>
+    <circle cx="110" cy="27" r="2.6" fill="none" stroke="#3a86c4" strokeWidth="1.1"/>
+    <g fill="#4fd0ff" filter="url(#tb-glow)"><path d="M120 18 h9 l8 8 h-9 z"/><path d="M131 18 h4 l8 8 h-4 z"/><path d="M500 26 h9 l8 -8 h-9 z"/><path d="M512 26 h5 l8 -8 h-5 z"/><path d="M521 26 h3 l8 -8 h-3 z" opacity=".6"/></g>
+    <path d="M165 116 L190 88 L450 88 L475 116 Z" fill="url(#tb-notch)"/>
+    <path d="M165 116 L190 88 L450 88 L475 116" fill="none" stroke="#2f8fd6" strokeWidth="1.4"/>
+    <path d="M215 89 L425 89" stroke="url(#tb-fade)" strokeWidth="1.6" opacity=".7"/>
+    <g stroke="#2a74b3" strokeWidth="1.2" fill="none"><path d="M6 105 H70 L78 100 H100"/><path d="M634 105 H580 L560 100 H540"/></g>
+    <g fill="#3a86c4"><circle cx="6" cy="105" r="2.6"/><circle cx="634" cy="105" r="2.6"/></g>
+    <g fill="#4fd0ff" filter="url(#tb-glow)"><path d="M106 105 h6 l6 -6 h-6 z" opacity=".5"/><path d="M116 105 h6 l6 -6 h-6 z" opacity=".7"/><path d="M126 105 h6 l6 -6 h-6 z"/><path d="M136 105 h6 l6 -6 h-6 z"/><path d="M146 105 h6 l6 -6 h-6 z"/>
+      <path d="M494 99 h6 l6 6 h-6 z"/><path d="M504 99 h6 l6 6 h-6 z"/><path d="M514 99 h6 l6 6 h-6 z" opacity=".7"/><path d="M524 99 h6 l6 6 h-6 z" opacity=".5"/></g>
+  </svg>
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field">{label}{children}</label>

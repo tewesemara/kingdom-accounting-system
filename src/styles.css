@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-:root{font-family:Inter,system-ui,sans-serif;color:#13233d;background:#f2f6fc;--navy:#0b3a78;--blue:#1d5fc4;--sky:#e8f1fd;--ink:#13233d;--gold:#9fd0ff;--border:#d6e1f0}
+:root{font-family:Inter,system-ui,sans-serif;color:#13233d;background:#f2f6fc;--navy:#0b3a78;--blue:#1d5fc4;--sky:#e8f1fd;--ink:#13233d;--gold:#9fd0ff;--border:#d6e1f0;--topbar-h:118px}
 body{background:#f2f6fc}
 body{margin:0;min-width:320px}
 button,summary,select{cursor:pointer}
@@ -10,14 +10,7 @@ button:disabled{opacity:.45}
 h1,h2,p{margin:0}
 h1{font-size:clamp(1.75rem,4vw,2.65rem);font-weight:760;letter-spacing:-.045em;line-height:1.09}
 h2{font-size:1.25rem;font-weight:730;letter-spacing:-.02em}
-.topbar{min-height:75px;padding:.7rem clamp(.8rem,4vw,3.5rem);background:white;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:.6rem}
-.brand{display:flex;align-items:center;gap:.6rem;font-size:1.25rem;font-weight:760;line-height:1.05}
-.brand small{display:block;margin-top:.25rem;font-size:.58rem;letter-spacing:.11em}
-.brand-logo{width:58px;height:58px;object-fit:contain;flex:none}
-.brand{color:#13294b}
 .top-actions,.actions{display:flex;gap:.65rem;flex-wrap:wrap;align-items:center}
-.language{display:flex;gap:.25rem;align-items:center}
-.language select{padding:.42rem;font-size:.875rem}
 .landing{max-width:1260px;margin:auto;padding:clamp(.8rem,4vw,3rem)}
 .hero{display:grid;grid-template-columns:1.65fr 1fr;align-items:center;gap:1.5rem;padding:clamp(1.35rem,6vw,5rem);background:radial-gradient(ellipse at 90% 25%,#2f78d6,#0b3a78 60%);border-radius:24px;color:white}
 .hero h1{font-size:clamp(2rem,5.6vw,4.65rem);max-width:14ch}
@@ -55,7 +48,7 @@ input,select{max-width:100%;min-width:0;padding:.6rem .7rem;border:1px solid #c9
 .notice{display:flex;align-items:center;gap:.45rem;padding:.8rem;border-radius:8px;background:#eaf4ed;color:#174a2c;overflow-wrap:anywhere}
 .notice.error{background:#fff0ef;color:#852c27}
 .notice svg{flex:none}
-.workspace{display:grid;grid-template-columns:minmax(205px,244px) minmax(0,1fr);min-height:calc(100vh - 75px)}
+.workspace{display:grid;grid-template-columns:minmax(205px,244px) minmax(0,1fr);min-height:calc(100vh - var(--topbar-h))}
 .sidebar{background:var(--navy);color:#d9e4f3;padding:1.25rem .9rem}
 .sidebar .field{padding:0 .35rem 1rem}
 .sidebar nav{display:grid;gap:.3rem}
@@ -93,13 +86,10 @@ td.nowrap{white-space:nowrap}
 @media(max-width:500px){
   .editions{grid-template-columns:1fr}
   .table-scroll table{min-width:560px}
-  .topbar{min-height:60px;padding:.5rem .7rem}
-  .topbar .brand small{display:none}
   .top-actions{flex-wrap:nowrap}
   .journal-line{grid-template-columns:1fr 1fr auto}
   .journal-line .field:first-child{grid-column:1/-1}
   .top-actions{gap:.2rem}
-  .top-actions .secondary{padding:.4rem}
 }
 
 .edition-identity{display:flex;align-items:center;gap:.6rem;padding:.35rem .35rem 1rem;color:white}
@@ -208,7 +198,7 @@ td .link-button{white-space:nowrap}
 .editions.roles{grid-template-columns:repeat(3,minmax(0,1fr))}
 .landing-footer{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center}
 a.secondary{text-decoration:none;color:inherit}
-.owner-login{min-height:calc(100vh - 75px);display:grid;place-items:center;padding:2rem 1rem;background:radial-gradient(ellipse at 80% 10%,#2f78d6,#0b3a78 55%,#071f44)}
+.owner-login{min-height:calc(100vh - var(--topbar-h));display:grid;place-items:center;padding:2rem 1rem;background:radial-gradient(ellipse at 80% 10%,#2f78d6,#0b3a78 55%,#071f44)}
 .owner-login-card{width:min(430px,100%);background:white;border-radius:18px;padding:clamp(1.3rem,4vw,2.2rem);display:grid;gap:1rem;box-shadow:0 20px 60px #0007}
 .owner-login-card .eyebrow{color:var(--blue);margin:0}
 .owner-login-card h1{font-size:clamp(1.6rem,4vw,2.1rem)}
@@ -472,3 +462,105 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .kas-fab-text strong{font-size:.8rem;font-weight:600;letter-spacing:.01em}
 .kas-fab-text small{font-size:.64rem;opacity:.92;font-weight:400}
 @media print{.assistant-fab,.assistant-panel,.kas-fab-wrap{display:none}}
+
+/* ===== Bilah atas bergaya panel sci-fi (biru tua, garis cahaya, pola heksagon) ===== */
+.topbar{position:relative;isolation:isolate;overflow:hidden;min-height:var(--topbar-h);padding:.7rem clamp(.8rem,4vw,3.5rem);display:flex;align-items:center;justify-content:space-between;gap:.8rem;color:white;
+  background:
+    radial-gradient(ellipse 38% 90% at 50% 0%,#1b4a7d88,transparent 70%),
+    radial-gradient(ellipse 30% 120% at 8% 50%,#123a6655,transparent 70%),
+    linear-gradient(180deg,#0b2546 0%,#08203d 55%,#061a33 100%);
+  border-bottom:3px solid #2bb3f0;box-shadow:0 2px 0 #0f5f96,0 4px 18px #27b4f580}
+.topbar::before{content:"";position:absolute;inset:0 0 0 auto;width:min(46%,640px);z-index:-1;opacity:.55;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72.75' viewBox='0 0 42 72.75'%3E%3Cg fill='none' stroke='%232a5f93' stroke-width='1'%3E%3Cpath d='M21 0 L42 12.12 L42 36.37 L21 48.5 L0 36.37 L0 12.12 Z'/%3E%3Cpath d='M21 48.5 V72.75'/%3E%3C/g%3E%3C/svg%3E");
+  background-size:42px 72.75px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%,#000 80%,transparent);mask-image:linear-gradient(90deg,transparent,#000 45%,#000 80%,transparent)}
+.topbar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;z-index:-1;pointer-events:none;background:linear-gradient(90deg,transparent,#7fe3ff 30%,#b8f1ff 50%,#7fe3ff 70%,transparent);opacity:.65}
+.topbar-decor{position:absolute;left:50%;top:0;width:640px;height:var(--topbar-h);transform:translateX(-50%);z-index:-1;pointer-events:none}
+.topbar-status{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);font-size:.8rem;font-weight:500;letter-spacing:.02em;color:#9cc4ea;white-space:nowrap;pointer-events:none;display:flex;gap:.45rem}
+.topbar-status span{color:#6fa6d6}
+
+.brand{display:flex;align-items:center;gap:.8rem;line-height:1;color:white;min-width:0}
+.brand-logo{width:86px;height:86px;object-fit:contain;flex:none;filter:drop-shadow(0 0 8px #3fb6ff66)}
+.brand-text{display:flex;flex-direction:column;min-width:0}
+.brand-text b{font-size:2.55rem;font-weight:800;letter-spacing:-.02em;color:#fff;text-shadow:0 0 14px #ffe7a833,0 2px 0 #0004}
+.brand-text small{display:flex;align-items:center;gap:.7rem;margin-top:.3rem;font-size:1.05rem;font-weight:650;letter-spacing:.01em;color:#4fb2ff;white-space:nowrap}
+.brand-version{font-style:normal;font-size:.62rem;font-weight:700;letter-spacing:.04em;color:#c4d6ec;border:1.5px solid #5d7fa6;border-radius:5px;padding:.16rem .38rem;background:#0b2547}
+
+.top-actions{gap:1rem;flex-wrap:nowrap;position:relative}
+.topbar .secondary{white-space:nowrap;min-height:50px;border-radius:9px;font-size:1.05rem;font-weight:700;padding:.6rem 1.05rem;gap:.55rem;color:white;text-decoration:none;position:relative}
+
+/* Pemilih bahasa: kapsul gelap dalam bingkai HUD */
+.language{position:relative;display:flex;align-items:center;gap:.55rem;min-height:50px;padding:0 2.3rem 0 .95rem;border-radius:9px;color:#d7e9fb;
+  background:linear-gradient(180deg,#123660,#0c2849);border:1px solid #3b78b4;box-shadow:inset 0 0 12px #2f8ad633}
+.language select{appearance:none;-webkit-appearance:none;background:transparent;border:0;color:#fff;font-size:1.05rem;font-weight:500;padding:.5rem 0;outline:none}
+.language select:focus-visible{outline:none}
+.language:focus-within{box-shadow:0 0 0 3px #4fb2ff,inset 0 0 12px #2f8ad633}
+.language option{color:#13233d;background:white}
+.language-chevron{position:absolute;right:.8rem;pointer-events:none;color:#cfe3f7}
+.hud-frame::before{content:"";position:absolute;inset:-7px;border:1px solid #24507d;border-radius:12px;pointer-events:none;box-shadow:inset 0 0 8px #1d4a7a55}
+.hud-frame::after{content:"";position:absolute;left:18%;right:18%;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#59cfff,transparent);box-shadow:0 0 8px #48c6ff;pointer-events:none}
+
+/* Konsol Owner: bingkai cyan bercahaya, teks emas, titik hijau */
+.topbar .owner-button{color:#f6c34c;background:linear-gradient(180deg,#0f3352,#0a2740);border:2px solid #42dbe9;
+  box-shadow:0 0 0 5px #0a2440,0 0 0 6.5px #2aa7c4,0 0 14px 4px #33d4e866,inset 0 0 14px #2fd0e53d;text-shadow:0 0 8px #f6c34c55;margin:0 .3rem}
+.topbar .owner-button svg{color:#f6c34c}
+.topbar .owner-button::before{content:"";position:absolute;left:20%;right:20%;top:-9px;bottom:-9px;pointer-events:none;filter:drop-shadow(0 0 4px #ffb52e);background:linear-gradient(90deg,transparent,#ffc34a,transparent) top/100% 2px no-repeat,linear-gradient(90deg,transparent,#ffc34a,transparent) bottom/100% 2px no-repeat}
+.topbar .owner-button::after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:#46ea74;box-shadow:0 0 6px #46ea74}
+.topbar .owner-button:hover{background:linear-gradient(180deg,#14405f,#0d2f4b)}
+
+/* Keluar: tombol gelap dengan aksen oranye */
+.topbar .logout-button{background:linear-gradient(180deg,#2a3a52,#1b2a3f);border:1px solid #4a607d;box-shadow:inset 0 1px 0 #ffffff14,0 2px 6px #0006}
+.topbar .logout-button svg{color:#ff8a3a}
+.topbar .logout-button::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#ff8a3a,transparent);box-shadow:0 0 8px #ff7a1f}
+.topbar .logout-button:hover{background:linear-gradient(180deg,#33465f,#223349)}
+
+/* Layar sedang: rapatkan, sembunyikan hiasan tengah bila sempit */
+@media(max-width:1180px){
+  .brand-logo{width:68px;height:68px}
+  .brand-text b{font-size:2rem}
+  .brand-text small{font-size:.86rem}
+  .topbar .secondary,.language select{font-size:.95rem}
+  .top-actions{gap:.75rem}
+}
+@media(max-width:1120px){
+  .topbar-decor,.topbar-status{display:none}
+}
+@media(max-width:980px){
+  :root{--topbar-h:84px}
+  .topbar .owner-button::before{display:none}
+  .topbar-decor,.topbar-status{display:none}
+  .hud-frame::before{display:none}
+  .topbar .owner-button{box-shadow:0 0 10px 2px #33d4e855,inset 0 0 10px #2fd0e53d}
+}
+/* HP */
+@media(max-width:860px){
+  .brand-version{display:none}
+  .topbar .secondary,.language select{font-size:.9rem}
+  .topbar .secondary{padding:.55rem .8rem}
+}
+@media(max-width:780px){
+  .top-label{display:none}
+  .brand-text small{font-size:.78rem}
+}
+@media(max-width:640px){
+  :root{--topbar-h:64px}
+  .topbar{padding:.45rem .6rem;gap:.4rem}
+  .topbar::before{width:70%}
+  .brand{gap:.4rem}
+  .brand-logo{width:46px;height:46px}
+  .brand-text b{font-size:1.35rem}
+  .brand-text small{display:none}
+  .top-actions{gap:.4rem}
+  .top-label{display:none}
+  .topbar .secondary{min-height:40px;padding:.45rem .6rem;margin:0}
+  .topbar .owner-button::after{top:4px;right:4px;width:6px;height:6px}
+  .language{min-height:40px;padding:0 1.7rem 0 .55rem;gap:.3rem}
+  .language select{font-size:.88rem;max-width:5.4rem}
+  .language-chevron{right:.45rem}
+}
+@media(max-width:380px){
+  .language svg:first-child{display:none}
+  .brand-text b{font-size:1.15rem}
+}
+@media(max-width:350px){
+  .brand-text{display:none}
+}
