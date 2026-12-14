@@ -79,6 +79,38 @@ const enrollStatus: Record<string, [string, string]> = {
   invalid_email: ['Format email salah', 'Invalid email'],
   error: ['Gagal', 'Failed'],
 }
+// Ganti nama atau hapus sekolah milik admin sekolah ini. Hapus hanya bila sekolah belum punya kelas.
+function SchoolManage({ schools, classes, refresh }: { schools: School[]; classes: Classroom[]; refresh: () => void }) {
+  const db = supabase!
+  const t = useT()
+  const [error, setError] = useState('')
+  async function remove(school: School) {
+    setError('')
+    if (classes.some(c => c.school_id === school.id)) {
+      setError(t(`Sekolah ${school.name} sudah punya kelas, jadi tidak bisa dihapus. Ganti namanya saja bila perlu.`, `${school.name} already has classes, so it cannot be deleted. Rename it instead if needed.`)); return
+    }
+    if (!window.confirm(t(`Hapus sekolah "${school.name}" secara permanen? Perusahaan contoh milik sekolah ini beserta jurnalnya ikut terhapus dan tidak bisa dikembalikan.`,
+      `Permanently delete "${school.name}"? Its sample companies and their journals are deleted too and cannot be restored.`))) return
+    const r = await db.rpc('kas_school_delete', { school: school.id })
+    if (r.error) setError(errorText(t, r.error.message)); else refresh()
+  }
+  return <details><summary>{t('Ganti nama atau hapus sekolah', 'Rename or delete a school')}</summary>
+    <div className="stack">
+      {schools.map(school => <div key={school.id} className="stack">
+        <ActionForm label={t('Simpan nama', 'Save name')} onSubmit={async form => {
+          unwrap(await db.rpc('kas_school_rename', { school: school.id, new_name: get(form, 'name') }))
+          refresh()
+        }}><div className="fields">
+          <Field label={t('Nama sekolah', 'School name')}><input name="name" required maxLength={120} defaultValue={school.name}/></Field>
+        </div></ActionForm>
+        <div><button type="button" className="secondary danger" onClick={() => void remove(school)}>{t('Hapus sekolah', 'Delete school')} {school.name}</button></div>
+      </div>)}
+      <p className="muted">{t('Sekolah hanya bisa dihapus bila belum punya kelas. Perusahaan contoh milik sekolah ikut terhapus.', 'A school can only be deleted when it has no classes. Its sample companies are deleted too.')}</p>
+      {error && <Notice error>{error}</Notice>}
+    </div>
+  </details>
+}
+
 function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { user: string; schools: School[]; teachingSchools: School[]; classes: Classroom[]; refresh: () => void }) {
   const classSchools = [...schools, ...teachingSchools]
   const db = supabase!
@@ -110,6 +142,7 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
     {manageable.length > 0 && <ClassCodes classes={manageable} templateNames={templateNames}/>}
     {manageable.length > 0 && <ClassMaterials classes={manageable} templateNames={templateNames}/>}
     <SchoolTeachers schools={schools}/>
+    {schools.length > 0 && <SchoolManage schools={schools} classes={classes} refresh={refresh}/>}
     {classSchools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
       <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {
         const id = unwrap(await db.rpc('kas_class_by_email', { school: get(form,'school'), teacher_email: get(form,'teacher'), class_name: get(form,'name') }))
