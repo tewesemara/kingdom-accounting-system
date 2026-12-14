@@ -99,6 +99,8 @@ export function errorText(t: (id: string, en: string) => string, message: string
     return t('Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.', 'Cannot reach the server. Check your internet connection and try again.')
   if (/jwt expired|invalid jwt|refresh token|not authenticated/i.test(message))
     return t('Sesi login sudah berakhir. Silakan keluar lalu masuk kembali.', 'Your session has expired. Please sign out and sign in again.')
+  if (/classes_school_id_name_key/i.test(message))
+    return t('Kelas dengan nama ini sudah ada di sekolah tersebut. Pakai nama lain (mis. X AKL 2) atau buka kelas yang sudah ada di tabel kelas.', 'A class with this name already exists in that school. Use another name or open the existing class in the class table.')
   if (/duplicate key|already exists|unique constraint/i.test(message))
     return t('Data dengan kode atau nama yang sama sudah ada. Gunakan kode lain.', 'An item with the same code or name already exists. Use another code.')
   if (/violates foreign key|still referenced/i.test(message))
