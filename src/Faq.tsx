@@ -99,7 +99,6 @@ export function FaqPanel({ staff }: { staff: boolean }) {
   }
 
   if (!open) return <div className="kas-fab-wrap">
-    <span className="kas-fab-bubble" aria-hidden="true">Tanyakan apa saja soal KAS!</span>
     <button className="kas-fab" onClick={() => setOpen(true)} aria-label={t('Buka Asisten KAS', 'Open KAS Assistant')}>
       <span className="kas-fab-avatar"><RobotIcon/></span>
       <span className="kas-fab-text"><strong>Asisten KAS</strong><small>Tanya Pak Tewe</small></span>

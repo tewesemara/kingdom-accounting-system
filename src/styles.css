@@ -462,8 +462,6 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .faq-ai-tag{display:inline-flex;align-items:center;gap:.3rem;color:#6b4fbb;font-weight:700;font-size:.75rem}
 .faq-ai-link{display:inline-flex;align-items:center;gap:.3rem;justify-self:start;font-size:.8rem;min-height:28px;padding:0}
 .kas-fab-wrap{position:fixed;right:1rem;bottom:1rem;z-index:40;display:grid;justify-items:end;gap:.4rem}
-.kas-fab-bubble{position:relative;margin-right:.5rem;padding:.22rem .5rem;background:#fff;color:#14233c;border:1px solid #d6e2f0;border-radius:6px;box-shadow:0 3px 10px #0b3a7822;font-size:.66rem;font-weight:500;white-space:nowrap}
-.kas-fab-bubble::after{content:"";position:absolute;bottom:-4px;left:52%;width:7px;height:7px;background:#fff;border-right:1px solid #d6e2f0;border-bottom:1px solid #d6e2f0;transform:translateX(-50%) rotate(45deg)}
 .kas-fab{display:flex;align-items:center;gap:.35rem;min-height:0;padding:.2rem .75rem .2rem .25rem;border:1px solid #9fe0ff;border-radius:999px;cursor:pointer;color:#fff;text-align:left;
   background:linear-gradient(100deg,#1a4fb0 0%,#163f97 35%,#10508f 65%,#0b82a8 100%);
   box-shadow:0 0 0 2px #bfe9ff99,0 0 10px 2px #5fc8ff80,0 5px 12px #0b2a5c55,inset 0 1px 0 #ffffff40,inset 0 -3px 8px #0a2a6655;transition:transform .15s,box-shadow .15s}
