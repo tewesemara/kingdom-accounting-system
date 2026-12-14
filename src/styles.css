@@ -564,3 +564,55 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 @media(max-width:350px){
   .brand-text{display:none}
 }
+
+/* ===== Panel kiri futuristik, serasi dengan bilah atas ===== */
+.workspace[data-edition] .sidebar{position:relative;isolation:isolate;color:#cfe2f5;padding:1.2rem .85rem 2rem;
+  background:
+    radial-gradient(ellipse 120% 40% at 0% 0%,#1a4a7c55,transparent 70%),
+    linear-gradient(180deg,#0a2444 0%,#071d38 45%,#061629 100%);
+  border-right:1px solid #1d5a8f;box-shadow:inset -1px 0 0 #2bb3f055,4px 0 18px #27b4f522}
+.workspace[data-edition] .sidebar::before{content:"";position:absolute;inset:auto 0 0 0;height:260px;z-index:-1;opacity:.4;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72.75' viewBox='0 0 42 72.75'%3E%3Cg fill='none' stroke='%232a5f93' stroke-width='1'%3E%3Cpath d='M21 0 L42 12.12 L42 36.37 L21 48.5 L0 36.37 L0 12.12 Z'/%3E%3Cpath d='M21 48.5 V72.75'/%3E%3C/g%3E%3C/svg%3E");
+  background-size:42px 72.75px;-webkit-mask-image:linear-gradient(180deg,transparent,#000 70%);mask-image:linear-gradient(180deg,transparent,#000 70%)}
+.workspace[data-edition] .sidebar::after{content:"";position:absolute;top:0;bottom:0;right:-1px;width:2px;pointer-events:none;background:linear-gradient(180deg,#5fd6ff,#2bb3f055 35%,transparent 70%,#2bb3f055);box-shadow:0 0 8px #3fc4ff88}
+
+/* Judul edisi bergaya HUD */
+.workspace[data-edition] .edition-identity{position:relative;margin:0 .1rem 1rem;padding:.7rem .8rem;border:1px solid #24507d;border-radius:10px;
+  background:linear-gradient(180deg,#113460,#0b2647);box-shadow:inset 0 0 14px #2f8ad633;color:#fff;font-size:1.02rem;letter-spacing:.01em}
+.workspace[data-edition] .edition-identity svg{color:#f6c34c;filter:drop-shadow(0 0 5px #f6c34c88)}
+.workspace[data-edition] .edition-identity::after{content:"";position:absolute;left:15%;right:15%;bottom:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#59cfff,transparent);box-shadow:0 0 8px #48c6ff}
+
+/* Pemilih ruang praktik */
+.workspace[data-edition] .sidebar .field{color:#7fb6e6;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:0 .1rem 1.1rem}
+.workspace[data-edition] .sidebar .field select{background:#0c2849 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23cfe3f7' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right .7rem center;
+  appearance:none;-webkit-appearance:none;padding-right:2rem;color:#fff;border:1px solid #3b78b4;border-radius:9px;font-size:.92rem;text-transform:none;letter-spacing:0;box-shadow:inset 0 0 10px #2f8ad633}
+.workspace[data-edition] .sidebar .field select option{color:#13233d;background:#fff}
+
+/* Menu inti */
+.workspace[data-edition] .sidebar nav{gap:.4rem}
+.workspace[data-edition] .sidebar nav .nav-core{position:relative;color:#d7e8f8;border:1px solid #173f69;border-radius:9px;background:linear-gradient(180deg,#0e2c52cc,#0a2241cc);
+  transition:border-color .15s,box-shadow .15s,background .15s}
+.workspace[data-edition] .sidebar nav .nav-core svg:first-child{color:#5fc6ff;flex:none}
+.workspace[data-edition] .sidebar nav .nav-core:hover{background:linear-gradient(180deg,#14396a,#0e2c52);border-color:#2f84c4;box-shadow:0 0 10px #33b4f033;color:#fff}
+.workspace[data-edition] .sidebar nav .nav-core[aria-expanded=true],
+.workspace[data-edition] .sidebar nav .nav-core[data-active],
+.workspace[data-edition] .sidebar nav .nav-core[aria-current]{color:#fff;border-color:#42dbe9;background:linear-gradient(90deg,#14466f,#0e2f52);box-shadow:0 0 12px #33d4e844,inset 0 0 12px #2fd0e522}
+.workspace[data-edition] .sidebar nav .nav-core[data-active] svg:first-child,
+.workspace[data-edition] .sidebar nav .nav-core[aria-current] svg:first-child{color:#f6c34c;filter:drop-shadow(0 0 4px #f6c34c88)}
+.workspace[data-edition] .sidebar nav .nav-core[data-active]::before,
+.workspace[data-edition] .sidebar nav .nav-core[aria-current]::before{content:"";position:absolute;left:-1px;top:20%;bottom:20%;width:3px;border-radius:3px;background:#5fe3ff;box-shadow:0 0 8px #5fe3ff}
+.workspace[data-edition] .sidebar nav .nav-core[aria-expanded=true]:not([data-active]) svg:first-child{color:#8fe6ff}
+
+/* Submenu: garis cahaya dengan titik penanda */
+.workspace[data-edition] .nav-sub{margin:.15rem 0 .45rem 1.15rem;padding-left:.7rem;gap:.08rem;border-left:1px solid #2a77b5;box-shadow:-1px 0 6px -2px #3fc4ff88}
+.workspace[data-edition] .sidebar nav .nav-sub button{position:relative;color:#b7d2ea;background:transparent;border:1px solid transparent;border-radius:7px}
+.workspace[data-edition] .sidebar nav .nav-sub button::before{content:"";position:absolute;left:-.98rem;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#0a2241;border:1px solid #2a77b5}
+.workspace[data-edition] .sidebar nav .nav-sub button:hover{color:#fff;background:#12375f;border-color:#1f5585}
+.workspace[data-edition] .sidebar nav .nav-sub button[aria-current]{color:#7fe8ff;background:linear-gradient(90deg,#123f66,#0c2a4b00);border-color:#1f5585;text-shadow:0 0 8px #48c6ff66}
+.workspace[data-edition] .sidebar nav .nav-sub button[aria-current]::before{background:#5fe3ff;border-color:#5fe3ff;box-shadow:0 0 6px #5fe3ff}
+
+@media(max-width:760px){
+  .workspace[data-edition] .sidebar{padding:.75rem .7rem 1rem;border-right:0;border-bottom:1px solid #1d5a8f;box-shadow:0 4px 14px #27b4f522}
+  .workspace[data-edition] .sidebar::after{top:auto;left:0;right:0;bottom:-1px;width:auto;height:2px;background:linear-gradient(90deg,transparent,#5fd6ff,transparent)}
+  .workspace[data-edition] .sidebar::before{height:120px}
+}
