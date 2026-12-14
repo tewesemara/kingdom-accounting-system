@@ -59,7 +59,7 @@ export const faq: FaqItem[] = [
     a: 'Semua transaksi dicatat lewat input jurnal manual di menu Akuntansi, Jurnal. Ini disengaja agar murid memahami proses akuntansi: membaca bukti transaksi, menentukan akun, lalu menentukan sisi debit dan kredit. KAS tidak membuat jurnal otomatis dari nota.\n\nPilih tanggal, jenis jurnal, isi keterangan, lalu tambahkan baris akun dengan debit atau kredit sampai total debit sama dengan total kredit, lalu posting.' },
   { cat: 'Jurnal', q: 'Apa saja jenis jurnal di KAS?', tags: 'jurnal umum penyesuaian penutup saldo awal',
     a: '- Jurnal umum: transaksi sehari-hari.\n- Saldo awal: saldo akun saat mulai periode.\n- Jurnal penyesuaian: penyesuaian akhir periode (perlengkapan terpakai, penyusutan, dan lainnya).\n- Jurnal penutup: menutup akun nominal ke Ikhtisar Laba Rugi dan modal.\n\nNeraca saldo memakai semua jurnal kecuali penyesuaian dan penutup; kertas kerja menampilkan penyesuaiannya.' },
-  { cat: 'Jurnal', q: 'Bagaimana jika salah posting jurnal?', tags: 'salah koreksi hapus balik jurnal reverse',
+  { cat: 'Jurnal', q: 'Bagaimana jika salah posting jurnal?', tags: 'salah input keliru koreksi hapus balik jurnal reverse',
     a: 'Jurnal yang sudah diposting tidak dihapus, tetapi dibalik. Buka Jurnal, klik Balik jurnal pada jurnal yang salah, lalu catat ulang jurnal yang benar. Dengan begitu jejak audit tetap lengkap.' },
   { cat: 'Jurnal', q: 'Mengapa jurnal saya ditolak?', tags: 'ditolak tidak seimbang error gagal',
     a: 'Penyebab umum:\n- Total debit tidak sama dengan total kredit, atau nol.\n- Memakai akun induk (header) yang tidak bisa diposting; pilih akun rinciannya.\n- Periode terkunci atau tahun buku belum dibuka (lihat Pengaturan, Periode).\n- Nominal lebih dari dua desimal.' },
@@ -107,7 +107,7 @@ export const faq: FaqItem[] = [
     a: '- Beli bahan baku: Persediaan Bahan Baku 1-1710 (D) / Kas atau Utang (K)\n- Bahan baku dipakai: Barang Dalam Proses 1-1720 (D) / Bahan Baku 1-1710 (K)\n- BTKL: Barang Dalam Proses (D) / BTKL 5-2000 (K) setelah gaji dicatat ke BTKL\n- BOP dibebankan: Barang Dalam Proses (D) / BOP Dibebankan 5-3900 (K)\n- Produk selesai: Barang Jadi 1-1700 (D) / Barang Dalam Proses (K)\n- Penjualan: HPP 5-1000 (D) / Barang Jadi (K)' },
 
   // ---------- Perpajakan ----------
-  { cat: 'Perpajakan', q: 'Apa saja yang ada di menu Perpajakan?', tags: 'pajak ppn pph 21 23 spt masa',
+  { cat: 'Perpajakan', q: 'Apa saja yang ada di menu Perpajakan?', tags: 'pajak ppn tarif 12 persen pph 21 23 spt masa',
     a: 'Kalkulator PPh Pasal 21, PPh Pasal 23, PPN (12% dengan DPP nilai lain 11/12 untuk barang/jasa tidak mewah), dan SPT Masa PPN dari mutasi PPN Keluaran (2-1500) dan PPN Masukan (1-1800). Catat setiap faktur dengan akun PPN di menu Jurnal. Periksa kembali peraturan terbaru sebelum dipakai untuk kewajiban pajak sungguhan.' },
 
   // ---------- Instansi pemerintah ----------
@@ -129,4 +129,84 @@ export const faq: FaqItem[] = [
     a: 'Pastikan Anda masuk dengan email yang sama dengan yang didaftarkan guru, atau gabung dengan kode kelas di Beranda. Bila sudah, pilih perusahaan di "Ruang praktik aktif" di bagian atas panel kiri.' },
   { cat: 'Kendala', q: 'Muncul banner offline', tags: 'offline koneksi internet tidak tersimpan',
     a: 'Data tidak tersimpan selama koneksi terputus. Tunggu sampai banner hilang, lalu ulangi langkah terakhir.' },
+
+  // ---------- Tambahan: memulai dan pengaturan ----------
+  { cat: 'Memulai', q: 'Bagaimana membuat perusahaan baru?', tags: 'buat perusahaan wizard tahun buku template',
+    a: 'Buka Pengaturan, Buat perusahaan baru. Isi nama perusahaan, pilih sekolah (atau Sekolah baru), tahun buku, dan daftar akun awal (jasa, dagang, manufaktur, atau instansi pemerintah).\n\nTahun buku langsung dibuka dengan 12 periode bulanan. Saldo awal dicatat sebagai jurnal pertama bertanggal 1 Januari, dan jurnal penutup bertanggal 31 Desember. Tahun berikutnya dapat dibuka di menu Periode.' },
+  { cat: 'Memulai', q: 'Bagaimana mengganti bahasa ke Inggris?', tags: 'bahasa english inggris language',
+    a: 'Gunakan pilihan bahasa (ikon bola dunia) di bilah atas untuk berpindah antara Bahasa Indonesia dan English. Data akuntansi tidak berubah; hanya tampilan menu dan teks.' },
+  { cat: 'Memulai', q: 'Apa itu kode sekolah dan bagaimana guru bergabung ke sekolah?', who: 'teacher', tags: 'kode sekolah gabung sekolah admin',
+    a: 'Admin sekolah membagikan kode sekolah ke guru. Guru memasukkannya di Beranda, Gabung sekolah, lalu admin sekolah menyetujui permintaan itu. Setelah disetujui, guru bisa membuat kelas dan membagikan kode kelas ke murid.' },
+  { cat: 'Memulai', q: 'Apa isi menu Informasi perusahaan, Periode, dan Jejak audit?', tags: 'informasi perusahaan periode jejak audit kunci',
+    a: '- Informasi perusahaan: nama, alamat, telepon, email, dan NPWP perusahaan latihan.\n- Periode: membuka tahun buku dan melihat atau mengunci periode bulanan. Periode yang dikunci permanen tidak bisa diubah lagi.\n- Jejak audit: 100 aktivitas terakhir di perusahaan (siapa melakukan apa dan kapan), berguna bagi guru untuk memeriksa pekerjaan murid.' },
+  { cat: 'Memulai', q: 'Apakah data murid satu dengan yang lain terpisah?', tags: 'data terpisah privasi contek',
+    a: 'Ya. Setiap murid mengerjakan di perusahaan latihannya sendiri dan tidak bisa melihat perusahaan murid lain. Guru kelas dan admin sekolah bisa melihat perusahaan latihan murid di kelasnya.' },
+
+  // ---------- Tambahan: jurnal dan siklus ----------
+  { cat: 'Jurnal', q: 'Bagaimana mencatat saldo awal?', tags: 'saldo awal neraca awal opening',
+    a: 'Di menu Jurnal pilih jenis "Saldo awal" dengan tanggal awal tahun buku. Masukkan semua akun neraca: aset di sisi debit, kewajiban dan modal di sisi kredit (akumulasi penyusutan di kredit). Total debit harus sama dengan total kredit. Saldo awal tidak ikut dihitung dalam laporan arus kas dan jurnal khusus.' },
+  { cat: 'Jurnal', q: 'Apa urutan siklus akuntansi di KAS?', tags: 'siklus akuntansi urutan tahap',
+    a: '- Catat saldo awal (bila ada).\n- Catat transaksi di Jurnal (jurnal umum).\n- Lihat Buku besar dan Neraca saldo.\n- Catat jurnal penyesuaian akhir periode.\n- Periksa Kertas kerja (neraca lajur).\n- Lihat laporan: Laba rugi, Perubahan ekuitas, Neraca, Arus kas.\n- Catat jurnal penutup.\n\nBuku besar, neraca saldo, kertas kerja, dan laporan dihitung otomatis dari jurnal.' },
+  { cat: 'Jurnal', q: 'Contoh jurnal penyesuaian yang umum', tags: 'jurnal penyesuaian contoh perlengkapan sewa asuransi gaji pendapatan diterima dimuka',
+    a: '- Perlengkapan terpakai: Beban Perlengkapan 6-1300 (D) / Perlengkapan 1-1400 (K)\n- Sewa dibayar di muka yang lewat: Beban Sewa 6-1100 (D) / Sewa Dibayar di Muka 1-1500 (K)\n- Asuransi yang lewat: Beban Asuransi 6-1600 (D) / Asuransi Dibayar di Muka 1-1600 (K)\n- Gaji terutang: Beban Gaji 6-1000 (D) / Utang Gaji 2-1200 (K)\n- Pendapatan diterima di muka yang sudah dikerjakan: Pendapatan Diterima di Muka 2-1300 (D) / Pendapatan Jasa 4-1000 (K)\n- Penyusutan: Beban Penyusutan (D) / Akumulasi Penyusutan (K)\n\nPilih jenis "Jurnal penyesuaian" saat mencatatnya.' },
+  { cat: 'Jurnal', q: 'Bagaimana membuat jurnal penutup?', tags: 'jurnal penutup ikhtisar laba rugi closing prive',
+    a: 'Pilih jenis "Jurnal penutup" bertanggal akhir periode:\n- Tutup pendapatan: Pendapatan (D) / Ikhtisar Laba Rugi 3-9000 (K)\n- Tutup beban: Ikhtisar Laba Rugi (D) / masing-masing Beban (K)\n- Tutup laba: Ikhtisar Laba Rugi (D) / Modal Pemilik 3-1000 (K); bila rugi sebaliknya\n- Tutup prive: Modal Pemilik (D) / Prive 3-2000 (K)\n\nSetelah penutup, saldo akun nominal menjadi nol.' },
+  { cat: 'Jurnal', q: 'Contoh jurnal transaksi perusahaan jasa', tags: 'contoh jurnal jasa setoran modal pendapatan beban',
+    a: '- Pemilik menyetor modal: Kas 1-1100 (D) / Modal Pemilik 3-1000 (K)\n- Membeli perlengkapan tunai: Perlengkapan 1-1400 (D) / Kas (K)\n- Membeli peralatan secara kredit: Peralatan 1-2100 (D) / Utang Usaha 2-1100 (K)\n- Menerima pendapatan jasa tunai: Kas (D) / Pendapatan Jasa 4-1000 (K)\n- Jasa selesai, belum dibayar: Piutang Usaha 1-1300 (D) / Pendapatan Jasa (K)\n- Membayar gaji: Beban Gaji 6-1000 (D) / Kas (K)\n- Pemilik mengambil uang pribadi: Prive 3-2000 (D) / Kas (K)' },
+  { cat: 'Jurnal', q: 'Bisakah memakai akun Bank selain Kas?', tags: 'bank kas transfer',
+    a: 'Bisa. Pakai 1-1200 Bank untuk transaksi lewat rekening bank (transfer, cek, giro) dan 1-1100 Kas untuk uang tunai. Saldo 1-1200 dipakai di Rekonsiliasi bank.' },
+
+  // ---------- Tambahan: dagang ----------
+  { cat: 'Dagang dan persediaan', q: 'Contoh jurnal perusahaan dagang (metode periodik)', tags: 'jurnal dagang periodik pembelian penjualan retur potongan angkut',
+    a: 'Dengan akun Pembelian (metode periodik):\n- Beli barang kredit: Pembelian 5-1100 (D) / Utang Usaha 2-1100 (K)\n- Ongkos angkut pembelian: Beban Angkut Pembelian 5-1400 (D) / Kas (K)\n- Retur pembelian: Utang Usaha (D) / Retur Pembelian 5-1200 (K)\n- Bayar utang dengan potongan: Utang Usaha (D) / Potongan Pembelian 5-1300 (K), Kas (K)\n- Jual barang kredit: Piutang Usaha (D) / Penjualan 4-1000 (K)\n- Retur penjualan: Retur Penjualan 4-1100 (D) / Piutang Usaha (K)\n- Terima pelunasan dengan potongan: Kas (D), Potongan Penjualan 4-1200 (D) / Piutang Usaha (K)\n\nPada akhir periode, HPP dihitung lewat penyesuaian persediaan akhir.' },
+  { cat: 'Dagang dan persediaan', q: 'Contoh jurnal perusahaan dagang (metode perpetual)', tags: 'jurnal dagang perpetual hpp persediaan',
+    a: 'Dengan metode perpetual, persediaan dicatat langsung:\n- Beli barang: Persediaan Barang Dagang 1-1700 (D) / Kas atau Utang Usaha (K)\n- Jual barang: Piutang atau Kas (D) / Penjualan 4-1000 (K), lalu HPP 5-1000 (D) / Persediaan 1-1700 (K) sebesar harga pokoknya\n\nHarga pokok barang keluar bisa dihitung di Kartu persediaan (FIFO atau rata-rata bergerak).' },
+  { cat: 'Dagang dan persediaan', q: 'Bagaimana menghitung HPP perusahaan dagang?', tags: 'hpp harga pokok penjualan rumus',
+    a: 'HPP = persediaan awal + pembelian bersih - persediaan akhir.\n\nPembelian bersih = pembelian + beban angkut pembelian - retur pembelian - potongan pembelian. Di KAS, HPP tampil di laporan Laba rugi dari saldo akun kelompok 5.' },
+  { cat: 'Dagang dan persediaan', q: 'Mengapa kartu persediaan menolak pengeluaran barang?', tags: 'stok minus kartu persediaan ditolak',
+    a: 'Pengeluaran melebihi jumlah persediaan pada tanggal tersebut. Periksa urutan tanggal: barang harus dicatat masuk sebelum dikeluarkan.' },
+
+  // ---------- Tambahan: kas kecil dan bank ----------
+  { cat: 'Kas dan bank', q: 'Contoh lengkap kas kecil sistem imprest', tags: 'contoh kas kecil imprest pengisian kembali',
+    a: 'Contoh dana kas kecil Rp1.000.000:\n- 1 Mar, bentuk dana: Kas Kecil 1-1110 (D) / Kas 1-1100 (K) Rp1.000.000 (dicatat di Jurnal).\n- 5 Mar, beli perlengkapan Rp200.000 dan 9 Mar ongkos lain Rp150.000: catat sebagai bukti kas keluar di menu Kas kecil (tidak dijurnal).\n- 31 Mar, pengisian kembali: klik Posting jurnal pengisian kembali. KAS membuat Beban Perlengkapan (D) Rp200.000, Beban Operasional Lain-lain (D) Rp150.000 / Kas (K) Rp350.000.\n\nSaldo Kas Kecil tetap Rp1.000.000.' },
+  { cat: 'Kas dan bank', q: 'Bagaimana menambah atau mengurangi dana kas kecil?', tags: 'tambah dana kas kecil ubah imprest',
+    a: 'Perubahan jumlah dana dicatat lewat Jurnal. Menambah dana: Kas Kecil 1-1110 (D) / Kas (K). Mengurangi dana: Kas (D) / Kas Kecil (K).' },
+  { cat: 'Kas dan bank', q: 'Jurnal apa yang dibuat dari rekonsiliasi bank?', tags: 'jurnal rekonsiliasi bank biaya administrasi jasa giro',
+    a: 'Hanya penyesuaian sisi buku yang dijurnal:\n- Nota kredit atau inkaso piutang: Bank (D) / Piutang Usaha (K)\n- Jasa giro: Bank (D) / Pendapatan Bunga 8-1000 (K)\n- Biaya administrasi bank: Beban Administrasi Bank 9-1000 (D) / Bank (K)\n- Cek kosong dari pelanggan: Piutang Usaha (D) / Bank (K)\n\nSetoran dalam perjalanan dan cek beredar tidak dijurnal karena hanya selisih waktu.' },
+
+  // ---------- Tambahan: aset ----------
+  { cat: 'Aset dan utang', q: 'Bagaimana rumus metode penyusutan?', tags: 'rumus penyusutan garis lurus saldo menurun jumlah angka tahun',
+    a: '- Garis lurus: (harga perolehan - nilai sisa) / umur ekonomis per tahun.\n- Saldo menurun ganda: nilai buku awal tahun x (2 / umur).\n- Jumlah angka tahun: (harga perolehan - nilai sisa) x sisa umur / jumlah angka tahun.\n\nDi KAS, tahun pertama dihitung sejak bulan perolehan, jadi aset yang dibeli bulan April hanya disusutkan 9 bulan di tahun pertama.' },
+  { cat: 'Aset dan utang', q: 'Bagaimana mencatat pembelian aset tetap?', tags: 'beli aset tetap peralatan kendaraan',
+    a: 'Catat di Jurnal: Peralatan 1-2100 atau Kendaraan 1-2200 (D) / Kas, Bank, atau Utang (K). Lalu daftarkan asetnya di Kas dan bank, Aset tetap agar jadwal penyusutan terbentuk.' },
+
+  // ---------- Tambahan: manufaktur ----------
+  { cat: 'Manufaktur', q: 'Bagaimana menghitung tarif BOP?', tags: 'tarif bop dianggarkan btkl jam kerja selisih',
+    a: 'Tarif BOP = BOP dianggarkan / dasar pembebanan (BTKL dianggarkan atau jam kerja dianggarkan). BOP dibebankan = tarif x dasar sesungguhnya.\n\nBila BOP dibebankan lebih kecil dari BOP sesungguhnya, terjadi selisih kurang dibebankan; bila lebih besar, lebih dibebankan. Menu Manufaktur menghitung tarif dan selisihnya.' },
+  { cat: 'Manufaktur', q: 'Apa beda harga pokok pesanan dan harga pokok proses?', tags: 'job order process costing pesanan proses unit ekuivalen',
+    a: '- Harga pokok pesanan: biaya dikumpulkan per pesanan (bahan, BTKL, BOP dibebankan), cocok untuk produk sesuai pesanan pelanggan.\n- Harga pokok proses: biaya dikumpulkan per departemen dalam satu periode, lalu dibagi unit ekuivalen. KAS memakai metode rata-rata tertimbang.' },
+
+  // ---------- Tambahan: pajak ----------
+  { cat: 'Perpajakan', q: 'Contoh jurnal PPN penjualan dan pembelian', tags: 'jurnal ppn keluaran masukan contoh',
+    a: '- Penjualan kena PPN: Piutang atau Kas (D) / Penjualan (K), PPN Keluaran 2-1500 (K)\n- Pembelian kena PPN: Pembelian atau Persediaan (D), PPN Masukan 1-1800 (D) / Kas atau Utang (K)\n- Akhir masa, PPN kurang bayar: PPN Keluaran (D) / PPN Masukan (K), Utang PPN 2-1800 (K), lalu setor Utang PPN (D) / Kas (K).' },
+  { cat: 'Perpajakan', q: 'Bagaimana mencatat PPh Pasal 21 dan 23?', tags: 'pph 21 23 potong gaji jasa jurnal',
+    a: '- PPh 21 atas gaji: Beban Gaji (D) / Utang PPh Pasal 21 2-1600 (K), Kas (K) sebesar gaji bersih.\n- PPh 23 atas jasa yang dibayar: Beban jasa (D) / Utang PPh Pasal 23 2-1700 (K), Kas (K).\n- Saat disetor: Utang PPh (D) / Kas (K).' },
+
+  // ---------- Tambahan: pemerintah ----------
+  { cat: 'Instansi pemerintah', q: 'Contoh jurnal instansi pemerintah', tags: 'contoh jurnal pemerintah belanja pendapatan lra lo',
+    a: 'Penerimaan pendapatan pajak daerah tunai, dalam satu jurnal:\n- Jurnal finansial: Kas di Kas Daerah 1-1100 (D) / Pendapatan Pajak Daerah-LO 4-1000 (K)\n- Jurnal anggaran: Estimasi Perubahan SAL 9-1000 (D) / Pendapatan Pajak Daerah-LRA 7-1000 (K)\n\nBelanja pegawai tunai:\n- Beban Pegawai 6-1000 (D) / Kas di Kas Daerah (K)\n- Belanja Pegawai 8-1000 (D) / Estimasi Perubahan SAL 9-1000 (K)' },
+  { cat: 'Instansi pemerintah', q: 'Laporan apa saja untuk instansi pemerintah?', tags: 'lra lo neraca pemerintah laporan',
+    a: 'Menu Instansi pemerintah menampilkan Laporan Realisasi Anggaran (LRA, basis kas, dengan kolom anggaran yang diisi sesuai DPA/APBD), Laporan Operasional (LO, basis akrual), dan Neraca. Bila neraca tidak seimbang, periksa apakah setiap jurnal LRA berpasangan dengan 9-1000.' },
+
+  // ---------- Tambahan: laporan ----------
+  { cat: 'Laporan', q: 'Bisakah laporan dicetak atau diunduh?', tags: 'cetak print pdf excel unduh',
+    a: 'Bisa dicetak lewat fitur cetak browser (Ctrl+P, lalu pilih Simpan sebagai PDF bila ingin berkas). Rekap nilai tugas bisa diunduh lewat Ekspor Excel di Tugas dan penilaian.' },
+  { cat: 'Laporan', q: 'Mengapa neraca tidak seimbang?', tags: 'neraca tidak balance seimbang selisih',
+    a: 'Neraca dihitung dari jurnal yang seimbang, jadi biasanya penyebabnya laba tahun berjalan belum ditutup (cek baris "Laba (rugi) yang belum ditutup") atau saldo awal tidak lengkap. Periksa juga apakah ada jurnal yang tertukar sisi debit dan kreditnya.' },
+
+  // ---------- Tambahan: tugas ----------
+  { cat: 'Tugas dan nilai', q: 'Bagaimana murid mengerjakan soal jurnal?', tags: 'murid kerjakan soal jurnal kumpulkan simpan',
+    a: 'Buka Tugas dan penilaian, pilih tugas. Untuk soal jurnal, pilih akun dan isi debit atau kredit sampai seimbang. Klik Simpan jawaban sementara bila ingin melanjutkan nanti, dan Kumpulkan tugas bila selesai. Setelah dikumpulkan, jawaban tidak bisa diubah dan jurnal diposting ke perusahaan latihan.' },
+  { cat: 'Tugas dan nilai', q: 'Bisakah urutan soal diacak?', who: 'teacher', tags: 'acak soal pilihan contek',
+    a: 'Bisa. Saat membuat tugas, centang "Acak urutan soal dan pilihan jawaban untuk setiap siswa".' },
 ]
