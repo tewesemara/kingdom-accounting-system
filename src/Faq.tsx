@@ -1,11 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleHelp, Send, Sparkles, X } from 'lucide-react'
+import { Send, Sparkles, X } from 'lucide-react'
 import { faq, faqCategories, type FaqItem } from './faq'
 import { supabase } from './data'
 import { useT } from './ui'
 import { rankFaq } from './faqSearch'
 
 const strongMatch = 0.6
+
+// Kepala robot untuk tombol Asisten KAS.
+function RobotIcon() {
+  return <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+    <defs>
+      <linearGradient id="kasRobotHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f4fbff"/><stop offset="1" stopColor="#b9dcf5"/></linearGradient>
+      <linearGradient id="kasRobotFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1d3f75"/><stop offset="1" stopColor="#0d2148"/></linearGradient>
+    </defs>
+    <line x1="32" y1="9" x2="32" y2="15" stroke="#9fd3f5" strokeWidth="2.5" strokeLinecap="round"/>
+    <circle cx="32" cy="7.5" r="3.2" fill="#7fe3ff"/>
+    <rect x="5" y="27" width="6" height="14" rx="3" fill="#8cc8ef"/>
+    <rect x="53" y="27" width="6" height="14" rx="3" fill="#8cc8ef"/>
+    <rect x="9" y="14" width="46" height="40" rx="15" fill="url(#kasRobotHead)"/>
+    <rect x="15" y="22" width="34" height="25" rx="10" fill="url(#kasRobotFace)"/>
+    <ellipse cx="25" cy="32" rx="3.6" ry="4.2" fill="#6ff0ff"/>
+    <ellipse cx="39" cy="32" rx="3.6" ry="4.2" fill="#6ff0ff"/>
+    <path d="M26.5 39.5q5.5 4 11 0" stroke="#6ff0ff" strokeWidth="2.4" fill="none" strokeLinecap="round"/>
+  </svg>
+}
 
 function Answer({ text }: { text: string }) {
   return <>{text.split('\n\n').map((block, i) => {
@@ -79,12 +98,17 @@ export function FaqPanel({ staff }: { staff: boolean }) {
     void askAi(question, ranked.slice(0, 3).map(r => r.item))
   }
 
-  if (!open) return <button className="assistant-fab primary" onClick={() => setOpen(true)} aria-label={t('Buka FAQ KAS', 'Open KAS FAQ')}>
-    <CircleHelp size={20}/>{t('Tanya FAQ', 'Ask FAQ')}</button>
+  if (!open) return <div className="kas-fab-wrap">
+    <span className="kas-fab-bubble" aria-hidden="true">Bisa catat cepat &amp; tanya kas!</span>
+    <button className="kas-fab" onClick={() => setOpen(true)} aria-label={t('Buka Asisten KAS', 'Open KAS Assistant')}>
+      <span className="kas-fab-avatar"><RobotIcon/></span>
+      <span className="kas-fab-text"><strong><span className="kas-fab-emoji" aria-hidden="true">🤖</span>Asisten KAS</strong><small>Tanya Wayan Ai</small></span>
+    </button>
+  </div>
   const chips = (list: FaqItem[]) => <div className="faq-chips">{list.map(item =>
     <button key={item.q} className="chip" onClick={() => showItem(item)}>{item.q}</button>)}</div>
   return <section className="assistant-panel faq-panel" aria-label={t('FAQ KAS', 'KAS FAQ')}>
-    <header><div><strong>{t('Tanya FAQ KAS', 'KAS FAQ chat')}</strong><small>{t('Jawaban dari FAQ, dibantu AI bila belum ada', 'Answers from the FAQ, with AI backup')}</small></div>
+    <header><div><strong>{t('🤖 Asisten KAS', '🤖 KAS Assistant')}</strong><small>Tanya Wayan Ai</small></div>
       <div className="assistant-actions">{msgs.length > 0 && <button className="link-button" onClick={() => setMsgs([])}>{t('Mulai baru', 'New chat')}</button>}
         <button className="icon-button" onClick={() => setOpen(false)} aria-label={t('Tutup', 'Close')}><X size={18}/></button></div></header>
     <div className="assistant-log" aria-live="polite">
