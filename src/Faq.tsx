@@ -9,7 +9,7 @@ const strongMatch = 0.6
 
 // Kepala robot untuk tombol Asisten KAS.
 function RobotIcon() {
-  return <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+  return <svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true">
     <defs>
       <linearGradient id="kasRobotHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f4fbff"/><stop offset="1" stopColor="#b9dcf5"/></linearGradient>
       <linearGradient id="kasRobotFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1d3f75"/><stop offset="1" stopColor="#0d2148"/></linearGradient>
@@ -102,7 +102,7 @@ export function FaqPanel({ staff }: { staff: boolean }) {
     <span className="kas-fab-bubble" aria-hidden="true">Tanyakan apa saja soal KAS!</span>
     <button className="kas-fab" onClick={() => setOpen(true)} aria-label={t('Buka Asisten KAS', 'Open KAS Assistant')}>
       <span className="kas-fab-avatar"><RobotIcon/></span>
-      <span className="kas-fab-text"><strong><span className="kas-fab-emoji" aria-hidden="true">🤖</span>Asisten KAS</strong><small>Tanya Pak Tewe</small></span>
+      <span className="kas-fab-text"><strong>Asisten KAS</strong><small>Tanya Pak Tewe</small></span>
     </button>
   </div>
   const chips = (list: FaqItem[]) => <div className="faq-chips">{list.map(item =>
