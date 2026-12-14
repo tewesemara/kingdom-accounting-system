@@ -842,3 +842,9 @@ body:has(.owner-main){background:radial-gradient(ellipse 60% 220px at 50% 0%,#cf
 .auth-card .secondary{border-color:#a9cbe9}
 .role-option.selected{border-color:#2bb3f0;background:#eaf6fd;box-shadow:0 0 0 1px #2bb3f0,0 0 10px #2bb3f044}
 .role-option svg{color:#0f7fb8}
+
+/* Alat soal: buat soal otomatis dan impor soal (editor tugas) */
+.question-tools{border:1px dashed #7cc4e8;border-radius:12px;padding:.85rem 1rem;background:linear-gradient(180deg,#f4fbff,#fbfdff)}
+.question-tools .notice ul{margin:.4rem 0 0 1.1rem;padding:0}
+.question-tools .notice li{margin:.15rem 0}
+.question-tools .import-report{display:block;line-height:1.5}

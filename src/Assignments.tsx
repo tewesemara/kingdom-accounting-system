@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
 import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
+import { QuestionTools } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 
 type Status = 'draft' | 'published' | 'closed'
@@ -177,6 +178,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
   const [bankMessage, setBankMessage] = useState('')
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [year, setYear] = useState(new Date().getFullYear())
   const [ready, setReady] = useState(!assignment)
   const elements = useCpElements()
   const { error, fail } = useFailure()
@@ -214,9 +216,13 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
       try {
         const base = db.from('companies').select('id').eq('practice_class', classroom)
         const practice = unwrap(await (material ? base.eq('practice_material', material) : base.is('practice_material', null)).limit(1))
-        const coa = practice.length ? unwrap(await db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active')
-          .eq('company_id', practice[0].id).order('code')) : []
-        if (live) setAccounts(coa)
+        const [coa, years] = practice.length ? await Promise.all([
+          db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active').eq('company_id', practice[0].id).order('code').then(unwrap),
+          db.from('fiscal_years').select('year').eq('company_id', practice[0].id).order('year', { ascending: false }).limit(1).then(unwrap),
+        ]) : [[], []]
+        if (!live) return
+        setAccounts(coa as Account[])
+        if ((years as { year: number }[]).length) setYear((years as { year: number }[])[0].year)
       } catch (e) { if (live) fail(e) }
     })()
     return () => { live = false }
@@ -233,8 +239,20 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
     {error && <Notice error>{error}</Notice>}
     {!accounts.length && <Notice>{t('Daftarkan minimal satu siswa ke kelas ini agar daftar akun perusahaan latihan bisa dipakai untuk kunci jurnal. Sementara itu, ketik kode akun secara manual (contoh 1-1100).',
       'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
+    <QuestionTools accounts={accounts} year={year} first={drafts.filter(d => d.prompt.trim()).length + 1}
+      room={100 - drafts.filter(d => d.prompt.trim()).length}
+      onAdd={items => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...items.map(fromPayload)].slice(0, 100))}/>
     <ActionForm label={t('Simpan draf tugas', 'Save assignment draft')} onSubmit={async () => {
       const items = drafts.map(toPayload)
+      const unbalanced = drafts.findIndex(d => {
+        if (d.kind !== 'case') return false
+        const lines = fromLines(d.lines)
+        if (lines.length < 2 || lines.some(l => !amountPattern.test(l.debit) || !amountPattern.test(l.credit))) return true
+        const debit = lines.reduce((s, l) => s + cents(l.debit), 0n), credit = lines.reduce((s, l) => s + cents(l.credit), 0n)
+        return debit === 0n || debit !== credit || lines.some(l => (cents(l.debit) === 0n) === (cents(l.credit) === 0n))
+      })
+      if (unbalanced >= 0) throw new Error(t(`Soal ${unbalanced + 1}: kunci jurnal belum seimbang atau ada baris yang berisi debit dan kredit sekaligus.`,
+        `Question ${unbalanced + 1}: the key journal is not balanced or a line has both debit and credit.`))
       if (mode === 'exam' && !(Number(minutes) >= 5 && Number(minutes) <= 600)) throw new Error(t('Durasi ujian 5–600 menit.', 'Exam duration must be 5–600 minutes.'))
       const bad = drafts.findIndex(d => d.kind === 'choice' && !d.multi && (d.options[d.choice] ?? '').trim() === '')
       if (bad >= 0) throw new Error(t(`Soal ${bad + 1}: jawaban benar harus pada pilihan yang terisi.`, `Question ${bad + 1}: the correct answer must be a filled option.`))

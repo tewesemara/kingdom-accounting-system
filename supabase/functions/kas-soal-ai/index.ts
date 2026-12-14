@@ -1,0 +1,163 @@
+// Soal otomatis dan impor soal untuk guru KAS dengan Gemini (tingkat gratis).
+// - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
+// - mode "extract": baca soal dari foto (Gemini vision) atau teks dokumen Word, lalu susun ulang jadi soal + kunci.
+// Hasil hanya draf: aplikasi memeriksa (jurnal seimbang, kode akun dikenal) dan guru mengubahnya sebelum disimpan.
+// Hanya guru/admin sekolah yang disetujui, atau owner KAS. Secret: GEMINI_API_KEY (sama dengan kas-faq-ai).
+// Opsional: GEMINI_SOAL_MODEL (bawaan gemini-3.6-flash) dan GEMINI_SOAL_MODEL_BACKUP (bawaan gemini-3.5-flash-lite).
+import { createClient } from 'npm:@supabase/supabase-js@2'
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+
+// Batas pemakaian agar kuota gratis aman (per instance fungsi): per guru per jam dan per hari, plus total harian.
+const perHour = 10, perDay = 30, allPerDay = 300
+const usage = new Map<string, number[]>()
+let all: number[] = []
+
+const RULES = `Anda membantu guru SMK jurusan Akuntansi dan Keuangan Lembaga (AKL) di Indonesia menyusun soal untuk aplikasi praktik akuntansi KAS.
+Aturan:
+- Tulis dalam bahasa Indonesia yang baku dan jelas, sesuai materi akuntansi SMK (SAK EP / SAP untuk instansi pemerintah).
+- Jenis soal: "case" = transaksi yang harus dijurnal (kunci berupa baris jurnal), "choice" = pilihan ganda, "short" = isian singkat.
+- Soal "case": tulis transaksi lengkap dengan nominal rupiah di teks soal (contoh "Rp5.000.000"). Kunci "lines" minimal 2 baris; setiap baris hanya berisi debit ATAU kredit (yang lain 0); total debit WAJIB sama dengan total kredit. Nominal berupa angka bulat tanpa titik.
+- Kode akun WAJIB diambil dari DAFTAR AKUN yang diberikan (pakai kode persis, akun detail bukan akun induk). Bila daftar kosong, pakai kode akun bergaya MYOB seperti 1-1100 Kas.
+- "tx_date" format YYYY-MM-DD di dalam tahun buku yang diberikan; transaksi berurutan tanggalnya. "entry_kind" = "adjusting" untuk jurnal penyesuaian, selain itu "general".
+- Soal "choice": 4 atau 5 pilihan tanpa huruf di depannya; "correct" berisi indeks jawaban benar mulai 0 (satu indeks; dua atau lebih hanya bila diminta PG kompleks).
+- Soal "short": "accepted" berisi 1-5 variasi jawaban benar yang singkat.
+- "cp_element" isi "F2" untuk jurnal/siklus akuntansi bila ragu, atau kosongkan.
+- Jangan menulis nama orang nyata, merek nyata, atau data pribadi. Gunakan nama usaha dan orang fiktif.`
+
+const schema = {
+  type: 'OBJECT',
+  properties: {
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          kind: { type: 'STRING', enum: ['case', 'choice', 'short'] },
+          prompt: { type: 'STRING' },
+          tx_date: { type: 'STRING' },
+          entry_kind: { type: 'STRING', enum: ['general', 'adjusting'] },
+          points: { type: 'NUMBER' },
+          cp_element: { type: 'STRING' },
+          options: { type: 'ARRAY', items: { type: 'STRING' } },
+          correct: { type: 'ARRAY', items: { type: 'INTEGER' } },
+          accepted: { type: 'ARRAY', items: { type: 'STRING' } },
+          lines: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: { account_code: { type: 'STRING' }, debit: { type: 'NUMBER' }, credit: { type: 'NUMBER' } },
+              required: ['account_code', 'debit', 'credit'],
+            },
+          },
+        },
+        required: ['kind', 'prompt'],
+      },
+    },
+  },
+  required: ['items'],
+}
+
+type Part = { text: string } | { inline_data: { mime_type: string; data: string } }
+
+async function gemini(apiKey: string, model: string, parts: Part[]) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: RULES }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: { temperature: 0.5, maxOutputTokens: 16384, responseMimeType: 'application/json', responseSchema: schema },
+    }),
+  })
+  const body = await res.json().catch(() => ({}))
+  const text = (body?.candidates?.[0]?.content?.parts ?? [])
+    .map((p: { text?: string; thought?: boolean }) => (p.thought ? '' : p.text ?? '')).join('').trim()
+  return { status: res.status, text, message: body?.error?.message as string | undefined }
+}
+
+const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max) : ''
+const kindNames: Record<string, string> = { case: 'jurnal (studi kasus transaksi)', choice: 'pilihan ganda', short: 'isian singkat', multi: 'pilihan ganda kompleks (2-3 jawaban benar)' }
+const levels: Record<string, string> = { mudah: 'mudah (transaksi dasar, 2 baris jurnal)', sedang: 'sedang', sulit: 'sulit (transaksi majemuk, potongan, PPN, atau penyesuaian; jurnal bisa lebih dari 2 baris)', hots: 'HOTS / analisis kasus' }
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
+
+  const auth = req.headers.get('Authorization') ?? ''
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: auth } },
+  })
+  const { data: userData } = await db.auth.getUser(auth.replace(/^Bearer\s+/i, ''))
+  const user = userData?.user
+  if (!user) return json({ error: 'unauthorized' }, 401)
+
+  const [{ data: profile }, { data: isAdmin }] = await Promise.all([
+    db.from('profiles').select('account_role,approval').eq('id', user.id).single(),
+    db.rpc('kas_is_admin'),
+  ])
+  const staff = (profile?.account_role === 'teacher' || profile?.account_role === 'school_admin') && profile?.approval === 'approved'
+  if (!staff && isAdmin !== true) return json({ error: 'forbidden' }, 403)
+
+  const apiKey = Deno.env.get('GEMINI_API_KEY')
+  if (!apiKey) return json({ error: 'not_configured' }, 503)
+
+  let body: Record<string, unknown>
+  try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
+
+  const accounts = (Array.isArray(body.accounts) ? body.accounts : []).slice(0, 400)
+    .map(a => `${clean((a as { code?: unknown })?.code, 20)} ${clean((a as { name?: unknown })?.name, 80)}`.trim()).filter(Boolean)
+  const year = Number(body.year) >= 2000 && Number(body.year) <= 2100 ? Number(body.year) : new Date().getFullYear()
+  const company = clean(body.company, 120) || 'perusahaan jasa'
+  const accountText = `Tahun buku: ${year}. Jenis perusahaan: ${company}.\nDAFTAR AKUN perusahaan tujuan:\n${accounts.join('\n') || '(kosong)'}`
+
+  let parts: Part[]
+  if (body.mode === 'generate') {
+    const count = Math.min(Math.max(Math.round(Number(body.count) || 5), 1), 20)
+    const kinds = (Array.isArray(body.kinds) ? body.kinds : []).filter(k => typeof k === 'string' && kindNames[k]) as string[]
+    const level = levels[clean(body.level, 10)] ?? levels.sedang
+    const topic = clean(body.topic, 300)
+    parts = [{ text: `${accountText}\n\nBuat tepat ${count} soal baru, tingkat kesulitan ${level}.
+Jenis soal: ${(kinds.length ? kinds : ['case']).map(k => kindNames[k]).join(', ')}${kinds.length > 1 ? ' (bagi jumlahnya kira-kira rata)' : ''}.
+${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}Untuk soal jurnal, susun sebagai rangkaian transaksi satu usaha fiktif dalam satu bulan agar runtut. Poin: jurnal 10, pilihan ganda 5, isian 5.` }]
+  } else if (body.mode === 'extract') {
+    const image = body.image as { mime?: unknown; data?: unknown } | undefined
+    const doc = clean(body.text, 40000)
+    const note = `${accountText}\n\nSalin SEMUA soal yang ada di ${image ? 'gambar' : 'dokumen'} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Untuk transaksi, buat kunci jurnal memakai kode akun dari daftar akun. Maksimal 40 soal.`
+    if (image && typeof image.data === 'string' && typeof image.mime === 'string' && /^image\/(png|jpe?g|webp|heic|heif)$/.test(image.mime)) {
+      if (image.data.length > 7_000_000) return json({ error: 'too_large' }, 413)
+      parts = [{ text: note }, { inline_data: { mime_type: image.mime, data: image.data } }]
+    } else if (doc) parts = [{ text: `${note}\n\nISI DOKUMEN:\n${doc}` }]
+    else return json({ error: 'bad_request' }, 400)
+  } else return json({ error: 'bad_request' }, 400)
+
+  const now = Date.now()
+  const mine = (usage.get(user.id) ?? []).filter(t => now - t < 86400_000)
+  all = all.filter(t => now - t < 86400_000)
+  if (mine.filter(t => now - t < 3600_000).length >= perHour || mine.length >= perDay || all.length >= allPerDay) return json({ error: 'busy' }, 429)
+  usage.set(user.id, [...mine, now]); all.push(now)
+
+  const models = [Deno.env.get('GEMINI_SOAL_MODEL') || 'gemini-3.6-flash', Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || 'gemini-3.5-flash-lite']
+  let last = { status: 0, text: '', message: '' as string | undefined }
+  for (const model of models) {
+    try { last = await gemini(apiKey, model, parts) } catch (error) { console.error(error); continue }
+    if (last.status === 200 && last.text) {
+      try {
+        const parsed = JSON.parse(last.text)
+        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40) })
+      } catch { console.error('json', model, last.text.slice(0, 200)) }
+      continue
+    }
+    if (last.status === 401 || last.status === 403) break
+  }
+  console.error('gemini', last.status, last.message)
+  if (last.status === 429) return json({ error: 'busy' }, 429)
+  if (last.status === 401 || last.status === 403) return json({ error: 'not_configured' }, 503)
+  return json({ error: 'upstream' }, 502)
+})
