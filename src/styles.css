@@ -616,3 +616,71 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
   .workspace[data-edition] .sidebar::after{top:auto;left:0;right:0;bottom:-1px;width:auto;height:2px;background:linear-gradient(90deg,transparent,#5fd6ff,transparent)}
   .workspace[data-edition] .sidebar::before{height:120px}
 }
+
+/* ===== Area konten kanan: gaya HUD terang, serasi dengan bilah atas dan panel kiri ===== */
+.workspace[data-edition]{background:
+  radial-gradient(ellipse 60% 220px at 50% 0%,#cfe9fb,transparent 70%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72.75' viewBox='0 0 42 72.75'%3E%3Cg fill='none' stroke='%23c9ddef' stroke-width='1'%3E%3Cpath d='M21 0 L42 12.12 L42 36.37 L21 48.5 L0 36.37 L0 12.12 Z'/%3E%3Cpath d='M21 48.5 V72.75'/%3E%3C/g%3E%3C/svg%3E") 0 0/42px 72.75px,
+  #eef5fb}
+.owner-main{background:transparent}
+body:has(.owner-main){background:radial-gradient(ellipse 60% 220px at 50% 0%,#cfe9fb,transparent 70%) no-repeat,#eef5fb}
+:is(.workspace-main,.owner-main){--hud-line:#2bb3f0;--hud-edge:#bcd6ee}
+
+/* Judul halaman */
+:is(.workspace-main,.owner-main) .page-heading{position:relative;padding-bottom:.9rem}
+:is(.workspace-main,.owner-main) .page-heading::after{content:"";position:absolute;left:0;bottom:0;width:min(260px,60%);height:2px;border-radius:2px;background:linear-gradient(90deg,#2bb3f0,#2bb3f000);box-shadow:0 0 8px #2bb3f088}
+:is(.workspace-main,.owner-main) .eyebrow{display:inline-flex;align-items:center;gap:.5rem;color:#0f7fb8}
+:is(.workspace-main,.owner-main) .page-heading .eyebrow::before,.owner-heading .eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:#2bd0f0;box-shadow:0 0 6px #2bd0f0;flex:none}
+:is(.workspace-main,.owner-main) h1{color:#0a2444}
+
+/* Panel dan kartu: putih, tepi biru halus, sudut berbingkai cyan */
+:is(.workspace-main,.owner-main) :is(.panel,.dash-card,.insights){position:relative;background:linear-gradient(180deg,#ffffff,#f7fbff);border:1px solid var(--hud-edge);border-radius:12px;box-shadow:0 1px 0 #fff inset,0 6px 18px #0b3a7812}
+:is(.workspace-main,.owner-main) :is(.panel,.dash-card,.insights)::before{content:"";position:absolute;inset:-1px;border-radius:12px;pointer-events:none;
+  background:
+    linear-gradient(#2bb3f0,#2bb3f0) top left/22px 2px no-repeat,linear-gradient(#2bb3f0,#2bb3f0) top left/2px 22px no-repeat,
+    linear-gradient(#2bb3f0,#2bb3f0) bottom right/22px 2px no-repeat,linear-gradient(#2bb3f0,#2bb3f0) bottom right/2px 22px no-repeat}
+:is(.workspace-main,.owner-main) :is(.panel,.dash-card,.insights) h2{color:#0a2444}
+:is(.workspace-main,.owner-main) .dash-card{transition:box-shadow .15s,border-color .15s}
+:is(.workspace-main,.owner-main) .dash-card:hover{border-color:#7cc8ef;box-shadow:0 0 0 1px #7cc8ef55,0 8px 22px #1d8fd022}
+
+/* Kartu sambutan: panel gelap seperti bilah atas */
+:is(.workspace-main,.owner-main) .welcome{position:relative;overflow:hidden;isolation:isolate;border-radius:12px;padding:1.1rem 1.4rem;
+  background:radial-gradient(ellipse 50% 120% at 0% 0%,#1b4a7d99,transparent 70%),linear-gradient(120deg,#0b2546,#08203d 60%,#0c2c52);
+  border:1px solid #2a6aa5;box-shadow:0 0 0 1px #0a1f3a,0 8px 22px #0b3a7830,inset 0 0 18px #2f8ad633}
+:is(.workspace-main,.owner-main) .welcome::before{content:"";position:absolute;inset:0 0 0 auto;width:45%;z-index:-1;opacity:.5;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72.75' viewBox='0 0 42 72.75'%3E%3Cg fill='none' stroke='%232a5f93' stroke-width='1'%3E%3Cpath d='M21 0 L42 12.12 L42 36.37 L21 48.5 L0 36.37 L0 12.12 Z'/%3E%3Cpath d='M21 48.5 V72.75'/%3E%3C/g%3E%3C/svg%3E") 0 0/42px 72.75px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000);mask-image:linear-gradient(90deg,transparent,#000)}
+:is(.workspace-main,.owner-main) .welcome::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#5fd6ff,transparent);box-shadow:0 0 8px #3fc4ff}
+:is(.workspace-main,.owner-main) .welcome h2{color:#fff}
+:is(.workspace-main,.owner-main) .welcome p{color:#9cc4ea}
+
+/* Angka ringkasan */
+:is(.workspace-main,.owner-main) :is(.insight-grid div,.metrics div,.kpi){position:relative;background:linear-gradient(180deg,#0e2c52,#0a2241);border:1px solid #1d5a8f;border-left:3px solid #42dbe9;border-radius:10px;box-shadow:inset 0 0 12px #2f8ad633}
+:is(.workspace-main,.owner-main) :is(.insight-grid span,.metrics span,.kpi span,.kpi small){color:#9cc4ea}
+:is(.workspace-main,.owner-main) :is(.insight-grid strong,.metrics strong,.kpi strong){color:#fff;text-shadow:0 0 10px #5fd6ff55}
+:is(.workspace-main,.owner-main) :is(.metrics,.kpi) svg{color:#f6c34c}
+
+/* Tombol */
+:is(.workspace-main,.owner-main) .primary{background:linear-gradient(180deg,#1f74d0,#135bb0);border:1px solid #3a9ae8;box-shadow:0 0 0 1px #0b3a7822,0 4px 12px #1d6fd040,inset 0 1px 0 #ffffff33;color:#fff}
+:is(.workspace-main,.owner-main) .primary:hover{background:linear-gradient(180deg,#2584e4,#1765c0);box-shadow:0 0 14px #3fa6ff66,inset 0 1px 0 #ffffff33}
+:is(.workspace-main,.owner-main) .secondary{background:#fff;border-color:#a9cbe9;color:#0b3a78}
+:is(.workspace-main,.owner-main) .secondary:hover{background:#eaf5fd;border-color:#2bb3f0;box-shadow:0 0 0 2px #2bb3f022}
+:is(.workspace-main,.owner-main) .chip{border-color:#a9cbe9;color:#0b3a78;background:#fff}
+:is(.workspace-main,.owner-main) .chip:hover{background:#eaf5fd;border-color:#2bb3f0;box-shadow:0 0 8px #2bb3f033}
+
+/* Isian */
+:is(.workspace-main,.owner-main) :is(input,select,textarea){border-color:#bcd3ea;background:#fbfdff}
+:is(.workspace-main,.owner-main) :is(input,select,textarea):focus{outline:none;border-color:#2bb3f0;box-shadow:0 0 0 3px #2bb3f033}
+
+/* Tabel: baris judul gelap seperti panel */
+:is(.workspace-main,.owner-main) table{border-radius:10px;overflow:hidden}
+:is(.workspace-main,.owner-main) th{background:linear-gradient(180deg,#0e2c52,#0a2241);color:#dcecfb;border-bottom:2px solid #2bb3f0;font-weight:650;letter-spacing:.01em}
+:is(.workspace-main,.owner-main) tbody tr:nth-child(even) td{background:#f4f9fe}
+:is(.workspace-main,.owner-main) tbody tr:hover td{background:#e6f4fd}
+:is(.workspace-main,.owner-main) td{border-bottom-color:#e0ebf6}
+
+/* Bagian lipat dan pemberitahuan */
+:is(.workspace-main,.owner-main) details{border-color:var(--hud-edge);background:#fff}
+:is(.workspace-main,.owner-main) .welcome details{background:transparent;border-color:#ffffff30}
+:is(.workspace-main,.owner-main) .notice{border:1px solid #bfe3cb;border-left:3px solid #2fbf71}
+:is(.workspace-main,.owner-main) .notice.error{border-color:#f2c9c5;border-left-color:#e0523f}
