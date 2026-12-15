@@ -852,3 +852,9 @@ body:has(.owner-main){background:radial-gradient(ellipse 60% 220px at 50% 0%,#cf
 .question-tools .nota-import{border-top:1px dashed #b9dcf5;padding-top:.75rem;margin-top:.25rem}
 .nota-image{margin:.25rem 0;display:flex;flex-direction:column;gap:.3rem}
 .nota-image img{max-width:min(100%,520px);max-height:420px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(11,58,120,.08)}
+.nota-queue{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:.5rem}
+.nota-queue figure{position:relative;margin:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff;aspect-ratio:3/4}
+.nota-queue figure.next{border:2px solid #2f8fd8}
+.nota-queue img{width:100%;height:100%;object-fit:cover;display:block}
+.nota-queue figcaption{position:absolute;left:4px;bottom:4px;background:rgba(11,26,51,.75);color:#fff;font-size:.72rem;padding:0 .35rem;border-radius:6px}
+.nota-queue .icon-button{position:absolute;top:3px;right:3px;width:24px;height:24px;min-height:0;padding:0;background:rgba(255,255,255,.9)}

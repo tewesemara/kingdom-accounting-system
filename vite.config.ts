@@ -19,4 +19,8 @@ function ownerPage(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [react(), tailwindcss(), ownerPage()] })
+export default defineConfig({
+  plugins: [react(), tailwindcss(), ownerPage()],
+  // Worker pdf.js (.mjs) disimpan sebagai .js: sebagian hosting menyajikan .mjs dengan MIME yang salah sehingga worker gagal dimuat.
+  build: { rolldownOptions: { output: { assetFileNames: info => (info.names?.[0] ?? '').endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]' } } },
+})

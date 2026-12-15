@@ -1,7 +1,7 @@
 // Soal otomatis dan impor soal untuk guru KAS dengan Gemini (tingkat gratis).
 // - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
 // - mode "extract": baca soal dari foto (Gemini vision) atau teks dokumen Word, lalu susun ulang jadi soal + kunci.
-// - mode "receipt": baca 1-6 foto nota/faktur/kuitansi, buat satu soal jurnal per nota (image_index menunjuk fotonya).
+// - mode "receipt": baca 1-10 foto nota/faktur/kuitansi, buat satu soal jurnal per nota (image_index menunjuk fotonya).
 // Hasil hanya draf: aplikasi memeriksa (jurnal seimbang, kode akun dikenal) dan guru mengubahnya sebelum disimpan.
 // Hanya guru/admin sekolah yang disetujui, atau owner KAS. Secret: GEMINI_API_KEY (sama dengan kas-faq-ai).
 // Opsional: GEMINI_SOAL_MODEL (bawaan gemini-3.6-flash) dan GEMINI_SOAL_MODEL_BACKUP (bawaan gemini-3.5-flash-lite).
@@ -144,9 +144,9 @@ ${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}Untuk soal jurnal,
     else return json({ error: 'bad_request' }, 400)
   } else if (body.mode === 'receipt') {
     const images = (Array.isArray(body.images) ? body.images : []) as { mime?: unknown; data?: unknown }[]
-    if (!images.length || images.length > 6) return json({ error: 'bad_request' }, 400)
+    if (!images.length || images.length > 10) return json({ error: 'bad_request' }, 400)
     if (images.some(i => typeof i?.data !== 'string' || typeof i?.mime !== 'string' || !/^image\/(png|jpe?g|webp)$/.test(i.mime))) return json({ error: 'bad_request' }, 400)
-    if (images.reduce((n, i) => n + (i.data as string).length, 0) > 12_000_000) return json({ error: 'too_large' }, 413)
+    if (images.reduce((n, i) => n + (i.data as string).length, 0) > 20_000_000) return json({ error: 'too_large' }, 413)
     parts = [{ text: `${accountText}\n\nBerikut ${images.length} foto bukti transaksi (nota, faktur, kuitansi, bukti kas keluar/masuk, memo, atau nota debit/kredit), berurutan dengan indeks 0 sampai ${images.length - 1}.
 Untuk SETIAP foto, buat SATU soal jenis "case" (jurnal) dengan "image_index" = indeks foto tersebut. Jenis perusahaan disimpulkan dari isi nota dan daftar akun; perusahaan pemilik buku adalah pihak yang menerima/menerbitkan nota sesuai konteks (pembeli bila nota dari pemasok, penjual bila faktur ke pelanggan).
 Aturan soal nota:

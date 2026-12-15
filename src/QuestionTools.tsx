@@ -1,17 +1,19 @@
 // Alat soal di editor tugas (khusus guru/admin): buat soal otomatis dengan Gemini dan impor soal dari foto, Excel/CSV, atau Word.
 // Semua hasil masuk sebagai draf soal di editor; guru memeriksa dan mengubahnya sebelum menyimpan tugas.
 import { useEffect, useRef, useState } from 'react'
-import { FileDown, Receipt, Sparkles, Upload } from 'lucide-react'
+import { Camera, FileDown, Receipt, Sparkles, Upload, X } from 'lucide-react'
 import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
 import { checkItems, parseCsv, readDocxText, readXlsx, rowsToItems, templateHeader, templateRows } from './questionImport'
 
 const companyTypes = ['Perusahaan jasa', 'Perusahaan dagang', 'Perusahaan manufaktur', 'Instansi pemerintah (SAP)', 'Koperasi simpan pinjam']
+type Nota = { key: string; blob: Blob; name: string; url: string }
+const perBatch = 10, maxQueue = 60
 const kindOptions = [['case', 'Jurnal (transaksi)'], ['choice', 'Pilihan ganda'], ['multi', 'PG kompleks'], ['short', 'Isian singkat']] as const
 
 // Foto diperkecil (sisi terpanjang 1600 px, JPEG) agar cepat dikirim dan hemat kuota.
-async function photoData(file: File): Promise<{ mime: string; data: string }> {
+async function photoData(file: Blob): Promise<{ mime: string; data: string }> {
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
@@ -56,6 +58,8 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
   const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const notaInput = useRef<HTMLInputElement>(null)
+  const cameraInput = useRef<HTMLInputElement>(null)
+  const [queue, setQueue] = useState<Nota[]>([])
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
   const codes = postable.map(a => a.code)
 
@@ -115,16 +119,40 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
       'Unsupported format. Use a photo (JPG/PNG), Excel (.xlsx/.csv) or Word (.docx).'))
   })
 
-  // Foto nota/bukti transaksi: gambar diunggah ke bucket soal-nota, AI menyusun satu soal jurnal per nota, gambar ikut tampil di soal.
-  const importNota = (files: File[]) => run(t('Membaca nota…', 'Reading receipts…'), async () => {
-    const photos = files.filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name))
-    if (!photos.length) throw new Error(t('Pilih foto nota (JPG/PNG).', 'Choose receipt photos (JPG/PNG).'))
-    if (photos.length > 6) throw new Error(t('Maksimal 6 foto nota sekali impor.', 'At most 6 receipts per import.'))
+  // Foto nota/bukti transaksi: nota dikumpulkan dulu di antrean (kamera HP, foto, atau halaman PDF hasil scan),
+  // lalu diproses 10 nota per kali agar mudah diperiksa. Gambar diunggah ke bucket soal-nota dan ikut tampil di soal.
+  async function addNota(files: File[]) {
+    setError('')
+    const added: Nota[] = []
+    for (const file of files) {
+      if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+        setBusy(t('Membaca PDF…', 'Reading PDF…'))
+        try {
+          const { pdfToImages } = await import('./pdfPages')
+          for (const page of await pdfToImages(file, maxQueue)) added.push({ key: crypto.randomUUID(), blob: page.blob, name: page.name, url: URL.createObjectURL(page.blob) })
+        } catch { setError(t(`PDF "${file.name}" tidak bisa dibaca. Pastikan bukan PDF berkata sandi.`, `Could not read PDF "${file.name}".`)) }
+        finally { setBusy('') }
+      } else if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(file.name)) {
+        added.push({ key: crypto.randomUUID(), blob: file, name: file.name, url: URL.createObjectURL(file) })
+      }
+    }
+    setQueue(q => {
+      const next = [...q, ...added]
+      if (next.length > maxQueue) setError(t(`Antrean maksimal ${maxQueue} nota; sisanya tidak dimasukkan.`, `The queue holds at most ${maxQueue} receipts.`))
+      next.slice(maxQueue).forEach(n => URL.revokeObjectURL(n.url))
+      return next.slice(0, maxQueue)
+    })
+  }
+  const dropNota = (key: string) => setQueue(q => { q.filter(n => n.key === key).forEach(n => URL.revokeObjectURL(n.url)); return q.filter(n => n.key !== key) })
+
+  const processNota = () => run(t('Membaca nota…', 'Reading receipts…'), async () => {
+    const batch = queue.slice(0, perBatch)
+    if (!batch.length) throw new Error(t('Tambahkan foto nota dulu.', 'Add receipt photos first.'))
     const db = supabase!
     const { data: session } = await db.auth.getSession()
     const uid = session.session?.user.id
     if (!uid) throw new Error(t('Sesi berakhir, silakan masuk lagi.', 'Session expired, please sign in again.'))
-    const images = await Promise.all(photos.map(photoData))
+    const images = await Promise.all(batch.map(n => photoData(n.blob)))
     const paths = await Promise.all(images.map(async image => {
       const path = `${uid}/${crypto.randomUUID()}.jpg`
       const bytes = Uint8Array.from(atob(image.data), c => c.charCodeAt(0))
@@ -133,11 +161,13 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
       return path
     }))
     const result = await callAi({ mode: 'receipt', images })
-    const items = (result.items as { image_index?: unknown }[]).map(item => {
+    const items = (result.items as { image_index?: unknown; tx_date?: unknown }[]).map(item => {
       const index = Number(item.image_index)
       return { ...item, image: Number.isInteger(index) && paths[index] ? paths[index] : undefined }
-    })
+    }).sort((x, y) => String(x.tx_date ?? '').localeCompare(String(y.tx_date ?? '')))
     finish(items, result.meta)
+    batch.forEach(n => URL.revokeObjectURL(n.url))
+    setQueue(q => q.filter(n => !batch.some(b => b.key === n.key)))
   })
 
   async function downloadTemplate() {
@@ -191,10 +221,27 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
       </div>
       <div className="nota-import stack">
         <strong>{t('Foto nota / bukti transaksi (gaya MYOB)', 'Receipt / source document photos (MYOB style)')}</strong>
-        <p className="muted">{t('Potret 1–6 nota, faktur, kuitansi, atau bukti kas. AI membuat satu soal jurnal per nota beserta kuncinya, dan foto nota ditampilkan di soal agar murid berlatih membaca bukti transaksi.',
-          'Photograph 1–6 receipts or invoices. The AI writes one journal question per receipt with its key, and the photo is shown in the question.')}</p>
-        <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => notaInput.current?.click()}><Receipt size={16}/>{busy || t('Pilih foto nota', 'Choose receipt photos')}</button></div>
-        <input ref={notaInput} type="file" hidden multiple accept="image/*" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void importNota(f) }}/>
+        <p className="muted">{t('Kumpulkan nota lewat kamera HP, foto di galeri, atau PDF hasil scan (setiap halaman PDF = satu nota). AI membuat satu soal jurnal per nota beserta kuncinya, 10 nota per kali agar mudah diperiksa, dan foto nota tampil di soal murid.',
+          'Collect receipts with the phone camera, photos, or a scanned PDF (one receipt per page). The AI writes one journal question per receipt, 10 at a time, and the photo is shown in the question.')}</p>
+        <div className="actions">
+          <button type="button" className="secondary" disabled={!!busy} onClick={() => cameraInput.current?.click()}><Camera size={16}/>{t('Kamera HP', 'Phone camera')}</button>
+          <button type="button" className="secondary" disabled={!!busy} onClick={() => notaInput.current?.click()}><Upload size={16}/>{t('Pilih foto atau PDF scan', 'Choose photos or scanned PDF')}</button>
+        </div>
+        <input ref={cameraInput} type="file" hidden accept="image/*" capture="environment" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void addNota(f) }}/>
+        <input ref={notaInput} type="file" hidden multiple accept="image/*,application/pdf,.pdf" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void addNota(f) }}/>
+        {queue.length > 0 && <>
+          <div className="nota-queue">{queue.map((n, i) => <figure key={n.key} className={i < perBatch ? 'next' : ''}>
+            <img src={n.url} alt={n.name}/>
+            <figcaption>{i + 1}</figcaption>
+            <button type="button" className="icon-button" aria-label={t('Hapus nota', 'Remove receipt') + ' ' + (i + 1)} disabled={!!busy} onClick={() => dropNota(n.key)}><X size={14}/></button>
+          </figure>)}</div>
+          <div className="actions">
+            <button type="button" className="primary" disabled={!!busy} onClick={() => void processNota()}><Receipt size={16}/>
+              {busy || (queue.length > perBatch
+                ? t(`Buat soal dari nota 1–${perBatch} (sisa ${queue.length - perBatch})`, `Create questions from receipts 1–${perBatch} (${queue.length - perBatch} left)`)
+                : t(`Buat soal dari ${queue.length} nota`, `Create questions from ${queue.length} receipts`))}</button>
+            <span className="muted">{t(`${queue.length} nota dalam antrean. Nota bergaris biru diproses berikutnya.`, `${queue.length} receipts queued.`)}</span>
+          </div></>}
       </div>
     </div>}
     {busy && <p role="status" className="muted">{busy}</p>}
