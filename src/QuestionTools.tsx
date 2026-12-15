@@ -10,6 +10,8 @@ import { checkItems, parseCsv, readDocxText, readXlsx, rowsToItems, templateHead
 const companyTypes = ['Perusahaan jasa', 'Perusahaan dagang', 'Perusahaan manufaktur', 'Instansi pemerintah (SAP)', 'Koperasi simpan pinjam']
 type Nota = { key: string; blob: Blob; name: string; url: string }
 const perBatch = 10, maxQueue = 60
+// Tombol kamera HP disembunyikan sementara atas permintaan Tewe (agar guru tidak bingung); ubah ke true untuk menampilkannya lagi.
+const showCamera = false
 const kindOptions = [['case', 'Jurnal (transaksi)'], ['choice', 'Pilihan ganda'], ['multi', 'PG kompleks'], ['short', 'Isian singkat']] as const
 
 // Foto diperkecil (sisi terpanjang 1600 px, JPEG) agar cepat dikirim dan hemat kuota.
@@ -243,10 +245,10 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
       </div>
       <div className="nota-import stack">
         <strong>{t('Foto nota / bukti transaksi (gaya MYOB)', 'Receipt / source document photos (MYOB style)')}</strong>
-        <p className="muted">{t('Kumpulkan nota lewat kamera HP, foto di galeri, atau PDF hasil scan (satu halaman boleh berisi beberapa nota; KAS memisahkannya per nota). AI memisahkan setiap nota (dari batas kertas, nomor, dan tanggalnya), membuat satu soal jurnal per nota beserta kuncinya, dan potongan gambar nota tampil di soal murid. Diproses 10 halaman/foto per kali agar mudah diperiksa.',
+        <p className="muted">{t('Pilih foto nota atau PDF hasil scan (satu halaman boleh berisi beberapa nota; KAS memisahkannya per nota). AI memisahkan setiap nota (dari batas kertas, nomor, dan tanggalnya), membuat satu soal jurnal per nota beserta kuncinya, dan potongan gambar nota tampil di soal murid. Diproses 10 halaman/foto per kali agar mudah diperiksa.',
           'Collect receipts with the phone camera, photos, or a scanned PDF (one receipt per page). The AI writes one journal question per receipt, 10 at a time, and the photo is shown in the question.')}</p>
         <div className="actions">
-          <button type="button" className="secondary" disabled={!!busy} onClick={() => cameraInput.current?.click()}><Camera size={16}/>{t('Kamera HP', 'Phone camera')}</button>
+          {showCamera && <button type="button" className="secondary" disabled={!!busy} onClick={() => cameraInput.current?.click()}><Camera size={16}/>{t('Kamera HP', 'Phone camera')}</button>}
           <button type="button" className="secondary" disabled={!!busy} onClick={() => notaInput.current?.click()}><Upload size={16}/>{t('Pilih foto atau PDF scan', 'Choose photos or scanned PDF')}</button>
         </div>
         <input ref={cameraInput} type="file" hidden accept="image/*" capture="environment" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void addNota(f) }}/>
