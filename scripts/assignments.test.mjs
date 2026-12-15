@@ -112,3 +112,12 @@ test('teacher reviews results, overrides a grade, and closing reveals the key', 
   await acting('school')
   assert.equal(await scalar('select count(*)::int from kas_assignment_results($1)',[assignment]),2)
 })
+
+test('soal boleh membawa gambar nota (path bucket soal-nota) dan path tidak sah ditolak', async () => {
+  await acting('teacher')
+  const path = '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.jpg'
+  const item = { ...caseItem('Nota pembelian perlengkapan', '2026-01-05', [line('1-1400', '500000'), line('1-1100', '0', '500000')]), image: path }
+  const id = await scalar("select kas_assignment_save(null,$1,'Nota','',null,0,$2)", [classroom, JSON.stringify([item])])
+  assert.equal(await scalar('select image_path from assignment_items where assignment_id=$1', [id]), path)
+  await assert.rejects(db.query("select kas_assignment_save(null,$1,'Nota','',null,0,$2)", [classroom, JSON.stringify([{ ...item, image: '../rahasia.jpg' }])]), /invalid_item/)
+})

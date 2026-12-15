@@ -1,7 +1,7 @@
 // Alat soal di editor tugas (khusus guru/admin): buat soal otomatis dengan Gemini dan impor soal dari foto, Excel/CSV, atau Word.
 // Semua hasil masuk sebagai draf soal di editor; guru memeriksa dan mengubahnya sebelum menyimpan tugas.
-import { useRef, useState } from 'react'
-import { FileDown, Sparkles, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { FileDown, Receipt, Sparkles, Upload } from 'lucide-react'
 import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
@@ -19,6 +19,22 @@ async function photoData(file: File): Promise<{ mime: string; data: string }> {
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   const url = canvas.toDataURL('image/jpeg', 0.85)
   return { mime: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) }
+}
+
+// Gambar nota pada soal (bucket privat soal-nota, dibuka lewat URL bertanda tangan).
+export function NotaImage({ path }: { path: string }) {
+  const t = useT()
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let live = true
+    void supabase?.storage.from('soal-nota').createSignedUrl(path, 6 * 3600).then(r => { if (live) setUrl(r.data?.signedUrl ?? '') })
+    return () => { live = false }
+  }, [path])
+  return <figure className="nota-image">
+    {url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={t('Bukti transaksi', 'Source document')} loading="lazy"/></a>
+      : <span className="muted">{t('Memuat gambar nota…', 'Loading receipt…')}</span>}
+    <figcaption className="muted">{t('Bukti transaksi. Ketuk gambar untuk memperbesar.', 'Source document. Tap to enlarge.')}</figcaption>
+  </figure>
 }
 
 export type AssignmentMeta = { title: string; instructions: string; overwrite: boolean }
@@ -39,6 +55,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
   const [error, setError] = useState('')
   const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const notaInput = useRef<HTMLInputElement>(null)
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
   const codes = postable.map(a => a.code)
 
@@ -60,7 +77,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
       try { code = ((await failure.context.json()) as { error?: string }).error ?? code } catch { /* biarkan */ }
     }
     const reply = data as { items?: unknown[]; title?: string; instructions?: string } | null
-    if (reply?.items) return { items: reply.items, meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: fillAll } }
+    if (reply?.items) return { items: reply.items, meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: body.mode === 'generate' && fillAll } }
     throw new Error(code === 'busy' ? t('Batas pemakaian AI gratis tercapai (10 kali per jam, 30 kali per hari per guru). Coba lagi nanti.', 'Free AI limit reached (10 per hour, 30 per day per teacher). Try again later.')
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
@@ -96,6 +113,31 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
     }
     else throw new Error(t('Format belum didukung. Pakai foto (JPG/PNG), Excel (.xlsx/.csv), atau Word (.docx). Untuk .xls/.doc lama, simpan ulang sebagai .xlsx/.docx.',
       'Unsupported format. Use a photo (JPG/PNG), Excel (.xlsx/.csv) or Word (.docx).'))
+  })
+
+  // Foto nota/bukti transaksi: gambar diunggah ke bucket soal-nota, AI menyusun satu soal jurnal per nota, gambar ikut tampil di soal.
+  const importNota = (files: File[]) => run(t('Membaca nota…', 'Reading receipts…'), async () => {
+    const photos = files.filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name))
+    if (!photos.length) throw new Error(t('Pilih foto nota (JPG/PNG).', 'Choose receipt photos (JPG/PNG).'))
+    if (photos.length > 6) throw new Error(t('Maksimal 6 foto nota sekali impor.', 'At most 6 receipts per import.'))
+    const db = supabase!
+    const { data: session } = await db.auth.getSession()
+    const uid = session.session?.user.id
+    if (!uid) throw new Error(t('Sesi berakhir, silakan masuk lagi.', 'Session expired, please sign in again.'))
+    const images = await Promise.all(photos.map(photoData))
+    const paths = await Promise.all(images.map(async image => {
+      const path = `${uid}/${crypto.randomUUID()}.jpg`
+      const bytes = Uint8Array.from(atob(image.data), c => c.charCodeAt(0))
+      const { error: failed } = await db.storage.from('soal-nota').upload(path, bytes, { contentType: 'image/jpeg' })
+      if (failed) throw new Error(t('Gagal menyimpan foto nota: ', 'Could not store the receipt: ') + failed.message)
+      return path
+    }))
+    const result = await callAi({ mode: 'receipt', images })
+    const items = (result.items as { image_index?: unknown }[]).map(item => {
+      const index = Number(item.image_index)
+      return { ...item, image: Number.isInteger(index) && paths[index] ? paths[index] : undefined }
+    })
+    finish(items, result.meta)
   })
 
   async function downloadTemplate() {
@@ -146,6 +188,13 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
         <button type="button" className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}><Upload size={16}/>{busy || t('Pilih berkas', 'Choose file')}</button>
         <button type="button" className="secondary" onClick={() => void downloadTemplate()}><FileDown size={16}/>{t('Unduh template Excel', 'Download Excel template')}</button>
         <input ref={fileInput} type="file" hidden accept=".xlsx,.csv,.docx,image/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }}/>
+      </div>
+      <div className="nota-import stack">
+        <strong>{t('Foto nota / bukti transaksi (gaya MYOB)', 'Receipt / source document photos (MYOB style)')}</strong>
+        <p className="muted">{t('Potret 1–6 nota, faktur, kuitansi, atau bukti kas. AI membuat satu soal jurnal per nota beserta kuncinya, dan foto nota ditampilkan di soal agar murid berlatih membaca bukti transaksi.',
+          'Photograph 1–6 receipts or invoices. The AI writes one journal question per receipt with its key, and the photo is shown in the question.')}</p>
+        <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => notaInput.current?.click()}><Receipt size={16}/>{busy || t('Pilih foto nota', 'Choose receipt photos')}</button></div>
+        <input ref={notaInput} type="file" hidden multiple accept="image/*" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void importNota(f) }}/>
       </div>
     </div>}
     {busy && <p role="status" className="muted">{busy}</p>}

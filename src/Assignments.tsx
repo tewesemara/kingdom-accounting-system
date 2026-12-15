@@ -3,7 +3,7 @@ import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
 import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
-import { QuestionTools } from './QuestionTools'
+import { NotaImage, QuestionTools } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 
 type Status = 'draft' | 'published' | 'closed'
@@ -12,7 +12,7 @@ type Assignment = { id: string; class_id: string; title: string; instructions: s
 const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id'
 type Material = { id: string; title: string }
 type ItemKind = 'case' | 'choice' | 'short'
-type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean }
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null }
 type KeyLine = { account_code: string; debit: string; credit: string }
 type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
 type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: string }
@@ -28,12 +28,12 @@ type Result = {
   started_at: string | null
 }
 type BankRow = { id: string; owner_id: string; kind: ItemKind; cp_element: string | null; prompt: string; item: Payload; shared: boolean; created_at: string }
-type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'
+type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string
   answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
 type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
   key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
-  options: string[]; choice: number; multi: boolean; choices: number[]; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'
+  options: string[]; choice: number; multi: boolean; choices: number[]; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'; image: string
 }
 type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
@@ -48,12 +48,12 @@ const fromLines = (lines: Line[]): KeyLine[] => lines
   .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
 const newDraft = (kind: ItemKind): Draft => ({
   key: crypto.randomUUID(), kind, prompt: '', points: kind === 'case' ? '10' : '5', tx_date: '', lines: [newLine(), newLine()],
-  options: ['', '', '', ''], choice: 0, multi: false, choices: [], accepted: '', cp_element: '', entry_kind: 'general',
+  options: ['', '', '', ''], choice: 0, multi: false, choices: [], accepted: '', cp_element: '', entry_kind: 'general', image: '',
 })
-const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi'
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi,image_path'
 const toPayload = (d: Draft): Payload => ({
   kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
-  ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, answer: { lines: fromLines(d.lines) } } : {}),
+  ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, ...(d.image ? { image: d.image } : {}), answer: { lines: fromLines(d.lines) } } : {}),
   ...(d.kind === 'choice' ? choicePayload(d) : {}),
   ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
 } as Payload)
@@ -67,7 +67,7 @@ const fromPayload = (p: Payload): Draft => ({
   key: crypto.randomUUID(), kind: p.kind, prompt: p.prompt, points: String(Number(p.points)), tx_date: p.tx_date ?? '',
   lines: toLines(p.answer.lines), options: p.options?.length ? [...p.options] : ['', '', '', ''], choice: p.answer.choice ?? 0,
   multi: Array.isArray(p.answer.choices), choices: p.answer.choices ?? [],
-  accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general',
+  accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general', image: p.image ?? '',
 })
 // Urutan acak yang tetap untuk satu siswa (ujian dengan opsi acak).
 function seeded(seed: string) {
@@ -200,7 +200,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
             return {
               key: crypto.randomUUID(), kind: item.kind, prompt: item.prompt, points: String(Number(item.points)),
               tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
-              choice: key.choice ?? 0, multi: Array.isArray(key.choices), choices: key.choices ?? [], accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general',
+              choice: key.choice ?? 0, multi: Array.isArray(key.choices), choices: key.choices ?? [], accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general', image: item.image_path ?? '',
             }
           }))
           setReady(true)
@@ -313,6 +313,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
         </div>
         <Field label={d.kind === 'case' ? t('Transaksi', 'Transaction') : t('Pertanyaan', 'Question')}>
           <textarea rows={2} required maxLength={2000} value={d.prompt} onChange={e => change(d.key, { prompt: e.target.value })}/></Field>
+        {d.kind === 'case' && d.image && <div className="stack"><NotaImage path={d.image}/>
+          <div className="actions"><button type="button" className="secondary" onClick={() => change(d.key, { image: '' })}><Trash2 size={16}/>{t('Lepas gambar nota', 'Remove receipt image')}</button></div></div>}
         {d.kind === 'case' && <><p className="muted">{t('Kunci jurnal — siswa mendapat poin sebanding dengan baris yang tepat (akun, sisi, dan nominal).',
           'Key journal — students earn points in proportion to matching lines (account, side, and amount).')}</p>
           <LineEditor label={d.key} lines={d.lines} accounts={accounts} setLines={lines => change(d.key, { lines })}/></>}
@@ -839,6 +841,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
           {s && <> {' '}<span className={s.correct ? 'badge good' : Number(s.earned) > 0 ? 'badge warn' : 'badge danger'}>{Number(s.earned)} / {Number(s.possible)}</span></>}</legend>
         <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}
           {item.kind === 'case' && item.entry_kind === 'adjusting' && <span className="badge warn">{t('Jurnal penyesuaian', 'Adjusting entry')}</span>} {item.prompt}</p>
+        {item.image_path && <NotaImage path={item.image_path}/>}
         {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open}
           setLines={next => setLines(current => ({ ...current, [no]: next }))}/>}
         {item.kind === 'choice' && <div className="stack">{optionOrder(item).map((i, shown) => <label className="choice" key={i}>

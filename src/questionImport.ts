@@ -7,8 +7,10 @@ export type RawLine = { account_code?: unknown; debit?: unknown; credit?: unknow
 // Bentuk mentah satu soal, sama untuk hasil AI dan baris template.
 export type RawItem = {
   kind?: unknown; prompt?: unknown; tx_date?: unknown; entry_kind?: unknown; points?: unknown; cp_element?: unknown
-  options?: unknown; correct?: unknown; multi?: unknown; accepted?: unknown; lines?: unknown
+  options?: unknown; correct?: unknown; multi?: unknown; accepted?: unknown; lines?: unknown; image?: unknown
 }
+// Path gambar soal di bucket soal-nota: <id guru>/<uuid>.jpg
+export const imagePattern = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/
 export type Checked = { items: PackageItem[]; problems: string[] }
 
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : ''
@@ -83,8 +85,9 @@ export function checkItems(raw: unknown, options: { accounts?: string[]; date: s
       const unknown = known.size ? [...new Set(lines.map(l => l.account_code).filter(c => c && !known.has(c)))] : []
       if (unknown.length) problems.push(`${label}: kode akun ${unknown.join(', ')} tidak ada di daftar akun perusahaan tujuan.`)
       const adjusting = /penyesuaian|adjust/i.test(text(entry.entry_kind))
+      const image = typeof entry.image === 'string' && imagePattern.test(entry.image) ? entry.image : undefined
       items.push({ kind: 'case', prompt, points, cp_element: cp, tx_date: isoDate(entry.tx_date, options.date), entry_kind: adjusting ? 'adjusting' : 'general',
-        answer: { lines: lines.slice(0, 50) } })
+        ...(image ? { image } : {}), answer: { lines: lines.slice(0, 50) } })
     } else if (type.kind === 'choice') {
       const opts = (Array.isArray(entry.options) ? entry.options : []).map(o => text(o).replace(/^[A-F][.)]\s+/, '').slice(0, 500)).filter(Boolean).slice(0, 6)
       const correct = choiceIndexes(entry.correct).filter(i => i < opts.length).sort((a, b) => a - b)

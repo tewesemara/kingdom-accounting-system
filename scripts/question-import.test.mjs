@@ -74,3 +74,11 @@ test('teks Word (.docx) diambil per paragraf', () => {
   const bytes = zipSync({ 'word/document.xml': strToU8(xml) })
   assert.equal(readDocxText(bytes), '1. Setor modal Rp5.000.000\n2. Kas & bank')
 })
+
+test('gambar nota ikut pada soal jurnal bila path-nya sah', () => {
+  const path = '11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.jpg'
+  const lines = [{ account_code: '1-1400', debit: 500000, credit: 0 }, { account_code: '2-1100', debit: 0, credit: 500000 }]
+  const { items } = checkItems([{ kind: 'case', prompt: 'Faktur F-1', lines, image: path }, { kind: 'case', prompt: 'Faktur F-2', lines, image: '../x.jpg' }], { date: '2026-01-01' })
+  assert.equal(items[0].image, path)
+  assert.equal(items[1].image, undefined)
+})

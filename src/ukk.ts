@@ -4,7 +4,7 @@
 type Line = { account_code: string; debit: string; credit: string }
 export type PackageItem = {
   kind: 'case' | 'choice' | 'short'; prompt: string; points: string; cp_element: string | null
-  tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'
+  tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string
   answer: { lines?: Line[]; choice?: number; choices?: number[]; accepted?: string[] }
 }
 const pair = (debit: string, credit: string, amount: string): Line[] => [
