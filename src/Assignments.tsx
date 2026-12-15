@@ -240,8 +240,13 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
     {!accounts.length && <Notice>{t('Daftarkan minimal satu siswa ke kelas ini agar daftar akun perusahaan latihan bisa dipakai untuk kunci jurnal. Sementara itu, ketik kode akun secara manual (contoh 1-1100).',
       'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
     <QuestionTools accounts={accounts} year={year} first={drafts.filter(d => d.prompt.trim()).length + 1}
-      room={100 - drafts.filter(d => d.prompt.trim()).length}
-      onAdd={items => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...items.map(fromPayload)].slice(0, 100))}/>
+      room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes}
+      onAdd={(items, meta) => {
+        setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...items.map(fromPayload)].slice(0, 100))
+        // Soal dari AI juga mengisi judul dan petunjuk siswa (menimpa bila guru mencentang pilihannya, selain itu hanya bila masih kosong).
+        if (meta?.title && (meta.overwrite || !title.trim())) setTitle(meta.title.slice(0, 160))
+        if (meta?.instructions && (meta.overwrite || !instructions.trim())) setInstructions(meta.instructions.slice(0, 4000))
+      }}/>
     <ActionForm label={t('Simpan draf tugas', 'Save assignment draft')} onSubmit={async () => {
       const items = drafts.map(toPayload)
       const unbalanced = drafts.findIndex(d => {

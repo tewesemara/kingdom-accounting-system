@@ -29,7 +29,9 @@ Aturan:
 - Soal "choice": 4 atau 5 pilihan tanpa huruf di depannya; "correct" berisi indeks jawaban benar mulai 0 (satu indeks; dua atau lebih hanya bila diminta PG kompleks).
 - Soal "short": "accepted" berisi 1-5 variasi jawaban benar yang singkat.
 - "cp_element" isi "F2" untuk jurnal/siklus akuntansi bila ragu, atau kosongkan.
-- Jangan menulis nama orang nyata, merek nyata, atau data pribadi. Gunakan nama usaha dan orang fiktif.`
+- Jangan menulis nama orang nyata, merek nyata, atau data pribadi. Gunakan nama usaha dan orang fiktif.
+- Isi juga "title" (judul tugas singkat, maks. 80 huruf, contoh "Latihan Jurnal Umum Perusahaan Jasa - Laundry Bersih") dan "instructions" (petunjuk pengerjaan untuk siswa, 4-8 baris berawalan "- ": gambaran singkat usaha dan periodenya, langkah mengerjakan di KAS (baca transaksi, pilih akun dari daftar, isi debit/kredit, pastikan seimbang), cara menjawab pilihan ganda/isian bila ada, dan pengingat waktu bila ujian berwaktu). Tulis untuk siswa SMK, kalimat sederhana.
+- Setiap soal WAJIB lengkap: soal "case" wajib punya "lines", "tx_date", dan "entry_kind"; soal "choice" wajib punya "options" dan "correct"; soal "short" wajib punya "accepted". Isi "options"/"correct"/"accepted"/"lines" dengan larik kosong bila tidak dipakai jenis soalnya.`
 
 const schema = {
   type: 'OBJECT',
@@ -57,11 +59,13 @@ const schema = {
             },
           },
         },
-        required: ['kind', 'prompt'],
+        required: ['kind', 'prompt', 'points', 'cp_element', 'tx_date', 'entry_kind', 'options', 'correct', 'accepted', 'lines'],
       },
     },
+    title: { type: 'STRING' },
+    instructions: { type: 'STRING' },
   },
-  required: ['items'],
+  required: ['title', 'instructions', 'items'],
 }
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } }
@@ -115,7 +119,8 @@ Deno.serve(async req => {
     .map(a => `${clean((a as { code?: unknown })?.code, 20)} ${clean((a as { name?: unknown })?.name, 80)}`.trim()).filter(Boolean)
   const year = Number(body.year) >= 2000 && Number(body.year) <= 2100 ? Number(body.year) : new Date().getFullYear()
   const company = clean(body.company, 120) || 'perusahaan jasa'
-  const accountText = `Tahun buku: ${year}. Jenis perusahaan: ${company}.\nDAFTAR AKUN perusahaan tujuan:\n${accounts.join('\n') || '(kosong)'}`
+  const modes: Record<string, string> = { task: 'tugas biasa tanpa batas durasi', exam: `ujian berwaktu ${Math.min(Math.max(Number(body.minutes) || 60, 5), 600)} menit`, practice: 'latihan mandiri yang boleh diulang, kunci terlihat setelah mengumpulkan' }
+  const accountText = `Tahun buku: ${year}. Jenis perusahaan: ${company}. Jenis tugas: ${modes[clean(body.assignment_mode, 10)] ?? modes.task}.\nDAFTAR AKUN perusahaan tujuan:\n${accounts.join('\n') || '(kosong)'}`
 
   let parts: Part[]
   if (body.mode === 'generate') {
@@ -150,7 +155,7 @@ ${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}Untuk soal jurnal,
     if (last.status === 200 && last.text) {
       try {
         const parsed = JSON.parse(last.text)
-        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40) })
+        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '' })
       } catch { console.error('json', model, last.text.slice(0, 200)) }
       continue
     }

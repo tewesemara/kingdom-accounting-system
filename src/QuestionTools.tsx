@@ -21,8 +21,11 @@ async function photoData(file: File): Promise<{ mime: string; data: string }> {
   return { mime: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) }
 }
 
-export function QuestionTools({ accounts, year, room, first, onAdd }: {
-  accounts: Account[]; year: number; room: number; first: number; onAdd: (items: PackageItem[]) => void
+export type AssignmentMeta = { title: string; instructions: string; overwrite: boolean }
+
+export function QuestionTools({ accounts, year, room, first, mode, minutes, onAdd }: {
+  accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string
+  onAdd: (items: PackageItem[], meta?: AssignmentMeta) => void
 }) {
   const t = useT()
   const [open, setOpen] = useState<'' | 'ai' | 'file'>('')
@@ -31,32 +34,33 @@ export function QuestionTools({ accounts, year, room, first, onAdd }: {
   const [count, setCount] = useState('5')
   const [level, setLevel] = useState('sedang')
   const [topic, setTopic] = useState('')
+  const [fillAll, setFillAll] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [report, setReport] = useState<{ added: number; problems: string[] } | null>(null)
+  const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
   const codes = postable.map(a => a.code)
 
-  const finish = (raw: unknown) => {
+  const finish = (raw: unknown, meta?: AssignmentMeta) => {
     const { items, problems } = checkItems(raw, { accounts: codes, date: `${year}-01-01`, numberFrom: first })
     const kept = items.slice(0, Math.max(room, 0))
     if (kept.length < items.length) problems.push(t(`${items.length - kept.length} soal tidak dimasukkan karena batas 100 soal per tugas.`, `${items.length - kept.length} questions skipped (100 per assignment limit).`))
     if (!kept.length) throw new Error(t('Tidak ada soal yang terbaca. Periksa berkas atau coba lagi.', 'No questions found. Check the file or try again.'))
-    onAdd(kept)
-    setReport({ added: kept.length, problems })
+    onAdd(kept, meta)
+    setReport({ added: kept.length, problems, filled: !!meta })
   }
 
   async function callAi(body: Record<string, unknown>) {
     const { data, error: failure } = await supabase!.functions.invoke('kas-soal-ai', {
-      body: { ...body, year, company, accounts: postable.map(a => ({ code: a.code, name: a.name })) },
+      body: { ...body, year, company, assignment_mode: mode, minutes, accounts: postable.map(a => ({ code: a.code, name: a.name })) },
     })
     let code = (data as { error?: string } | null)?.error ?? ''
     if (failure && 'context' in failure && failure.context instanceof Response) {
       try { code = ((await failure.context.json()) as { error?: string }).error ?? code } catch { /* biarkan */ }
     }
-    const items = (data as { items?: unknown[] } | null)?.items
-    if (items) return items
+    const reply = data as { items?: unknown[]; title?: string; instructions?: string } | null
+    if (reply?.items) return { items: reply.items, meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: fillAll } }
     throw new Error(code === 'busy' ? t('Batas pemakaian AI gratis tercapai (10 kali per jam, 30 kali per hari per guru). Coba lagi nanti.', 'Free AI limit reached (10 per hour, 30 per day per teacher). Try again later.')
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
@@ -72,7 +76,8 @@ export function QuestionTools({ accounts, year, room, first, onAdd }: {
 
   const generate = () => run(t('Membuat soal…', 'Generating…'), async () => {
     if (!kinds.length) throw new Error(t('Pilih minimal satu jenis soal.', 'Choose at least one question type.'))
-    finish(await callAi({ mode: 'generate', kinds, count: Number(count), level, topic }))
+    const result = await callAi({ mode: 'generate', kinds, count: Number(count), level, topic })
+    finish(result.items, result.meta)
   })
 
   const importFile = (file: File) => run(t('Membaca berkas…', 'Reading file…'), async () => {
@@ -83,8 +88,12 @@ export function QuestionTools({ accounts, year, room, first, onAdd }: {
     else if (name.endsWith('.docx')) {
       const text = readDocxText(new Uint8Array(await file.arrayBuffer()))
       if (!text) throw new Error(t('Dokumen Word kosong.', 'The Word document is empty.'))
-      finish(await callAi({ mode: 'extract', text }))
-    } else if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/.test(name)) finish(await callAi({ mode: 'extract', image: await photoData(file) }))
+      const result = await callAi({ mode: 'extract', text })
+      finish(result.items, result.meta)
+    } else if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/.test(name)) {
+      const result = await callAi({ mode: 'extract', image: await photoData(file) })
+      finish(result.items, result.meta)
+    }
     else throw new Error(t('Format belum didukung. Pakai foto (JPG/PNG), Excel (.xlsx/.csv), atau Word (.docx). Untuk .xls/.doc lama, simpan ulang sebagai .xlsx/.docx.',
       'Unsupported format. Use a photo (JPG/PNG), Excel (.xlsx/.csv) or Word (.docx).'))
   })
@@ -124,6 +133,8 @@ export function QuestionTools({ accounts, year, room, first, onAdd }: {
         <input type="checkbox" checked={kinds.includes(key)} onChange={e => setKinds(k => e.target.checked ? [...k, key] : k.filter(x => x !== key))}/>{label}</label>)}</div>
       <Field label={t('Topik atau materi (opsional)', 'Topic (optional)')}><input maxLength={300} value={topic} placeholder={t('contoh: transaksi pembelian dan retur, jurnal penyesuaian akhir bulan', 'e.g. purchases and returns')}
         onChange={e => setTopic(e.target.value)}/></Field>
+      <label className="choice"><input type="checkbox" checked={fillAll} onChange={e => setFillAll(e.target.checked)}/>
+        {t('Isi juga judul tugas dan petunjuk pengerjaan untuk siswa (menimpa isian yang ada)', 'Also fill in the title and student instructions (replaces current text)')}</label>
       {!postable.length && <p className="muted">{t('Daftar akun perusahaan tujuan belum tersedia, jadi kode akun buatan AI perlu diperiksa manual.', 'No target chart of accounts yet; check account codes manually.')}</p>}
       <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void generate()}><Sparkles size={16}/>{busy || t('Buat soal', 'Generate')}</button>
         <span className="muted">{t('Memakai Gemini gratis. Soal dan kunci tetap wajib diperiksa guru sebelum diterbitkan.', 'Uses free Gemini. Always review questions and keys before publishing.')}</span></div>
@@ -141,7 +152,8 @@ export function QuestionTools({ accounts, year, room, first, onAdd }: {
     {error && <Notice error>{error}</Notice>}
     {report && <div className="notice import-report" role="status">
       <strong>{t(`${report.added} soal ditambahkan ke draf di bawah.`, `${report.added} questions added below.`)}</strong>{' '}
-      {t('Periksa soal dan kuncinya, lalu tekan Simpan draf tugas.', 'Review them, then save the draft.')}
+      {report.filled ? t('Judul, petunjuk untuk siswa, dan pengaturan tugas juga sudah diisi. Periksa sekilas, lalu tekan Simpan draf tugas.', 'Title, instructions and settings were filled in too. Review, then save the draft.')
+        : t('Periksa soal dan kuncinya, lalu tekan Simpan draf tugas.', 'Review them, then save the draft.')}
       {report.problems.length > 0 && <ul>{report.problems.map(p => <li key={p}>{p}</li>)}</ul>}
     </div>}
   </div>
