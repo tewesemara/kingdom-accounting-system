@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp, Trash2 } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp, Trash2, Armchair } from 'lucide-react'
 import { Accounting } from './Accounting'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
@@ -12,6 +12,7 @@ import { CommandCentre } from './CommandCentre'
 import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { ClassMaterials } from './ClassMaterials'
+import { ClassRoster } from './ClassRoster'
 // Asisten chat Claude (src/AssistantChat.tsx) dinonaktifkan sementara; diganti FAQ gratis.
 import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
@@ -22,7 +23,7 @@ import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 const links = [
   ['home','Beranda','Home',LayoutDashboard,'main'],
   ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'], ['guide','Panduan','Guide',CircleHelp,'education'],
-  ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'education'],
+  ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'education'], ['roster','Daftar murid','Students',Armchair,'education'],
   ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
   ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
   ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'accounts'],
@@ -325,9 +326,9 @@ export function Workspace({ user }: { user: string }) {
   const staffRole = profile.account_role === 'teacher' || profile.account_role === 'school_admin'
   const canOpenSchool = staffRole && profile.approval === 'approved'
   const visible = links.filter(link =>
-    (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole))
+    (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole) && (link[0] !== 'roster' || classes.length > 0))
   const activeGroup = links.find(link => link[0] === section)?.[4] ?? null
-  const accountingSection = !['home','company','companyinfo','school','tasks','guide'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
+  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -417,6 +418,7 @@ export function Workspace({ user }: { user: string }) {
         : <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>)}
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
+      {!loading && section === 'roster' && <ClassRoster classes={classes}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} teachingSchools={teachingSchools} classes={classes} refresh={refresh}/>}
       {cycleSections.includes(section) && current && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
       {ledgerSections.includes(section) && current && <Ledgers key={currentId + ':' + section} company={currentId} section={section as LedgerSection} canPost={canPost}/>}
