@@ -1,7 +1,8 @@
 // Soal otomatis dan impor soal untuk guru KAS dengan Gemini (tingkat gratis).
 // - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
 // - mode "extract": baca soal dari foto (Gemini vision) atau teks dokumen Word, lalu susun ulang jadi soal + kunci.
-// - mode "receipt": baca 1-10 foto nota/faktur/kuitansi, buat satu soal jurnal per nota (image_index menunjuk fotonya).
+// - mode "receipt": baca 1-10 foto/halaman berisi nota; satu halaman bisa memuat beberapa nota. Satu soal jurnal per nota,
+//   image_index menunjuk halamannya dan box_2d [ymin,xmin,ymax,xmax] (0-1000) letak nota agar aplikasi memotong gambarnya.
 // Hasil hanya draf: aplikasi memeriksa (jurnal seimbang, kode akun dikenal) dan guru mengubahnya sebelum disimpan.
 // Hanya guru/admin sekolah yang disetujui, atau owner KAS. Secret: GEMINI_API_KEY (sama dengan kas-faq-ai).
 // Opsional: GEMINI_SOAL_MODEL (bawaan gemini-3.6-flash) dan GEMINI_SOAL_MODEL_BACKUP (bawaan gemini-3.5-flash-lite).
@@ -52,6 +53,7 @@ const schema = {
           correct: { type: 'ARRAY', items: { type: 'INTEGER' } },
           accepted: { type: 'ARRAY', items: { type: 'STRING' } },
           image_index: { type: 'INTEGER' },
+          box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } },
           lines: {
             type: 'ARRAY',
             items: {
@@ -148,7 +150,7 @@ ${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}Untuk soal jurnal,
     if (images.some(i => typeof i?.data !== 'string' || typeof i?.mime !== 'string' || !/^image\/(png|jpe?g|webp)$/.test(i.mime))) return json({ error: 'bad_request' }, 400)
     if (images.reduce((n, i) => n + (i.data as string).length, 0) > 20_000_000) return json({ error: 'too_large' }, 413)
     parts = [{ text: `${accountText}\n\nBerikut ${images.length} foto bukti transaksi (nota, faktur, kuitansi, bukti kas keluar/masuk, memo, atau nota debit/kredit), berurutan dengan indeks 0 sampai ${images.length - 1}.
-Untuk SETIAP foto, buat SATU soal jenis "case" (jurnal) dengan "image_index" = indeks foto tersebut. Jenis perusahaan disimpulkan dari isi nota dan daftar akun; perusahaan pemilik buku adalah pihak yang menerima/menerbitkan nota sesuai konteks (pembeli bila nota dari pemasok, penjual bila faktur ke pelanggan).
+Satu foto/halaman bisa berisi LEBIH DARI SATU nota (misalnya 2 nota hasil scan dalam satu halaman). Kenali setiap nota secara terpisah dari batas kertasnya, kop/nomor nota, dan tanggal transaksinya; dua blok dengan tanggal atau nomor berbeda adalah dua nota. Untuk SETIAP nota buat SATU soal jenis "case" (jurnal) dengan "image_index" = indeks foto tempat nota itu berada dan "box_2d" = kotak pembatas nota itu saja dalam format [ymin, xmin, ymax, xmax] berskala 0-1000 terhadap ukuran foto (seluruh foto = [0,0,1000,1000] bila hanya satu nota). Urutkan soal menurut tanggal transaksi. Jenis perusahaan disimpulkan dari isi nota dan daftar akun; perusahaan pemilik buku adalah pihak yang menerima/menerbitkan nota sesuai konteks (pembeli bila nota dari pemasok, penjual bila faktur ke pelanggan).
 Aturan soal nota:
 - "prompt": sebut jenis dokumen, nomor, tanggal, dan pihak lawan, lalu perintah mencatat jurnal, misalnya "Perhatikan Faktur No. F-102 tanggal 5 Januari dari Toko Maju pada gambar. Catatlah jurnal transaksi tersebut." JANGAN menulis nominal di teks soal: murid harus membaca nominal dari gambar. Bila ada informasi penting yang tidak tertulis di nota (misalnya syarat pembayaran), tambahkan satu kalimat keterangan.
 - "tx_date" = tanggal pada nota, disesuaikan ke tahun buku bila tahun tidak terbaca. "lines" = kunci jurnal yang benar dari nominal di nota (perhatikan diskon, PPN, ongkos kirim, uang muka, tunai/kredit). Debit = kredit.

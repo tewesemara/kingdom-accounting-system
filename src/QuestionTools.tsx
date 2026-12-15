@@ -41,6 +41,26 @@ export function NotaImage({ path }: { path: string }) {
 
 export type AssignmentMeta = { title: string; instructions: string; overwrite: boolean }
 
+// Potong satu nota dari halaman berdasarkan kotak [ymin,xmin,ymax,xmax] skala 0-1000 (dengan sedikit margin).
+// Kotak tidak sah atau hampir seluruh halaman → halaman utuh.
+export async function cropNota(jpegBase64: string, box: unknown): Promise<Blob> {
+  const bytes = Uint8Array.from(atob(jpegBase64), c => c.charCodeAt(0))
+  const whole = new Blob([bytes], { type: 'image/jpeg' })
+  const b = Array.isArray(box) && box.length === 4 ? box.map(Number) : null
+  if (!b || b.some(v => !Number.isFinite(v)) || b[2] <= b[0] || b[3] <= b[1]) return whole
+  const [y0, x0, y1, x1] = b.map(v => Math.min(1000, Math.max(0, v)) / 1000)
+  if ((y1 - y0) * (x1 - x0) > 0.9) return whole
+  const bitmap = await createImageBitmap(whole)
+  const pad = 0.015
+  const left = Math.max(0, x0 - pad) * bitmap.width, top = Math.max(0, y0 - pad) * bitmap.height
+  const width = Math.min(1, x1 + pad) * bitmap.width - left, height = Math.min(1, y1 + pad) * bitmap.height - top
+  if (width < 40 || height < 40) return whole
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(width); canvas.height = Math.round(height)
+  canvas.getContext('2d')!.drawImage(bitmap, left, top, width, height, 0, 0, canvas.width, canvas.height)
+  return await new Promise<Blob>(resolve => canvas.toBlob(out => resolve(out ?? whole), 'image/jpeg', 0.88))
+}
+
 export function QuestionTools({ accounts, year, room, first, mode, minutes, onAdd }: {
   accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string
   onAdd: (items: PackageItem[], meta?: AssignmentMeta) => void
@@ -153,18 +173,20 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
     const uid = session.session?.user.id
     if (!uid) throw new Error(t('Sesi berakhir, silakan masuk lagi.', 'Session expired, please sign in again.'))
     const images = await Promise.all(batch.map(n => photoData(n.blob)))
-    const paths = await Promise.all(images.map(async image => {
-      const path = `${uid}/${crypto.randomUUID()}.jpg`
-      const bytes = Uint8Array.from(atob(image.data), c => c.charCodeAt(0))
-      const { error: failed } = await db.storage.from('soal-nota').upload(path, bytes, { contentType: 'image/jpeg' })
-      if (failed) throw new Error(t('Gagal menyimpan foto nota: ', 'Could not store the receipt: ') + failed.message)
-      return path
-    }))
+    // AI mengenali setiap nota (satu halaman bisa berisi beberapa nota) beserta letaknya; gambar dipotong per nota lalu diunggah.
     const result = await callAi({ mode: 'receipt', images })
-    const items = (result.items as { image_index?: unknown; tx_date?: unknown }[]).map(item => {
+    const raw = result.items as { image_index?: unknown; box_2d?: unknown; tx_date?: unknown }[]
+    const items = await Promise.all(raw.map(async item => {
       const index = Number(item.image_index)
-      return { ...item, image: Number.isInteger(index) && paths[index] ? paths[index] : undefined }
-    }).sort((x, y) => String(x.tx_date ?? '').localeCompare(String(y.tx_date ?? '')))
+      const source = Number.isInteger(index) ? images[index] : undefined
+      if (!source) return { ...item, image: undefined }
+      const data = await cropNota(source.data, item.box_2d)
+      const path = `${uid}/${crypto.randomUUID()}.jpg`
+      const { error: failed } = await db.storage.from('soal-nota').upload(path, data, { contentType: 'image/jpeg' })
+      if (failed) throw new Error(t('Gagal menyimpan foto nota: ', 'Could not store the receipt: ') + failed.message)
+      return { ...item, image: path }
+    }))
+    items.sort((x, y) => String(x.tx_date ?? '').localeCompare(String(y.tx_date ?? '')))
     finish(items, result.meta)
     batch.forEach(n => URL.revokeObjectURL(n.url))
     setQueue(q => q.filter(n => !batch.some(b => b.key === n.key)))
@@ -221,7 +243,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
       </div>
       <div className="nota-import stack">
         <strong>{t('Foto nota / bukti transaksi (gaya MYOB)', 'Receipt / source document photos (MYOB style)')}</strong>
-        <p className="muted">{t('Kumpulkan nota lewat kamera HP, foto di galeri, atau PDF hasil scan (setiap halaman PDF = satu nota). AI membuat satu soal jurnal per nota beserta kuncinya, 10 nota per kali agar mudah diperiksa, dan foto nota tampil di soal murid.',
+        <p className="muted">{t('Kumpulkan nota lewat kamera HP, foto di galeri, atau PDF hasil scan (satu halaman boleh berisi beberapa nota; KAS memisahkannya per nota). AI memisahkan setiap nota (dari batas kertas, nomor, dan tanggalnya), membuat satu soal jurnal per nota beserta kuncinya, dan potongan gambar nota tampil di soal murid. Diproses 10 halaman/foto per kali agar mudah diperiksa.',
           'Collect receipts with the phone camera, photos, or a scanned PDF (one receipt per page). The AI writes one journal question per receipt, 10 at a time, and the photo is shown in the question.')}</p>
         <div className="actions">
           <button type="button" className="secondary" disabled={!!busy} onClick={() => cameraInput.current?.click()}><Camera size={16}/>{t('Kamera HP', 'Phone camera')}</button>
@@ -238,9 +260,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
           <div className="actions">
             <button type="button" className="primary" disabled={!!busy} onClick={() => void processNota()}><Receipt size={16}/>
               {busy || (queue.length > perBatch
-                ? t(`Buat soal dari nota 1–${perBatch} (sisa ${queue.length - perBatch})`, `Create questions from receipts 1–${perBatch} (${queue.length - perBatch} left)`)
-                : t(`Buat soal dari ${queue.length} nota`, `Create questions from ${queue.length} receipts`))}</button>
-            <span className="muted">{t(`${queue.length} nota dalam antrean. Nota bergaris biru diproses berikutnya.`, `${queue.length} receipts queued.`)}</span>
+                ? t(`Buat soal dari halaman 1–${perBatch} (sisa ${queue.length - perBatch})`, `Create questions from receipts 1–${perBatch} (${queue.length - perBatch} left)`)
+                : t(`Buat soal dari ${queue.length} halaman/foto`, `Create questions from ${queue.length} receipts`))}</button>
+            <span className="muted">{t(`${queue.length} halaman/foto dalam antrean. Yang bergaris biru diproses berikutnya.`, `${queue.length} receipts queued.`)}</span>
           </div></>}
       </div>
     </div>}
