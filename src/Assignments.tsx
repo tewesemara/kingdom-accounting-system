@@ -5,6 +5,7 @@ import { cents, formatMoney } from './money'
 import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
 import { NotaImage, QuestionTools } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
+import { splitScore } from './scoreSplit'
 import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
 
 type Status = 'draft' | 'published' | 'closed'
@@ -246,7 +247,18 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
   const move = (index: number, step: number) => setDrafts(list => {
     const next = [...list]; const [item] = next.splice(index, 1); next.splice(index + step, 0, item); return next
   })
-  const total = drafts.reduce((sum, d) => sum + (Number(d.points) || 0), 0) + (drafts.some(d => d.kind === 'case') ? Number(finalPoints) || 0 : 0)
+  const withFinal = drafts.some(d => d.kind === 'case') && (Number(finalPoints.replace(',', '.')) || 0) > 0
+  const total = Math.round((drafts.reduce((sum, d) => sum + (Number(d.points.replace(',', '.')) || 0), 0) + (withFinal ? Number(finalPoints.replace(',', '.')) || 0 : 0)) * 100) / 100
+  const [scoreTotal, setScoreTotal] = useState('100')
+  // Membagi skor total ke setiap soal (dan poin cek hasil akhir bila dipakai); poin tetap bisa diubah manual sesudahnya.
+  const split = (mode: 'weight' | 'equal') => {
+    const target = Number(scoreTotal.replace(',', '.'))
+    if (!(target > 0 && target <= 100000)) return
+    const shares = splitScore([...drafts.map(d => Number(d.points.replace(',', '.')) || 0), ...(withFinal ? [Number(finalPoints.replace(',', '.'))] : [])], target, mode)
+    setDrafts(list => list.map((d, i) => ({ ...d, points: shares[i] })))
+    if (withFinal) setFinalPoints(shares[shares.length - 1])
+  }
+  const targetNumber = Number(scoreTotal.replace(',', '.'))
   if (!ready) return <section className="panel">{error ? <Notice error>{error}</Notice> : <p role="status">{t('Memuat tugas…', 'Loading assignment…')}</p>}</section>
   return <section className="panel stack">
     <div className="actions"><button className="secondary" type="button" onClick={onDone}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button></div>
@@ -420,7 +432,16 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
             onClick={() => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...(['worksheet', 'income', 'equity', 'balance'] as ReportType[]).map(type => newDraft('report', year, type))])}>
             <Plus size={16}/>{t('Paket laporan lengkap (4 laporan)', 'Full statement set (4 reports)')}</button>
           <button type="button" className="secondary" onClick={() => setPicking(p => !p)}><Library size={16}/>{t('Ambil dari bank soal', 'Add from question bank')}</button></div>
-        <span>{t('Total poin', 'Total points')} <strong>{total}</strong></span>
+        <span>{t('Total poin', 'Total points')} <strong>{total}</strong>
+          {targetNumber > 0 && total !== targetNumber && <> <span className="badge warn">{t(`belum ${targetNumber}`, `not ${targetNumber}`)}</span></>}</span>
+      </div>
+      <div className="actions score-split">
+        <label className="field"><span>{t('Skor total tugas', 'Assignment total score')}</span>
+          <input inputMode="decimal" value={scoreTotal} onChange={e => setScoreTotal(e.target.value)} placeholder="100"/></label>
+        <button type="button" className="secondary" onClick={() => split('weight')}>{t('Bagi sesuai bobot soal', 'Split by question weight')}</button>
+        <button type="button" className="secondary" onClick={() => split('equal')}>{t('Bagi rata', 'Split equally')}</button>
+        <span className="muted">{t('KAS mengisi poin setiap soal sehingga jumlahnya sama dengan skor total. Poin tetap bisa diubah sendiri sesudahnya.',
+          'KAS fills each question\'s points so they add up to the total. You can still edit them afterwards.')}</span>
       </div>
     </ActionForm>
     {bankMessage && <Notice>{bankMessage}</Notice>}

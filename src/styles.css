@@ -925,3 +925,6 @@ fieldset.question,.report-group{min-width:0}
   .sidebar,.topbar,.roster-toolbar,.roster-tabs,.seat-waiting,.roster .notice,.roster-head .fields{display:none!important}
   .seat-plan{border:0;overflow:visible}
 }
+.score-split{align-items:end;flex-wrap:wrap}
+.score-split .field{max-width:11rem}
+.score-split .muted{flex:1 1 16rem}
