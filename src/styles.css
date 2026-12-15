@@ -858,3 +858,19 @@ body:has(.owner-main){background:radial-gradient(ellipse 60% 220px at 50% 0%,#cf
 .nota-queue img{width:100%;height:100%;object-fit:cover;display:block}
 .nota-queue figcaption{position:absolute;left:4px;bottom:4px;background:rgba(11,26,51,.75);color:#fff;font-size:.72rem;padding:0 .35rem;border-radius:6px}
 .nota-queue .icon-button{position:absolute;top:3px;right:3px;width:24px;height:24px;min-height:0;padding:0;background:rgba(255,255,255,.9)}
+
+/* Soal "Susun laporan keuangan" */
+.report-group{border:1px solid #d8e1ec;border-radius:10px;padding:.6rem .8rem;display:grid;gap:.5rem;justify-items:start}
+.report-group legend{font-weight:700;padding:0 .3rem}
+.report-group .journal-line.report-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;width:100%}
+.report-line select{flex:2 1 15rem;min-width:0}
+.report-line select + select{flex:1 1 11rem}
+.report-line input{flex:1 1 9rem;min-width:0;text-align:right}
+.report-totals input{text-align:right}
+.report-totals .field .badge{margin-top:.25rem;justify-self:start}
+fieldset.question,.report-group{min-width:0}
+.report-answer{min-width:0;max-width:100%}
+.report-answer{grid-template-columns:minmax(0,1fr)}
+.report-answer > *{min-width:0}
+.report-group{grid-template-columns:minmax(0,1fr)}
+.report-line select{width:0}

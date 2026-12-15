@@ -5,35 +5,37 @@ import { cents, formatMoney } from './money'
 import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
 import { NotaImage, QuestionTools } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
+import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
   mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null }
 const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id'
 type Material = { id: string; title: string }
-type ItemKind = 'case' | 'choice' | 'short'
-type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null }
+type ItemKind = 'case' | 'choice' | 'short' | 'report'
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null }
 type KeyLine = { account_code: string; debit: string; credit: string }
 type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
-type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: string }
+type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: string; report?: ReportAnswer }
 type Submission = {
   assignment_id: string; status: 'draft' | 'submitted'; answers: Record<string, Answer>; auto_score: string | null; max_score: string | null
   final_earned: string | null; teacher_grade: string | null; teacher_note: string | null; submitted_at: string | null; started_at: string | null
 }
 const submissionColumns = 'assignment_id,status,answers,auto_score,max_score,final_earned,teacher_grade,teacher_note,submitted_at,started_at'
-type Scored = { item_no: number; earned: string; possible: string; correct: boolean }
+type Scored = { item_no: number; earned: string; possible: string; correct: boolean; detail?: ReportDetail | Record<string, unknown> }
 type Result = {
   student_id: string; display_name: string; status: string; auto_score: string | null; max_score: string | null
   auto_grade: string | null; teacher_grade: string | null; final_grade: string | null; teacher_note: string | null; submitted_at: string | null
   started_at: string | null
 }
 type BankRow = { id: string; owner_id: string; kind: ItemKind; cp_element: string | null; prompt: string; item: Payload; shared: boolean; created_at: string }
-type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string
+type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec
   answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
 type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
   key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
   options: string[]; choice: number; multi: boolean; choices: number[]; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'; image: string
+  report: { type: ReportType; source: 'student' | 'key'; from: string; to: string; show_trial: boolean; trial: Line[] }
 }
 type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
@@ -46,16 +48,26 @@ const toLines = (lines?: KeyLine[]): Line[] => lines?.length
 const fromLines = (lines: Line[]): KeyLine[] => lines
   .filter(l => l.account_code || l.debit.trim() || l.credit.trim())
   .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
-const newDraft = (kind: ItemKind): Draft => ({
-  key: crypto.randomUUID(), kind, prompt: '', points: kind === 'case' ? '10' : '5', tx_date: '', lines: [newLine(), newLine()],
+const newReport = (type: ReportType = 'income', year = new Date().getFullYear()): Draft['report'] =>
+  ({ type, source: 'student', from: `${year}-01-01`, to: `${year}-12-31`, show_trial: true, trial: [newLine(), newLine()] })
+const toReport = (spec: ReportSpec | null | undefined): Draft['report'] => !spec ? newReport()
+  : spec.source === 'key' ? { ...newReport(spec.type), source: 'key', trial: toLines(spec.trial) }
+  : { type: spec.type, source: 'student', from: spec.from, to: spec.to, show_trial: spec.show_trial, trial: [newLine(), newLine()] }
+const newDraft = (kind: ItemKind, year?: number, type?: ReportType): Draft => ({
+  key: crypto.randomUUID(), kind, prompt: kind === 'report' ? reportPrompts[type ?? 'income'] : '', points: kind === 'case' ? '10' : kind === 'report' ? '20' : '5',
+  tx_date: '', lines: [newLine(), newLine()],
   options: ['', '', '', ''], choice: 0, multi: false, choices: [], accepted: '', cp_element: '', entry_kind: 'general', image: '',
+  report: newReport(type, year),
 })
-const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi,image_path'
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi,image_path,report'
 const toPayload = (d: Draft): Payload => ({
   kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
   ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, ...(d.image ? { image: d.image } : {}), answer: { lines: fromLines(d.lines) } } : {}),
   ...(d.kind === 'choice' ? choicePayload(d) : {}),
   ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
+  ...(d.kind === 'report' ? { answer: {}, report: d.report.source === 'key'
+    ? { type: d.report.type, source: 'key', trial: fromLines(d.report.trial) }
+    : { type: d.report.type, source: 'student', from: d.report.from, to: d.report.to, show_trial: d.report.show_trial } } : {}),
 } as Payload)
 // Pilihan kosong dibuang; indeks kunci dipetakan ulang ke urutan pilihan yang tersisa.
 function choicePayload(d: Draft) {
@@ -68,6 +80,7 @@ const fromPayload = (p: Payload): Draft => ({
   lines: toLines(p.answer.lines), options: p.options?.length ? [...p.options] : ['', '', '', ''], choice: p.answer.choice ?? 0,
   multi: Array.isArray(p.answer.choices), choices: p.answer.choices ?? [],
   accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general', image: p.image ?? '',
+  report: toReport(p.report),
 })
 // Urutan acak yang tetap untuk satu siswa (ujian dengan opsi acak).
 function seeded(seed: string) {
@@ -109,6 +122,7 @@ const statusNames: Record<string, [string, string]> = {
 }
 const kindNames: Record<ItemKind, [string, string]> = {
   case: ['Studi kasus (jurnal)', 'Case study (journal)'], choice: ['Pilihan ganda', 'Multiple choice'], short: ['Isian singkat', 'Short answer'],
+  report: ['Susun laporan keuangan', 'Prepare financial statements'],
 }
 const badgeClass = (status: string) => status === 'published' || status === 'submitted' ? 'badge good' : status === 'draft' ? 'badge warn' : 'badge'
 
@@ -201,6 +215,7 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
               key: crypto.randomUUID(), kind: item.kind, prompt: item.prompt, points: String(Number(item.points)),
               tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
               choice: key.choice ?? 0, multi: Array.isArray(key.choices), choices: key.choices ?? [], accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general', image: item.image_path ?? '',
+              report: toReport(item.report),
             }
           }))
           setReady(true)
@@ -258,6 +273,16 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
       })
       if (unbalanced >= 0) throw new Error(t(`Soal ${unbalanced + 1}: kunci jurnal belum seimbang atau ada baris yang berisi debit dan kredit sekaligus.`,
         `Question ${unbalanced + 1}: the key journal is not balanced or a line has both debit and credit.`))
+      const badReport = drafts.findIndex(d => {
+        if (d.kind !== 'report') return false
+        if (d.report.source === 'student') return !d.report.from || !d.report.to || d.report.from > d.report.to
+        const lines = fromLines(d.report.trial)
+        if (lines.length < 2 || lines.some(l => !amountPattern.test(l.debit) || !amountPattern.test(l.credit))) return true
+        const debit = lines.reduce((s, l) => s + cents(l.debit), 0n), credit = lines.reduce((s, l) => s + cents(l.credit), 0n)
+        return debit === 0n || debit !== credit || lines.some(l => (cents(l.debit) === 0n) === (cents(l.credit) === 0n))
+      })
+      if (badReport >= 0) throw new Error(t(`Soal ${badReport + 1}: periode laporan belum benar, atau neraca saldo dari guru belum seimbang.`,
+        `Question ${badReport + 1}: the report period is invalid, or the teacher trial balance is not balanced.`))
       if (mode === 'exam' && !(Number(minutes) >= 5 && Number(minutes) <= 600)) throw new Error(t('Durasi ujian 5–600 menit.', 'Exam duration must be 5–600 minutes.'))
       const bad = drafts.findIndex(d => d.kind === 'choice' && !d.multi && (d.options[d.choice] ?? '').trim() === '')
       if (bad >= 0) throw new Error(t(`Soal ${bad + 1}: jawaban benar harus pada pilihan yang terisi.`, `Question ${bad + 1}: the correct answer must be a filled option.`))
@@ -341,21 +366,59 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
         {d.kind === 'short' && <Field label={t('Jawaban yang diterima (satu per baris; huruf besar/kecil dan spasi berlebih diabaikan)',
           'Accepted answers (one per line; case and extra spaces are ignored)')}>
           <textarea rows={2} value={d.accepted} onChange={e => change(d.key, { accepted: e.target.value })}/></Field>}
+        {d.kind === 'report' && <div className="stack">
+          <div className="fields">
+            <Field label={t('Laporan yang disusun', 'Statement to prepare')}><select value={d.report.type} onChange={e => {
+              const type = e.target.value as ReportType
+              change(d.key, { report: { ...d.report, type }, ...(Object.values(reportPrompts).includes(d.prompt.trim()) || !d.prompt.trim() ? { prompt: reportPrompts[type] } : {}) })
+            }}>{(Object.keys(reportNames) as ReportType[]).map(k => <option key={k} value={k}>{t(...reportNames[k])}</option>)}</select></Field>
+            <Field label={t('Sumber angka', 'Source of figures')}><select value={d.report.source} onChange={e => change(d.key, { report: { ...d.report, source: e.target.value as 'student' | 'key' } })}>
+              <option value="student">{t('Jurnal murid sendiri (bertahap / lengkap)', "Student's own journals (step-by-step / full cycle)")}</option>
+              <option value="key">{t('Neraca saldo dari guru (soal jadi)', 'Trial balance from the teacher (fixed numbers)')}</option></select></Field>
+            {d.report.source === 'student' && <>
+              <Field label={t('Periode dari', 'Period from')}><input type="date" required value={d.report.from} onChange={e => change(d.key, { report: { ...d.report, from: e.target.value } })}/></Field>
+              <Field label={t('Sampai', 'Through')}><input type="date" required value={d.report.to} onChange={e => change(d.key, { report: { ...d.report, to: e.target.value } })}/></Field></>}
+          </div>
+          {d.report.source === 'student' && <>
+            <label className="choice"><input type="checkbox" checked={d.report.show_trial} onChange={e => change(d.key, { report: { ...d.report, show_trial: e.target.checked } })}/>
+              <span>{t('Tampilkan neraca saldo murid di soal (mode bertahap). Matikan untuk mode lengkap: murid menyusun laporan dari jurnalnya sendiri.',
+                'Show the student trial balance in the question (step-by-step). Turn off for the full cycle: students work from their own journals.')}</span></label>
+            <p className="muted">{t('Kunci dihitung otomatis dari neraca saldo setelah penyesuaian perusahaan latihan setiap murid saat mengumpulkan, jadi kesalahan jurnal tidak dihukum dua kali. Bila tugas ini juga berisi soal jurnal, jurnal itu ikut dihitung.',
+              "The key is computed automatically from each student's adjusted trial balance when they submit, so journal mistakes are not punished twice. Journal questions in this assignment are included.")}</p></>}
+          {d.report.source === 'key' && <>
+            <p className="muted">{t('Isi neraca saldo setelah penyesuaian. Semua murid menyusun laporan dari angka yang sama; kunci laporan dihitung otomatis dari neraca saldo ini.',
+              'Enter the adjusted trial balance. Every student prepares the statement from the same numbers; the key is computed from it automatically.')}</p>
+            <LineEditor label={'tb' + d.key} lines={d.report.trial} accounts={accounts} setLines={trial => change(d.key, { report: { ...d.report, trial } })}/>
+            {drafts.some(x => x.kind === 'case') && <div className="actions"><button type="button" className="secondary" onClick={() => {
+              const net = new Map<string, bigint>()
+              for (const x of drafts.filter(x => x.kind === 'case')) for (const l of fromLines(x.lines)) {
+                if (!amountPattern.test(l.debit) || !amountPattern.test(l.credit)) continue
+                net.set(l.account_code, (net.get(l.account_code) ?? 0n) + cents(l.debit) - cents(l.credit))
+              }
+              const money = (v: bigint) => (Number(v) / 100).toFixed(2).replace(/\.00$/, '')
+              const trial = [...net.entries()].filter(([, v]) => v !== 0n).sort(([a], [b]) => a.localeCompare(b))
+                .map(([code, v]) => ({ key: crypto.randomUUID(), account_code: code, debit: v > 0n ? money(v) : '', credit: v < 0n ? money(-v) : '' }))
+              change(d.key, { report: { ...d.report, trial: trial.length >= 2 ? trial : d.report.trial } })
+            }}>{t('Isi dari kunci jurnal soal di tugas ini', 'Fill from the journal keys in this assignment')}</button></div>}</>}
+        </div>}
         <div className="actions">
           <button type="button" className="secondary" disabled={index === 0} onClick={() => move(index, -1)}>↑ {t('Naik', 'Up')}</button>
           <button type="button" className="secondary" disabled={index === drafts.length - 1} onClick={() => move(index, 1)}>↓ {t('Turun', 'Down')}</button>
           <button type="button" className="secondary" disabled={drafts.length <= 1} onClick={() => setDrafts(list => list.filter(x => x.key !== d.key))}>
             <Trash2 size={16}/>{t('Hapus soal', 'Delete question')}</button>
-          <button type="button" className="secondary" onClick={async () => {
+          {d.kind !== 'report' && <button type="button" className="secondary" onClick={async () => {
             setBankMessage('')
             try { unwrap(await db.rpc('kas_bank_add', { items: [toPayload(d)], share: false })); setBankMessage(t(`Soal ${index + 1} disimpan ke bank soal.`, `Question ${index + 1} saved to the question bank.`)) }
             catch (e) { setBankMessage(errorText(t, e instanceof Error ? e.message : String(e))) }
-          }}><Library size={16}/>{t('Simpan ke bank', 'Save to bank')}</button>
+          }}><Library size={16}/>{t('Simpan ke bank', 'Save to bank')}</button>}
         </div>
       </fieldset>)}
       <div className="actions spread">
         <div className="actions">{(Object.keys(kindNames) as ItemKind[]).map(k => <button key={k} type="button" className="secondary" disabled={drafts.length >= 100}
-          onClick={() => setDrafts(list => [...list, newDraft(k)])}><Plus size={16}/>{t(...kindNames[k])}</button>)}
+          onClick={() => setDrafts(list => [...list, newDraft(k, year)])}><Plus size={16}/>{t(...kindNames[k])}</button>)}
+          <button type="button" className="secondary" disabled={drafts.length > 96} title={t('Kertas kerja, laba rugi, perubahan modal, dan neraca dari jurnal murid sendiri', 'Worksheet, income statement, changes in equity and balance sheet from the student own journals')}
+            onClick={() => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...(['worksheet', 'income', 'equity', 'balance'] as ReportType[]).map(type => newDraft('report', year, type))])}>
+            <Plus size={16}/>{t('Paket laporan lengkap (4 laporan)', 'Full statement set (4 reports)')}</button>
           <button type="button" className="secondary" onClick={() => setPicking(p => !p)}><Library size={16}/>{t('Ambil dari bank soal', 'Add from question bank')}</button></div>
         <span>{t('Total poin', 'Total points')} <strong>{total}</strong></span>
       </div>
@@ -692,6 +755,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
   const [scores, setScores] = useState<Scored[]>([])
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [lines, setLines] = useState<Record<string, Line[]>>({})
+  const [company, setCompany] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [version, setVersion] = useState(0)
   const { error, fail } = useFailure()
@@ -703,7 +767,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
           db.from('assignment_items').select(itemColumns).eq('assignment_id', assignment.id).order('item_no'),
           db.from('submissions').select(submissionColumns)
             .eq('assignment_id', assignment.id).eq('student_id', user).maybeSingle(),
-          db.from('submission_items').select('item_no,earned,possible,correct').eq('assignment_id', assignment.id).eq('student_id', user),
+          db.from('submission_items').select('item_no,earned,possible,correct,detail').eq('assignment_id', assignment.id).eq('student_id', user),
           db.from('assignment_keys').select('item_no,answer').eq('assignment_id', assignment.id),
           (assignment.material_id
             ? db.from('companies').select('id').eq('practice_class', assignment.class_id).eq('practice_student', user).eq('practice_material', assignment.material_id)
@@ -715,7 +779,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         if (!live) return
         const sub = (mine.error ? null : mine.data) as Submission | null
         const itemList = unwrap(list) as Item[]
-        setItems(itemList); setSubmission(sub); setScores(unwrap(scored)); setKeys(unwrap(keyed) as Key[]); setAccounts(coa)
+        setItems(itemList); setSubmission(sub); setScores(unwrap(scored)); setKeys(unwrap(keyed) as Key[]); setAccounts(coa); setCompany(company?.id ?? null)
         const saved = sub?.answers ?? {}
         setAnswers(saved)
         setLines(Object.fromEntries(itemList.filter(i => i.kind === 'case').map(i => [String(i.item_no), toLines(saved[i.item_no]?.lines)])))
@@ -754,6 +818,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       } else if (item.kind === 'choice' && item.multi && answers[no]?.choices?.length) out[no] = { choices: answers[no].choices }
       else if (item.kind === 'choice' && answers[no]?.choice !== undefined) out[no] = { choice: answers[no].choice }
       else if (item.kind === 'short' && answers[no]?.text?.trim()) out[no] = { text: answers[no].text }
+      else if (item.kind === 'report') { const report = collectReport(answers[no]?.report, no, t); if (report) out[no] = { report } }
     }
     return out
   }
@@ -857,6 +922,11 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         {item.kind === 'short' && <><input disabled={!open} maxLength={500} value={answers[no]?.text ?? ''}
           onChange={e => setAnswers(a => ({ ...a, [no]: { text: e.target.value } }))}/>
           {key?.accepted && <p className="muted">{t('Kunci', 'Key')}: {key.accepted.join(' / ')}</p>}</>}
+        {item.kind === 'report' && item.report && <ReportAnswerForm assignment={assignment.id} itemNo={item.item_no} spec={item.report} accounts={accounts}
+          company={company} readOnly={!open} answer={answers[no]?.report ?? emptyReport()}
+          setAnswer={report => setAnswers(a => ({ ...a, [no]: { report } }))}
+          detail={s?.detail && 'possible' in s.detail ? s.detail as ReportDetail : null}
+          canSeeKey={done && (assignment.status === 'closed' || assignment.mode === 'practice')}/>}
         {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
       </fieldset>
     })}
