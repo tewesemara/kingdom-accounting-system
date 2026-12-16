@@ -16,7 +16,7 @@ const showCamera = false
 const accountingSubject = /akunt|keuangan|pajak|perbankan|\bakl\b|myob|lembaga|manufaktur|dagang|jurnal|spreadsheet/i
 export const isAccountingSubject = (subject: string | null | undefined) => !subject?.trim() || accountingSubject.test(subject)
 type Material = { name: string; text?: string; images?: { mime: string; data: string }[]; cut?: boolean }
-const materialLimit = 60000, materialPages = 5, pdfBatch = 10
+const materialLimit = 60000, materialPages = 5, pdfBatch = 10, textPart = 110000
 const kindOptions = [['case', 'Jurnal (transaksi)'], ['choice', 'Pilihan ganda'], ['multi', 'PG kompleks'], ['short', 'Isian singkat']] as const
 
 // Foto diperkecil (sisi terpanjang 1600 px, JPEG) agar cepat dikirim dan hemat kuota.
@@ -105,7 +105,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const [fillAll, setFillAll] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean } | null>(null)
+  const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean; note?: string } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const notaInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
@@ -113,14 +113,14 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
   const codes = postable.map(a => a.code)
 
-  const finish = (raw: unknown, meta?: AssignmentMeta, extra: string[] = []) => {
+  const finish = (raw: unknown, meta?: AssignmentMeta, extra: string[] = [], note?: string) => {
     const { items, problems } = checkItems(raw, { accounts: codes, date: `${year}-01-01`, numberFrom: first })
     problems.unshift(...extra)
     const kept = items.slice(0, Math.max(room, 0))
     if (kept.length < items.length) problems.push(t(`${items.length - kept.length} soal tidak dimasukkan karena batas 100 soal per tugas.`, `${items.length - kept.length} questions skipped (100 per assignment limit).`))
     if (!kept.length) throw new Error(t('Tidak ada soal yang terbaca. Periksa berkas atau coba lagi.', 'No questions found. Check the file or try again.'))
     onAdd(kept, meta)
-    setReport({ added: kept.length, problems, filled: !!meta })
+    setReport({ added: kept.length, problems, filled: !!meta, note })
   }
 
   async function callAi(body: Record<string, unknown>) {
@@ -131,8 +131,8 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     if (failure && 'context' in failure && failure.context instanceof Response) {
       try { code = ((await failure.context.json()) as { error?: string }).error ?? code } catch { /* biarkan */ }
     }
-    const reply = data as { items?: unknown[]; title?: string; instructions?: string } | null
-    if (reply?.items) return { items: reply.items, meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
+    const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string } | null
+    if (reply?.items) return { items: reply.items, companyType: reply.company_type ?? '', meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
     throw new Error(code === 'busy' ? t('Batas pemakaian AI gratis tercapai (10 kali per jam, 30 kali per hari per guru). Coba lagi nanti.', 'Free AI limit reached (10 per hour, 30 per day per teacher). Try again later.')
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
@@ -185,6 +185,43 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     } else throw new Error(t('Format materi belum didukung. Pakai PDF, Word (.docx), teks (.txt), atau foto halaman.', 'Unsupported material. Use PDF, Word (.docx), text or page photos.'))
   })
 
+  // Naskah panjang dibaca per bagian. Bagian lanjutan menerima konteks dari bagian awal (teks awal dokumen, atau ringkasan
+  // ketentuan dari bagian pertama untuk PDF hasil scan) agar jenis perusahaan dan ketentuan soal tetap dipakai.
+  // Bila satu bagian gagal (mis. batas AI tercapai), soal dari bagian sebelumnya tetap dimasukkan.
+  async function extractParts(parts: ({ text: string } | { pages: [number, number] })[], scanned: boolean, total = 0, file?: File) {
+    const collected: unknown[] = [], notes: string[] = []
+    let meta: AssignmentMeta | undefined, companyType = '', context = ''
+    for (let n = 0; n < parts.length; n++) {
+      const part = parts[n]
+      if (parts.length > 1) setBusy('pages' in part
+        ? t(`Membaca halaman ${part.pages[0]}–${part.pages[1]} dari ${total}…`, `Reading pages ${part.pages[0]}–${part.pages[1]} of ${total}…`)
+        : t(`Membaca bagian ${n + 1} dari ${parts.length}…`, `Reading part ${n + 1} of ${parts.length}…`))
+      try {
+        let body: Record<string, unknown>
+        if ('pages' in part) {
+          const { pdfToImages } = await import('./pdfPages')
+          const images = await Promise.all((await pdfToImages(file!, part.pages[1] - part.pages[0] + 1, part.pages[0])).map(p => photoData(p.blob)))
+          body = { mode: 'extract', images }
+        } else body = { mode: 'extract', text: part.text }
+        if (n > 0 && context) body.context = context
+        const result = await callAi(body)
+        collected.push(...result.items)
+        if (n === 0) {
+          meta = result.meta; companyType = result.companyType
+          const first = parts[0]
+          context = !scanned && 'text' in first ? first.text.slice(0, 15000)
+            : [companyType && `Jenis perusahaan: ${companyType}.`, result.meta.instructions].filter(Boolean).join('\n')
+        }
+      } catch (e) {
+        if (!collected.length) throw e
+        notes.push(t(`Bagian ${n + 1}–${parts.length} belum terbaca: ${e instanceof Error ? e.message : e} Impor ulang sisanya nanti.`,
+          `Parts ${n + 1}–${parts.length} were not read: ${e instanceof Error ? e.message : e}`))
+        break
+      }
+    }
+    finish(collected, meta, notes, companyType ? t(`Jenis perusahaan terbaca dari berkas: ${companyType}.`, `Company type read from the file: ${companyType}.`) : undefined)
+  }
+
   const importFile = (file: File) => run(t('Membaca berkas…', 'Reading file…'), async () => {
     const name = file.name.toLowerCase()
     if (file.size > 15 * 1024 * 1024) throw new Error(t('Berkas lebih dari 15 MB.', 'File is larger than 15 MB.'))
@@ -193,42 +230,24 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     else if (name.endsWith('.docx')) {
       const text = readDocxText(new Uint8Array(await file.arrayBuffer()))
       if (!text) throw new Error(t('Dokumen Word kosong.', 'The Word document is empty.'))
-      const result = await callAi({ mode: 'extract', text })
-      finish(result.items, result.meta)
+      await extractParts(splitText(text, textPart).map(part => ({ text: part })), false)
     } else if (name.endsWith('.pdf') || file.type === 'application/pdf') {
-      // Seluruh PDF dibaca. PDF berteks dikirim per bagian (maks. 38.000 huruf); PDF hasil scan dikirim 10 halaman per kali.
+      // Seluruh PDF dibaca. PDF berteks dikirim per bagian (maks. 110.000 huruf); PDF hasil scan dikirim 10 halaman per kali.
       // Bila satu bagian gagal (mis. batas AI tercapai), soal dari bagian sebelumnya tetap dimasukkan.
-      const { pdfText, pdfToImages, pdfPageCount } = await import('./pdfPages')
+      const { pdfText, pdfPageCount } = await import('./pdfPages')
       let text = '', total = 0
       try { [text, total] = await Promise.all([pdfText(file, Infinity), pdfPageCount(file)]) } catch { throw new Error(t('PDF tidak bisa dibaca. Pastikan bukan PDF berkata sandi.', 'Could not read the PDF.')) }
       if (!total) throw new Error(t('PDF kosong.', 'The PDF is empty.'))
       const scanned = text.replace(/\s/g, '').length < 200
-      const batches: (() => Promise<Record<string, unknown>>)[] = []
-      if (!scanned) for (const part of splitText(text, 38000)) batches.push(async () => ({ mode: 'extract', text: part }))
-      else for (let from = 1; from <= total; from += pdfBatch) {
-        const start = from
-        batches.push(async () => ({ mode: 'extract', images: await Promise.all((await pdfToImages(file, pdfBatch, start)).map(p => photoData(p.blob))) }))
+      if (!scanned) await extractParts(splitText(text, textPart).map(part => ({ text: part })), false)
+      else {
+        const parts: { pages: [number, number] }[] = []
+        for (let from = 1; from <= total; from += pdfBatch) parts.push({ pages: [from, Math.min(from + pdfBatch - 1, total)] })
+        await extractParts(parts, true, total, file)
       }
-      const collected: unknown[] = [], notes: string[] = []
-      let meta: AssignmentMeta | undefined
-      for (let n = 0; n < batches.length; n++) {
-        if (batches.length > 1) setBusy(scanned
-          ? t(`Membaca halaman ${n * pdfBatch + 1}–${Math.min((n + 1) * pdfBatch, total)} dari ${total}…`, `Reading pages ${n * pdfBatch + 1}–${Math.min((n + 1) * pdfBatch, total)} of ${total}…`)
-          : t(`Membaca bagian ${n + 1} dari ${batches.length}…`, `Reading part ${n + 1} of ${batches.length}…`))
-        try {
-          const result = await callAi(await batches[n]())
-          collected.push(...result.items); meta ??= result.meta
-        } catch (e) {
-          if (!collected.length) throw e
-          notes.push(t(`Bagian ${n + 1}–${batches.length} PDF belum terbaca: ${e instanceof Error ? e.message : e} Impor ulang halaman sisanya nanti.`,
-            `Parts ${n + 1}–${batches.length} of the PDF were not read: ${e instanceof Error ? e.message : e}`))
-          break
-        }
-      }
-      finish(collected, meta, notes)
     } else if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/.test(name)) {
       const result = await callAi({ mode: 'extract', image: await photoData(file) })
-      finish(result.items, result.meta)
+      finish(result.items, result.meta, [], result.companyType ? t(`Jenis perusahaan terbaca dari berkas: ${result.companyType}.`, `Company type read from the file: ${result.companyType}.`) : undefined)
     }
     else throw new Error(t('Format belum didukung. Pakai foto (JPG/PNG), PDF, Excel (.xlsx/.csv), atau Word (.docx). Untuk .xls/.doc lama, simpan ulang sebagai .xlsx/.docx.',
       'Unsupported format. Use a photo (JPG/PNG), PDF, Excel (.xlsx/.csv) or Word (.docx).'))
@@ -382,6 +401,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       <strong>{t(`${report.added} soal ditambahkan ke draf di bawah.`, `${report.added} questions added below.`)}</strong>{' '}
       {report.filled ? t('Judul, petunjuk untuk siswa, dan pengaturan tugas juga sudah diisi. Periksa sekilas, lalu tekan Simpan draf tugas.', 'Title, instructions and settings were filled in too. Review, then save the draft.')
         : t('Periksa soal dan kuncinya, lalu tekan Simpan draf tugas.', 'Review them, then save the draft.')}
+      {report.note && <p>{report.note}</p>}
       {report.problems.length > 0 && <ul>{report.problems.map(p => <li key={p}>{p}</li>)}</ul>}
     </div>}
   </div>

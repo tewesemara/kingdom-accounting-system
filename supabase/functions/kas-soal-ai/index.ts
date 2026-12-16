@@ -1,6 +1,7 @@
 // Soal otomatis dan impor soal untuk guru KAS dengan Gemini (tingkat gratis).
 // - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
 // - mode "extract": baca soal dari foto, halaman PDF hasil scan (Gemini vision), atau teks Word/PDF, lalu susun ulang jadi soal + kunci.
+//   Naskah lengkap (mis. paket UKK) dibaca beserta jenis perusahaan dan ketentuannya; bagian lanjutan menerima "context" dari bagian awal.
 // - mode "material": buat soal baru HANYA dari isi materi guru (teks PDF/Word atau foto halaman buku).
 // - "subject" = mata pelajaran tugas; "accounting" false = soal umum (pilihan ganda, PG kompleks, isian) tanpa jurnal dan daftar akun.
 // - mode "receipt": baca 1-10 foto/halaman berisi nota; satu halaman bisa memuat beberapa nota. Satu soal jurnal per nota,
@@ -82,20 +83,21 @@ const schema = {
     },
     title: { type: 'STRING' },
     instructions: { type: 'STRING' },
+    company_type: { type: 'STRING' },
   },
   required: ['title', 'instructions', 'items'],
 }
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } }
 
-async function gemini(apiKey: string, model: string, parts: Part[], rules: string) {
+async function gemini(apiKey: string, model: string, parts: Part[], rules: string, maxTokens = 16384) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: rules }] },
       contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 16384, responseMimeType: 'application/json', responseSchema: schema },
+      generationConfig: { temperature: 0.5, maxOutputTokens: maxTokens, responseMimeType: 'application/json', responseSchema: schema },
     }),
   })
   const body = await res.json().catch(() => ({}))
@@ -179,16 +181,34 @@ ${topic ? `Fokus yang diminta guru: ${topic}\n` : ''}Sebar soal ke seluruh bagia
     const image = body.image as { mime?: unknown; data?: unknown } | undefined
     // Halaman PDF hasil scan dikirim sebagai 1-10 gambar sekaligus.
     const pages = (Array.isArray(body.images) ? body.images : []) as { mime?: unknown; data?: unknown }[]
-    const doc = clean(body.text, 40000)
-    const note = `${accountText}\n\nSalin SEMUA soal yang ada di ${pages.length ? `${pages.length} halaman` : image ? 'gambar' : 'dokumen'} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Untuk transaksi, buat kunci jurnal memakai kode akun dari daftar akun. Maksimal 40 soal.`
+    const doc = clean(body.text, 120000)
+    // Dokumen panjang dikirim per bagian; "context" = bagian awal dokumen atau ringkasan ketentuan dari bagian pertama.
+    const context = clean(body.context, 20000)
+    const where = pages.length ? `${pages.length} halaman` : image ? 'gambar' : 'dokumen'
+    const note = accounting ? `${subject ? `Mata pelajaran: ${subject}. ` : ''}Tahun buku tujuan di KAS: ${year}. Jenis tugas: ${modes[clean(body.assignment_mode, 10)] ?? modes.task}.
+DAFTAR AKUN perusahaan tujuan di KAS:
+${accounts.join('\n') || '(kosong)'}
+
+Salin SEMUA soal yang ada di ${where} berikut (jangan mengarang soal baru, jangan menghilangkan nominal). Maksimal 40 soal.
+Dokumen bisa berupa naskah soal lengkap (misalnya paket Uji Kompetensi): identitas perusahaan, ketentuan atau kebijakan akuntansi, daftar akun, neraca saldo, daftar pelanggan/pemasok, kartu persediaan, lalu bukti transaksi. Baca SELURUH dokumen dulu sebelum menyusun soal.
+1. Jenis perusahaan: simpulkan dari dokumen (jasa, dagang, manufaktur, instansi pemerintah, atau koperasi), misalnya "jual beli barang" berarti dagang. Isi "company_type" dengan "Perusahaan jasa", "Perusahaan dagang", "Perusahaan manufaktur", "Instansi pemerintah", atau "Koperasi". Bila dokumen tidak menyebut, pakai: ${company}.
+2. Ketentuan soal: terapkan SEMUA ketentuan dan kebijakan akuntansi di dokumen pada setiap kunci jurnal, misalnya tarif PPN Masukan/Keluaran, syarat potongan (2/10, n/30) dan apakah potongan ikut mengurangi PPN, denda keterlambatan, biaya angkut (FOB, ditanggung pembeli = pendapatan angkut/Freight Collected), metode persediaan (perpetual: setiap penjualan dan retur juga mencatat harga pokok; periodik: pakai akun Pembelian/Retur Pembelian), metode penilaian (rata-rata bergerak, FIFO; pakai kartu persediaan bila ada), dan sistem kas kecil (imprest/dana tetap: voucher kas kecil tidak dijurnal sendiri, bebannya dicatat saat pengisian kembali; fluktuasi: setiap voucher dijurnal).
+3. Bagian informasi (identitas, ketentuan, daftar akun, neraca saldo, daftar saldo, kartu persediaan, petunjuk pengerjaan) BUKAN soal. Ringkas bagian itu di "instructions" untuk siswa: nama dan jenis usaha, periode, ketentuan penting (PPN, syarat potongan, denda, metode persediaan, kas kecil), lalu langkah mengerjakan di KAS.
+4. Setiap bukti transaksi (faktur penjualan/pembelian, nota kontan, nota kredit/debit atau retur, bukti kas masuk/keluar, cek, voucher kas kecil, memo) menjadi SATU soal "case", kecuali voucher kas kecil pada sistem imprest. Teks soal wajib memuat semua data yang dibutuhkan siswa karena siswa tidak melihat dokumen aslinya: jenis dan nomor dokumen, tanggal, pihak lawan, barang/jasa (jumlah unit, harga), subtotal, potongan, PPN, ongkos angkut, denda, total, dan faktur yang dilunasi atau diretur. Bila harga pokok dibutuhkan (perpetual), sebutkan harga pokok per unit dari kartu persediaan.
+5. Pola jurnal perusahaan dagang (sesuaikan dengan ketentuan dan nama akun yang ada): penjualan kredit = Piutang (D); Penjualan, PPN Keluaran, Pendapatan angkut (K); ditambah HPP (D) / Persediaan (K) bila perpetual. Retur penjualan = Retur Penjualan (atau Penjualan bila tidak ada akun retur) dan PPN Keluaran (D) / Piutang (K); ditambah Persediaan (D) / HPP (K) bila perpetual. Pelunasan piutang = Kas/Bank dan Potongan Penjualan (dan PPN Keluaran bila potongan mengurangi PPN) (D) / Piutang (K); denda yang diterima = Pendapatan Denda (K). Pembelian kredit = Persediaan (perpetual) atau Pembelian (periodik) dan PPN Masukan (D) / Utang (K). Retur pembelian = Utang (D) / Persediaan atau Retur Pembelian, dan PPN Masukan (K). Pelunasan utang = Utang (D) / Kas/Bank, Potongan Pembelian (atau Persediaan bila perpetual dan tidak ada akun potongan), PPN Masukan bila potongan mengurangi PPN (K); denda yang dibayar = Beban Denda (D).
+6. Kode akun: pakai DAFTAR AKUN perusahaan tujuan di KAS (kode persis, akun detail). Bila dokumen punya daftar akun sendiri dengan kode berbeda, pilih akun tujuan yang artinya sama. Bila daftar akun tujuan kosong, pakai kode akun dari dokumen apa adanya.
+7. "tx_date" = tanggal dokumen; bila tahunnya berbeda dari tahun buku tujuan, ganti tahunnya menjadi ${year} (tanggal dan bulan tetap). Urutkan soal sesuai tanggal.
+8. Soal pilihan ganda atau isian di dokumen disalin sebagai "choice" atau "short". Bila kunci tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar.`
+      : `${accountText}\n\nSalin SEMUA soal yang ada di ${where} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Bagian petunjuk dan ketentuan bukan soal; ringkas di "instructions". Maksimal 40 soal.`
+    const head = context ? `${note}\n\nKONTEKS DARI BAGIAN AWAL DOKUMEN YANG SAMA (ketentuan dan informasi; pakai untuk kunci, JANGAN dijadikan soal lagi):\n${context}` : note
     if (pages.length) {
       if (pages.length > 10 || pages.some(i => typeof i?.data !== 'string' || typeof i?.mime !== 'string' || !/^image\/(png|jpe?g|webp)$/.test(i.mime))) return json({ error: 'bad_request' }, 400)
       if (pages.reduce((n, i) => n + (i.data as string).length, 0) > 20_000_000) return json({ error: 'too_large' }, 413)
-      parts = [{ text: note }, ...pages.map(i => ({ inline_data: { mime_type: i.mime as string, data: i.data as string } }))]
+      parts = [{ text: head }, ...pages.map(i => ({ inline_data: { mime_type: i.mime as string, data: i.data as string } }))]
     } else if (image && typeof image.data === 'string' && typeof image.mime === 'string' && /^image\/(png|jpe?g|webp|heic|heif)$/.test(image.mime)) {
       if (image.data.length > 7_000_000) return json({ error: 'too_large' }, 413)
-      parts = [{ text: note }, { inline_data: { mime_type: image.mime, data: image.data } }]
-    } else if (doc) parts = [{ text: `${note}\n\nISI DOKUMEN:\n${doc}` }]
+      parts = [{ text: head }, { inline_data: { mime_type: image.mime, data: image.data } }]
+    } else if (doc) parts = [{ text: `${head}\n\nISI DOKUMEN:\n${doc}` }]
     else return json({ error: 'bad_request' }, 400)
   } else if (body.mode === 'receipt') {
     const images = (Array.isArray(body.images) ? body.images : []) as { mime?: unknown; data?: unknown }[]
@@ -213,11 +233,11 @@ Aturan soal nota:
   const models = [Deno.env.get('GEMINI_SOAL_MODEL') || 'gemini-3.6-flash', Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || 'gemini-3.5-flash-lite']
   let last = { status: 0, text: '', message: '' as string | undefined }
   for (const model of models) {
-    try { last = await gemini(apiKey, model, parts, rules) } catch (error) { console.error(error); continue }
+    try { last = await gemini(apiKey, model, parts, rules, body.mode === 'extract' ? 32768 : 16384) } catch (error) { console.error(error); continue }
     if (last.status === 200 && last.text) {
       try {
         const parsed = JSON.parse(last.text)
-        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '' })
+        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60) })
       } catch { console.error('json', model, last.text.slice(0, 200)) }
       continue
     }
