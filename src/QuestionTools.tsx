@@ -179,12 +179,26 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       if (!text) throw new Error(t('Dokumen Word kosong.', 'The Word document is empty.'))
       const result = await callAi({ mode: 'extract', text })
       finish(result.items, result.meta)
+    } else if (name.endsWith('.pdf') || file.type === 'application/pdf') {
+      // PDF berteks dibaca teksnya; PDF hasil scan dikirim sebagai gambar halaman (maks. 10 halaman pertama).
+      const { pdfText, pdfToImages } = await import('./pdfPages')
+      let text = ''
+      try { text = await pdfText(file) } catch { throw new Error(t('PDF tidak bisa dibaca. Pastikan bukan PDF berkata sandi.', 'Could not read the PDF.')) }
+      if (text.replace(/\s/g, '').length >= 200) {
+        const result = await callAi({ mode: 'extract', text })
+        finish(result.items, result.meta)
+      } else {
+        const pages = await pdfToImages(file, 10)
+        if (!pages.length) throw new Error(t('PDF kosong.', 'The PDF is empty.'))
+        const result = await callAi({ mode: 'extract', images: await Promise.all(pages.map(p => photoData(p.blob))) })
+        finish(result.items, result.meta)
+      }
     } else if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/.test(name)) {
       const result = await callAi({ mode: 'extract', image: await photoData(file) })
       finish(result.items, result.meta)
     }
-    else throw new Error(t('Format belum didukung. Pakai foto (JPG/PNG), Excel (.xlsx/.csv), atau Word (.docx). Untuk .xls/.doc lama, simpan ulang sebagai .xlsx/.docx.',
-      'Unsupported format. Use a photo (JPG/PNG), Excel (.xlsx/.csv) or Word (.docx).'))
+    else throw new Error(t('Format belum didukung. Pakai foto (JPG/PNG), PDF, Excel (.xlsx/.csv), atau Word (.docx). Untuk .xls/.doc lama, simpan ulang sebagai .xlsx/.docx.',
+      'Unsupported format. Use a photo (JPG/PNG), PDF, Excel (.xlsx/.csv) or Word (.docx).'))
   })
 
   // Foto nota/bukti transaksi: nota dikumpulkan dulu di antrean (kamera HP, foto, atau halaman PDF hasil scan),
@@ -260,7 +274,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   return <div className="question-tools stack">
     <div className="actions">
       <button type="button" className={open === 'ai' ? 'primary' : 'secondary'} onClick={() => setOpen(o => o === 'ai' ? '' : 'ai')}><Sparkles size={16}/>{t('Buat soal otomatis', 'Generate questions')}</button>
-      <button type="button" className={open === 'file' ? 'primary' : 'secondary'} onClick={() => setOpen(o => o === 'file' ? '' : 'file')}><Upload size={16}/>{t('Impor soal (foto, Excel, Word)', 'Import questions (photo, Excel, Word)')}</button>
+      <button type="button" className={open === 'file' ? 'primary' : 'secondary'} onClick={() => setOpen(o => o === 'file' ? '' : 'file')}><Upload size={16}/>{t('Impor soal (foto, PDF, Excel, Word)', 'Import questions (photo, PDF, Excel, Word)')}</button>
     </div>
     {open === 'ai' && <div className="stack">
       <p className="muted">{subject ? t(`Mata pelajaran tugas: ${subject}.`, `Assignment subject: ${subject}.`) : t('Tugas ini belum punya mata pelajaran.', 'This assignment has no subject yet.')}</p>
@@ -297,12 +311,12 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         <span className="muted">{t('Memakai Gemini gratis. Soal dan kunci tetap wajib diperiksa guru sebelum diterbitkan.', 'Uses free Gemini. Always review questions and keys before publishing.')}</span></div>
     </div>}
     {open === 'file' && <div className="stack">
-      <p className="muted">{t('Foto soal (JPG/PNG) dan Word (.docx) dibaca dengan AI. Excel (.xlsx) atau CSV dibaca langsung tanpa AI bila memakai template.',
-        'Photos and Word files are read with AI. Excel/CSV in the template format is read directly without AI.')}</p>
+      <p className="muted">{t('Foto soal (JPG/PNG), PDF, dan Word (.docx) dibaca dengan AI; PDF hasil scan dibaca 10 halaman pertama. Excel (.xlsx) atau CSV dibaca langsung tanpa AI bila memakai template.',
+        'Photos, PDF and Word files are read with AI (first 10 pages of a scanned PDF). Excel/CSV in the template format is read directly without AI.')}</p>
       <div className="actions">
         <button type="button" className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}><Upload size={16}/>{busy || t('Pilih berkas', 'Choose file')}</button>
         <button type="button" className="secondary" onClick={() => void downloadTemplate()}><FileDown size={16}/>{t('Unduh template Excel', 'Download Excel template')}</button>
-        <input ref={fileInput} type="file" hidden accept=".xlsx,.csv,.docx,image/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }}/>
+        <input ref={fileInput} type="file" hidden accept=".xlsx,.csv,.docx,.pdf,application/pdf,image/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }}/>
       </div>
       {accounting && <div className="nota-import stack">
         <strong>{t('Foto nota / bukti transaksi (gaya MYOB)', 'Receipt / source document photos (MYOB style)')}</strong>

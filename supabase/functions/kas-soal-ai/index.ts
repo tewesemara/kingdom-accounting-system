@@ -1,6 +1,6 @@
 // Soal otomatis dan impor soal untuk guru KAS dengan Gemini (tingkat gratis).
 // - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
-// - mode "extract": baca soal dari foto (Gemini vision) atau teks dokumen Word, lalu susun ulang jadi soal + kunci.
+// - mode "extract": baca soal dari foto, halaman PDF hasil scan (Gemini vision), atau teks Word/PDF, lalu susun ulang jadi soal + kunci.
 // - mode "material": buat soal baru HANYA dari isi materi guru (teks PDF/Word atau foto halaman buku).
 // - "subject" = mata pelajaran tugas; "accounting" false = soal umum (pilihan ganda, PG kompleks, isian) tanpa jurnal dan daftar akun.
 // - mode "receipt": baca 1-10 foto/halaman berisi nota; satu halaman bisa memuat beberapa nota. Satu soal jurnal per nota,
@@ -177,9 +177,15 @@ ${topic ? `Fokus yang diminta guru: ${topic}\n` : ''}Sebar soal ke seluruh bagia
     parts = [{ text: text ? `${ask}\n\nISI MATERI:\n${text}` : ask }, ...images.map(i => ({ inline_data: { mime_type: i.mime as string, data: i.data as string } }))]
   } else if (body.mode === 'extract') {
     const image = body.image as { mime?: unknown; data?: unknown } | undefined
+    // Halaman PDF hasil scan dikirim sebagai 1-10 gambar sekaligus.
+    const pages = (Array.isArray(body.images) ? body.images : []) as { mime?: unknown; data?: unknown }[]
     const doc = clean(body.text, 40000)
-    const note = `${accountText}\n\nSalin SEMUA soal yang ada di ${image ? 'gambar' : 'dokumen'} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Untuk transaksi, buat kunci jurnal memakai kode akun dari daftar akun. Maksimal 40 soal.`
-    if (image && typeof image.data === 'string' && typeof image.mime === 'string' && /^image\/(png|jpe?g|webp|heic|heif)$/.test(image.mime)) {
+    const note = `${accountText}\n\nSalin SEMUA soal yang ada di ${pages.length ? `${pages.length} halaman` : image ? 'gambar' : 'dokumen'} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Untuk transaksi, buat kunci jurnal memakai kode akun dari daftar akun. Maksimal 40 soal.`
+    if (pages.length) {
+      if (pages.length > 10 || pages.some(i => typeof i?.data !== 'string' || typeof i?.mime !== 'string' || !/^image\/(png|jpe?g|webp)$/.test(i.mime))) return json({ error: 'bad_request' }, 400)
+      if (pages.reduce((n, i) => n + (i.data as string).length, 0) > 20_000_000) return json({ error: 'too_large' }, 413)
+      parts = [{ text: note }, ...pages.map(i => ({ inline_data: { mime_type: i.mime as string, data: i.data as string } }))]
+    } else if (image && typeof image.data === 'string' && typeof image.mime === 'string' && /^image\/(png|jpe?g|webp|heic|heif)$/.test(image.mime)) {
       if (image.data.length > 7_000_000) return json({ error: 'too_large' }, 413)
       parts = [{ text: note }, { inline_data: { mime_type: image.mime, data: image.data } }]
     } else if (doc) parts = [{ text: `${note}\n\nISI DOKUMEN:\n${doc}` }]
