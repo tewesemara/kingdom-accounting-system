@@ -274,6 +274,7 @@ export function Workspace({ user }: { user: string }) {
     members.some(member => member.company_id === company.id && member.role_id === 'student'))
   // Ruang praktik: sekolah > kelas > mata pelajaran > tugas > murid (kas_practice_tree, sudah disaring sesuai peran).
   const treeBooks = new Set(tree?.books.map(book => book.id) ?? [])
+  const ownCompanies = companies.filter(company => !treeBooks.has(company.id))
   const showTree = Boolean(tree && tree.classes.length > 0)
   // Owner membuka buku murid sekolah mana pun: buku itu ditambahkan ke daftar perusahaan (hanya lihat, tanpa peran).
   const pickBook = (book: TreeBook | string) => {
@@ -365,7 +366,6 @@ export function Workspace({ user }: { user: string }) {
       </select></Field>}
       <nav aria-label={t('Ruang kerja','Workspace')}>
         {showTree && tree && <PracticeMenu tree={tree} currentId={currentId} gradable={classes.map(room => room.id)}
-          own={companies.filter(company => !treeBooks.has(company.id))}
           onPick={pickBook} onOpenWork={id => { if (id) setSelected(id); setSection('tasks') }}/>}
         {Object.keys(groups).map(group => {
           const items = visible.filter(link => link[4] === group)
@@ -413,6 +413,11 @@ export function Workspace({ user }: { user: string }) {
         {!current && canOpenSchool && schools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
           'Start by creating a company together with your school name. Then create classes under Schools and classes and share the class code with students.')}</p>
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
+        {showTree && ownCompanies.length > 0 && <section className="panel own-companies">
+          <h2>{t('Perusahaan saya', 'My companies')}</h2>
+          <div className="badges">{ownCompanies.map(company => <button key={company.id} className={company.id === currentId ? 'primary' : 'secondary'}
+            aria-current={company.id === currentId ? 'true' : undefined} onClick={() => setSelected(company.id)}>{company.name}</button>)}</div>
+        </section>}
         {current && <CommandCentre key={currentId} company={currentId} onNavigate={target => setSection(target)}/>}
         <div className="dash-grid">
         {schools.length > 0 && <DashboardCard

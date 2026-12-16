@@ -20,8 +20,8 @@ type Result = { student_id: string; display_name: string; status: string; final_
 const modeNames: Record<string, [string, string]> = { practice: ['Latihan', 'Practice'], task: ['Tugas', 'Assignment'], exam: ['Ujian', 'Exam'] }
 const noSubjectKey = '\u0000'
 
-export function PracticeMenu({ tree, own, currentId, gradable, onPick, onOpenWork }: {
-  tree: PracticeTree; own: { id: string; name: string }[]; currentId: string; gradable: string[]
+export function PracticeMenu({ tree, currentId, gradable, onPick, onOpenWork }: {
+  tree: PracticeTree; currentId: string; gradable: string[]
   onPick: (book: TreeBook | string) => void; onOpenWork: (bookId: string | null) => void
 }) {
   const db = supabase!
@@ -67,10 +67,6 @@ export function PracticeMenu({ tree, own, currentId, gradable, onPick, onOpenWor
     <button className="nav-core" aria-expanded={open} data-active={tree.books.some(book => book.id === currentId) || undefined}
       onClick={() => setOpen(!open)}><BookOpen size={18}/>{t('Ruang praktik', 'Practice rooms')}<ChevronDown className="nav-chevron" size={16}/></button>
     {open && <div className="nav-sub">
-      {own.length > 0 && <>
-        <p className="practice-label">{t('Perusahaan saya', 'My companies')}</p>
-        {own.map(book => <button key={book.id} aria-current={book.id === currentId ? 'page' : undefined} onClick={() => pick(book.id)}>{book.name}</button>)}
-      </>}
       {tree.schools.map(school => {
         const schoolOpen = shownSchool === school.id
         const rooms = tree.classes.filter(room => room.school_id === school.id)
