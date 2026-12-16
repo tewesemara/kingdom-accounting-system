@@ -14,7 +14,7 @@ import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { ClassMaterials } from './ClassMaterials'
 import { ClassRoster } from './ClassRoster'
-import { PracticeMenu } from './PracticeMenu'
+import { PracticeMenu, type PracticeTree, type TreeBook } from './PracticeMenu'
 // Asisten chat Claude (src/AssistantChat.tsx) dinonaktifkan sementara; diganti FAQ gratis.
 import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
@@ -258,6 +258,7 @@ export function Workspace({ user }: { user: string }) {
   const [schools, setSchools] = useState<School[]>([])
   const [classes, setClasses] = useState<Classroom[]>([])
   const [teachingSchools, setTeachingSchools] = useState<School[]>([])
+  const [tree, setTree] = useState<PracticeTree | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [version, setVersion] = useState(0)
@@ -271,13 +272,17 @@ export function Workspace({ user }: { user: string }) {
   const taughtClasses = classes.filter(room => room.teacher_id === user).length
   const studentCompanies = companies.filter(company =>
     members.some(member => member.company_id === company.id && member.role_id === 'student'))
-  // Banyak murid: ruang praktik disusun per kelas, lalu per materi, lalu per murid (menu Ruang praktik).
-  const ownGroup = 'mine'
-  const groupOf = (company: Company) => company.practice_class && company.practice_student !== user
-    && classes.some(room => room.id === company.practice_class)
-    && members.some(member => member.company_id === company.id && member.role_id !== 'student') ? company.practice_class : ownGroup
-  const practiceClasses = classes.filter(room => companies.some(company => groupOf(company) === room.id))
-  const pickBook = (id: string) => { setSelected(id); if (section === 'home') setSection('journal') }
+  // Ruang praktik: sekolah > kelas > mata pelajaran > tugas > murid (kas_practice_tree, sudah disaring sesuai peran).
+  const treeBooks = new Set(tree?.books.map(book => book.id) ?? [])
+  const showTree = Boolean(tree && tree.classes.length > 0)
+  // Owner membuka buku murid sekolah mana pun: buku itu ditambahkan ke daftar perusahaan (hanya lihat, tanpa peran).
+  const pickBook = (book: TreeBook | string) => {
+    if (typeof book !== 'string' && !availableCompanies.some(company => company.id === book.id))
+      setAvailableCompanies(list => [...list, { id: book.id, name: book.name, organization_id: book.organization_id, template: book.template,
+        practice_class: book.class_id, practice_student: book.student_id, practice_material: book.material_id }])
+    setSelected(typeof book === 'string' ? book : book.id)
+    if (section === 'home') setSection('journal')
+  }
   const logged = useRef('')
   const log = (event: string, target: string | null = null, info: Record<string, string> = {}) => {
     void db.rpc('kas_log_activity', { event_name: event, target, info }).then(() => undefined, () => undefined)
@@ -294,12 +299,13 @@ export function Workspace({ user }: { user: string }) {
     async function load() {
       setError('')
       try {
-        const [person, available, membership, campus, grade, owned] = await Promise.all([
+        const [person, available, membership, campus, grade, owned, practice] = await Promise.all([
           db.from('profiles').select('display_name,account_role,approval,student_number').eq('id',user).single(),
           db.from('companies').select('id,name,organization_id,template,practice_class,practice_student,practice_material').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
           db.from('schools').select('id,name,organization_id,join_code').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year').order('name'),
           db.from('organizations').select('id'),
+          db.rpc('kas_practice_tree'),
         ])
         if (!live) return
         const personData = unwrap(person) as Profile
@@ -324,6 +330,7 @@ export function Workspace({ user }: { user: string }) {
         setSchools(unwrap(campus).filter(school => ownedIds.has(school.organization_id)))
         setTeachingSchools(unwrap(campus).filter(school => !ownedIds.has(school.organization_id)))
         setClasses(unwrap(grade))
+        setTree(practice.error ? null : practice.data as PracticeTree)
       } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
       finally { if (live) setLoading(false) }
     }
@@ -351,15 +358,15 @@ export function Workspace({ user }: { user: string }) {
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
-      {practiceClasses.length === 0 && <Field label={t('Ruang praktik aktif','Active practice workspace')}>
+      {!showTree && <Field label={t('Ruang praktik aktif','Active practice workspace')}>
         <select value={currentId} onChange={e => setSelected(e.target.value)}>
         {!companies.length && <option value="">{t('Belum ada ruang praktik','No practice workspace yet')}</option>}
         {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
       </select></Field>}
       <nav aria-label={t('Ruang kerja','Workspace')}>
-        {practiceClasses.length > 0 && <PracticeMenu classes={practiceClasses} currentId={currentId}
-          books={companies.filter(company => groupOf(company) !== ownGroup)} own={companies.filter(company => groupOf(company) === ownGroup)}
-          onPick={pickBook} onOpenWork={id => { setSelected(id); setSection('tasks') }}/>}
+        {showTree && tree && <PracticeMenu tree={tree} currentId={currentId} gradable={classes.map(room => room.id)}
+          own={companies.filter(company => !treeBooks.has(company.id))}
+          onPick={pickBook} onOpenWork={id => { if (id) setSelected(id); setSection('tasks') }}/>}
         {Object.keys(groups).map(group => {
           const items = visible.filter(link => link[4] === group)
           if (!items.length) return null

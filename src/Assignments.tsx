@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus, Trash2 } from 'lucide-react'
+import { noSubject, subjectSuggestions } from './subjects'
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
 import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
@@ -10,8 +11,8 @@ import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompt
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
-  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null }
-const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id'
+  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null; subject: string | null }
+const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject'
 type Material = { id: string; title: string }
 type ItemKind = 'case' | 'choice' | 'short' | 'report'
 type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null }
@@ -188,6 +189,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
   const [minutes, setMinutes] = useState(String(assignment?.duration_minutes ?? 60))
   const [shuffle, setShuffle] = useState(assignment?.shuffle ?? false)
   const [material, setMaterial] = useState(assignment?.material_id ?? '')
+  const [subject, setSubject] = useState(assignment?.subject ?? '')
+  const [classSubjects, setClassSubjects] = useState<string[]>([])
   const [materials, setMaterials] = useState<Material[]>([])
   const [picking, setPicking] = useState(false)
   const [bankMessage, setBankMessage] = useState('')
@@ -202,6 +205,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
     void (async () => {
       try {
         const list = unwrap(await db.from('class_materials').select('id,title').eq('class_id', classroom).order('created_at')) as Material[]
+        const used = unwrap(await db.from('assignments').select('subject').eq('class_id', classroom)) as { subject: string | null }[]
+        setClassSubjects([...new Set(used.map(u => u.subject).filter((x): x is string => Boolean(x)))])
         if (live) setMaterials(list)
         if (assignment) {
           const [items, keys] = await Promise.all([
@@ -313,6 +318,8 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
       unwrap(await db.rpc('kas_assignment_mode', { target: id, new_mode: mode, minutes: mode === 'exam' ? Number(minutes) : null, shuffled: shuffle }))
       if ((assignment?.material_id ?? '') !== material || (!assignment && material))
         unwrap(await db.rpc('kas_assignment_material', { target: id, material: material || null }))
+      if ((assignment?.subject ?? '') !== subject.trim())
+        unwrap(await db.rpc('kas_assignment_subject', { target: id, subject_name: subject.trim() || null }))
       onDone()
     }}>
       <div className="fields">
@@ -321,6 +328,9 @@ function Editor({ assignment, classroom, onDone }: { assignment: Assignment | nu
           <option value="task">{t('Tugas (tanpa batas durasi)', 'Assignment (no time limit)')}</option>
           <option value="exam">{t('Ujian berwaktu', 'Timed exam')}</option>
           <option value="practice">{t('Latihan mandiri (boleh diulang)', 'Self-practice (retryable)')}</option></select></Field>
+        <Field label={t('Mata pelajaran', 'Subject')}><input list="subject-options" maxLength={80} value={subject}
+          onChange={e => setSubject(e.target.value)} placeholder={t('Pilih atau ketik', 'Pick or type')}/>
+          <datalist id="subject-options">{[...new Set([...classSubjects, ...subjectSuggestions])].map(name => <option key={name} value={name}/>)}</datalist></Field>
         {materials.length > 0 && <Field label={t('Materi / perusahaan latihan', 'Material / practice company')}>
           <select value={material} onChange={e => setMaterial(e.target.value)}>
             <option value="">{t('Materi awal', 'First material')}</option>
@@ -721,7 +731,10 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
     {error && <Notice error>{error}</Notice>}
     <DataTable headers={[t('Judul', 'Title'), t('Jenis', 'Type'), t('Status', 'Status'), t('Batas waktu', 'Deadline'), t('Aksi', 'Actions')]}
       rows={list.map(a => ({ key: a.id, cells: [
-        a.title,
+        <>{a.title}<br/><button className="link-button small" title={t('Ubah mata pelajaran', 'Change subject')} onClick={() => {
+          const next = window.prompt(t('Mata pelajaran tugas ini (kosongkan untuk menghapus):', 'Subject for this assignment (leave empty to clear):'), a.subject ?? '')
+          if (next !== null) void act(() => db.rpc('kas_assignment_subject', { target: a.id, subject_name: next.trim() || null }))
+        }}>{a.subject ?? t(...noSubject)}</button></>,
         a.mode === 'exam' ? <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span>
           : a.mode === 'practice' ? <span className="badge good">{t('Latihan mandiri', 'Self-practice')}</span> : t('Tugas', 'Assignment'),
         <span className={badgeClass(a.status)}>{t(...statusNames[a.status])}</span>,

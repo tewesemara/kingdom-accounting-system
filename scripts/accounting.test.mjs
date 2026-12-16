@@ -120,7 +120,8 @@ test('school admin, teacher and isolated students; platform administration', asy
   await db.query('insert into kas_private.platform_admins values($1)',[users.admin])
   await acting('authenticated','admin')
   assert.deepEqual(await rows('select * from kas_admin()'),[{companies:5,schools:3,profiles:8}])
-  assert.deepEqual(await rows('select id from journal_entries'),[])
+  // KAS 034: Super Owner boleh melihat (bukan menulis) jurnal di buku latihan murid.
+  assert.deepEqual(await rows('select id from journal_entries'),[{id:request(6)}])
 })
 
 test('blueprint COA kinds, adjusting/closing journals and header accounts', async () => {
