@@ -1,4 +1,5 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
+import { OwnerSchoolList } from './SchoolList'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
@@ -199,6 +200,7 @@ export function OwnerConsole({ me }: { me: string }) {
         <small>+{overview.journals_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
     </section>}
 
+    <OwnerSchoolList/>
     <OwnerApprovals/>
     <OwnerSchoolAdmins/>
 

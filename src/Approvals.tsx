@@ -105,7 +105,7 @@ export function SchoolTeachers({ schools }: { schools: (School & { join_code?: s
 }
 
 type ApprovalRow = { user_id: string; display_name: string; email: string | null; account_role: string; approval: string | null; created_at: string | null; schools: string | null; blocked: boolean }
-const staffChanged = 'kas-staff-changed'
+export const staffChanged = 'kas-staff-changed'
 
 // Konsol Owner: setujui akun admin sekolah dan guru.
 export function OwnerApprovals() {
@@ -120,6 +120,11 @@ export function OwnerApprovals() {
     void db.rpc('kas_admin_approvals').then(r => { if (!live) return; if (r.error) setError(r.error.message); else setRows((r.data ?? []) as ApprovalRow[]) })
     return () => { live = false }
   }, [db, version])
+  useEffect(() => {
+    const again = () => setVersion(v => v + 1)
+    window.addEventListener(staffChanged, again)
+    return () => window.removeEventListener(staffChanged, again)
+  }, [])
   const [notice, setNotice] = useState('')
   const pending = rows.filter(r => r.approval === 'pending')
   const shown = showAll ? rows : pending

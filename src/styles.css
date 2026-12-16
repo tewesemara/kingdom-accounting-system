@@ -928,3 +928,12 @@ fieldset.question,.report-group{min-width:0}
 .score-split{align-items:end;flex-wrap:wrap}
 .score-split .field{max-width:11rem}
 .score-split .muted{flex:1 1 16rem}
+.school-list td{vertical-align:top}
+.school-list .num{text-align:right;white-space:nowrap}
+.school-list .people{list-style:none;margin:0;padding:0;display:grid;gap:.55rem}
+.school-list .person{display:grid;gap:.25rem;justify-items:start}
+.school-list .people .person+.person{border-top:1px solid #e3e9f1;padding-top:.5rem}
+.danger-link{color:#a12b25}
+.search-box{display:flex;align-items:center;gap:.35rem}
+.search-box input{min-width:220px}
+.school-list .code{font-family:monospace;letter-spacing:.12em;font-weight:700}
