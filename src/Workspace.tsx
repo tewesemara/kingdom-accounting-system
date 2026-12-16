@@ -43,7 +43,7 @@ const links = [
 ] as const
 // Panel kiri: 8 menu inti; menu dengan submenu terbuka ke bawah saat diklik.
 const groups: Record<string, [string, string, LucideIcon]> = {
-  main: ['Beranda', 'Home', LayoutDashboard], education: ['Pengelolaan kelas dan tugas', 'Classes and assignments', GraduationCap], accounts: ['Akuntansi', 'Accounting', BookOpen],
+  main: ['Beranda', 'Home', LayoutDashboard], education: ['Kelas & Tugas', 'Classes & Assignments', GraduationCap], accounts: ['Akuntansi', 'Accounting', BookOpen],
   trading: ['Dagang', 'Trading', Package], cash: ['Kas dan bank', 'Cash and bank', Banknote], special: ['Akuntansi khusus', 'Specialised', Factory],
   reports: ['Laporan', 'Reports', FileChartColumn], settings: ['Pengaturan', 'Settings', Settings],
 }
