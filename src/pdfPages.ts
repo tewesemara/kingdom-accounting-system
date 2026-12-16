@@ -23,11 +23,16 @@ export async function pdfText(file: File, maxPages = 80): Promise<string> {
   return pages.filter(Boolean).join('\n\n')
 }
 
-export async function pdfToImages(file: File, maxPages = 60): Promise<{ blob: Blob; name: string }[]> {
+export async function pdfPageCount(file: File): Promise<number> {
+  const { task, doc } = await openPdf(file)
+  try { return doc.numPages } finally { await task.destroy() }
+}
+
+export async function pdfToImages(file: File, maxPages = 60, firstPage = 1): Promise<{ blob: Blob; name: string }[]> {
   const { task, doc } = await openPdf(file)
   const out: { blob: Blob; name: string }[] = []
   try {
-    for (let n = 1; n <= Math.min(doc.numPages, maxPages); n++) {
+    for (let n = firstPage; n <= Math.min(doc.numPages, firstPage + maxPages - 1); n++) {
       const page = await doc.getPage(n)
       const base = page.getViewport({ scale: 1 })
       const viewport = page.getViewport({ scale: Math.min(3, 1600 / Math.max(base.width, base.height)) })
