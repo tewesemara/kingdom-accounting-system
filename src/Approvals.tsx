@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, Copy, School as SchoolIcon, UserCheck, UserPlus, X } from 'lucide-react'
+import { Ban, Check, Copy, RotateCcw, School as SchoolIcon, Trash2, UserCheck, UserPlus, X } from 'lucide-react'
 import { supabase, unwrap, type School } from './data'
 import { DataTable, Field, Notice, errorText, useT } from './ui'
 
@@ -104,7 +104,8 @@ export function SchoolTeachers({ schools }: { schools: (School & { join_code?: s
   </section>
 }
 
-type ApprovalRow = { user_id: string; display_name: string; email: string | null; account_role: string; approval: string | null; created_at: string | null; schools: string | null }
+type ApprovalRow = { user_id: string; display_name: string; email: string | null; account_role: string; approval: string | null; created_at: string | null; schools: string | null; blocked: boolean }
+const staffChanged = 'kas-staff-changed'
 
 // Konsol Owner: setujui akun admin sekolah dan guru.
 export function OwnerApprovals() {
@@ -119,8 +120,28 @@ export function OwnerApprovals() {
     void db.rpc('kas_admin_approvals').then(r => { if (!live) return; if (r.error) setError(r.error.message); else setRows((r.data ?? []) as ApprovalRow[]) })
     return () => { live = false }
   }, [db, version])
+  const [notice, setNotice] = useState('')
   const pending = rows.filter(r => r.approval === 'pending')
   const shown = showAll ? rows : pending
+  async function setBlocked(row: ApprovalRow, blocked: boolean) {
+    setError(''); setNotice('')
+    if (blocked && !window.confirm(t(`Nonaktifkan ${row.display_name}? Ia tidak bisa masuk sampai diaktifkan kembali. Sekolah, kelas, dan datanya tetap ada.`,
+      `Deactivate ${row.display_name}? They cannot sign in until reactivated. Schools, classes and data are kept.`))) return
+    const r = await db.rpc('kas_admin_block_user', { target: row.user_id, blocked })
+    if (r.error) setError(errorText(t, r.error.message)); else setVersion(v => v + 1)
+  }
+  async function remove(row: ApprovalRow) {
+    setError(''); setNotice('')
+    if (!window.confirm(t(`Hapus ${row.display_name} (${row.email ?? ''}) sebagai ${row.account_role === 'school_admin' ? 'admin sekolah' : 'guru'}?\n\nSekolahnya dipegang owner dan bisa diberi admin baru; kelas yang diajarnya pindah ke admin sekolahnya. Murid, tugas, dan nilai tidak terhapus.`,
+      `Remove ${row.display_name} (${row.email ?? ''})?\n\nTheir schools go to the owner and can get a new admin; their classes move to the school admin. Students, assignments and grades are kept.`))) return
+    const r = await db.rpc('kas_admin_remove_staff', { target: row.user_id })
+    if (r.error) { setError(errorText(t, r.error.message)); return }
+    setNotice(r.data === 'deleted' ? t(`Akun ${row.display_name} dihapus.`, `${row.display_name}'s account was deleted.`)
+      : t(`${row.display_name} dihapus dari perannya dan loginnya dinonaktifkan. Akunnya disimpan karena masih tercatat di riwayat jurnal atau log.`,
+        `${row.display_name} was removed from their role and blocked. The account is kept because it appears in journal or log history.`))
+    setVersion(v => v + 1)
+    window.dispatchEvent(new Event(staffChanged))
+  }
   async function review(row: ApprovalRow, approve: boolean) {
     setError('')
     const r = await db.rpc('kas_admin_review', { target: row.user_id, approve })
@@ -129,24 +150,29 @@ export function OwnerApprovals() {
   return <section className="panel stack">
     <div className="actions spread"><h2><UserCheck size={20} aria-hidden="true"/> {t('Persetujuan guru & admin sekolah', 'Teacher & school admin approvals')} ({pending.length})</h2>
       <label className="badges"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)}/> {t('Tampilkan semua', 'Show all')}</label></div>
-    <p className="muted">{t('Admin sekolah baru bisa membuat sekolah setelah disetujui di sini. Guru juga bisa disetujui oleh admin sekolahnya.',
-      'New school admins can create a school once approved here. Teachers can also be approved by their school admin.')}</p>
+    <p className="muted">{t('Admin sekolah baru bisa membuat sekolah setelah disetujui di sini. Guru juga bisa disetujui oleh admin sekolahnya. Centang "Tampilkan semua" untuk menonaktifkan atau menghapus admin sekolah dan guru.',
+      'New school admins can create a school once approved here. Teachers can also be approved by their school admin. Tick "Show all" to deactivate or remove school admins and teachers.')}</p>
     {error && <Notice error>{error}</Notice>}
+    {notice && <Notice>{notice}</Notice>}
     {shown.length === 0 ? <p className="muted">{t('Tidak ada akun yang menunggu persetujuan.', 'No accounts waiting for approval.')}</p>
-      : <DataTable headers={[t('Nama', 'Name'), 'Email', t('Peran', 'Role'), t('Sekolah diminta', 'Requested school'), t('Daftar', 'Signed up'), t('Status', 'Status'), '']}
+      : <DataTable headers={[t('Nama', 'Name'), 'Email', t('Peran', 'Role'), t('Sekolah', 'School'), t('Daftar', 'Signed up'), t('Status', 'Status'), '']}
         rows={shown.map(row => ({ key: row.user_id, cells: [
           row.display_name, row.email ?? '—', t(...(accountRoleNames[row.account_role] ?? [row.account_role, row.account_role])), row.schools ?? '—',
           row.created_at?.slice(0, 10) ?? '—',
-          <span className={row.approval === 'approved' ? 'badge good' : 'badge warn'}>{t(...(approvalNames[row.approval ?? ''] ?? ['—', '—']))}</span>,
+          row.blocked ? <span className="badge warn">{t('Nonaktif', 'Deactivated')}</span>
+            : <span className={row.approval === 'approved' ? 'badge good' : 'badge warn'}>{t(...(approvalNames[row.approval ?? ''] ?? ['—', '—']))}</span>,
           <span className="badges">
             {row.approval !== 'approved' && <button className="link-button" onClick={() => void review(row, true)}><Check size={14}/> {t('Setujui', 'Approve')}</button>}
             {row.approval !== 'rejected' && <button className="link-button" onClick={() => void review(row, false)}><X size={14}/> {t('Tolak', 'Reject')}</button>}
+            {row.approval === 'approved' && <button className="link-button" onClick={() => void setBlocked(row, !row.blocked)}>
+              {row.blocked ? <><RotateCcw size={14}/> {t('Aktifkan', 'Reactivate')}</> : <><Ban size={14}/> {t('Nonaktifkan', 'Deactivate')}</>}</button>}
+            <button className="link-button" style={{ color: "#a12b25" }} onClick={() => void remove(row)}><Trash2 size={14}/> {t('Hapus', 'Remove')}</button>
           </span>,
         ] }))}/>}
   </section>
 }
 
-type SchoolInvite = { school_id: string; school_name: string; join_code: string | null; email: string; created_at: string }
+type SchoolInvite = { school_id: string; school_name: string; join_code: string | null; email: string | null; created_at: string | null }
 type Created = { status: 'assigned' | 'invited'; school_id: string; join_code: string | null; school: string; email: string }
 
 // Konsol Owner: buat sekolah beserta admin sekolahnya. Akun yang sudah ada langsung menjadi admin;
@@ -165,6 +191,20 @@ export function OwnerSchoolAdmins() {
     void db.rpc('kas_admin_school_invites').then(r => { if (!live) return; if (r.error) setError(r.error.message); else setInvites((r.data ?? []) as SchoolInvite[]) })
     return () => { live = false }
   }, [db, version])
+  useEffect(() => {
+    const again = () => setVersion(v => v + 1)
+    window.addEventListener(staffChanged, again)
+    return () => window.removeEventListener(staffChanged, again)
+  }, [])
+  async function invite(e: FormEvent<HTMLFormElement>, row: SchoolInvite) {
+    e.preventDefault()
+    const email = String(new FormData(e.currentTarget).get('email') ?? '').trim().toLowerCase()
+    setError(''); setCreated(null)
+    const r = await db.rpc('kas_admin_school_invite_set', { school: row.school_id, admin_email: email })
+    if (r.error) { setError(errorText(t, r.error.message)); return }
+    setCreated({ status: r.data === 'assigned' ? 'assigned' : 'invited', school_id: row.school_id, join_code: row.join_code, school: row.school_name, email })
+    setVersion(v => v + 1)
+  }
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
@@ -211,12 +251,16 @@ export function OwnerSchoolAdmins() {
       <button className="link-button" onClick={() => { void navigator.clipboard?.writeText(shareText); setCopied(true) }}><Copy size={14}/> {copied ? t('Tersalin', 'Copied') : t('Salin pesan', 'Copy message')}</button>
     </div></Notice>}
     {error && <Notice error>{error}</Notice>}
-    <h3>{t('Menunggu pendaftaran admin', 'Waiting for admin sign-up')} ({invites.length})</h3>
-    {invites.length === 0 ? <p className="muted">{t('Tidak ada undangan yang menunggu.', 'No pending invites.')}</p>
-      : <DataTable headers={[t('Sekolah', 'School'), t('Email admin', 'Admin email'), t('Kode sekolah', 'School code'), t('Dibuat', 'Created'), '']}
+    <h3>{t('Sekolah yang menunggu admin', 'Schools waiting for an admin')} ({invites.length})</h3>
+    {invites.length === 0 ? <p className="muted">{t('Semua sekolah sudah punya admin.', 'Every school has an admin.')}</p>
+      : <DataTable headers={[t('Sekolah', 'School'), t('Email admin', 'Admin email'), t('Kode sekolah', 'School code'), t('Diundang', 'Invited'), '']}
         rows={invites.map(row => ({ key: row.school_id, cells: [
-          row.school_name, row.email, row.join_code ?? '—', row.created_at.slice(0, 10),
-          <button className="link-button" onClick={() => void cancel(row)}><X size={14}/> {t('Batalkan undangan', 'Cancel invite')}</button>,
+          row.school_name,
+          row.email ?? <form className="actions" onSubmit={e => void invite(e, row)}>
+            <input name="email" type="email" required maxLength={254} placeholder={t('email admin baru', 'new admin email')} aria-label={t('Email admin baru untuk ', 'New admin email for ') + row.school_name}/>
+            <button className="secondary" type="submit"><UserPlus size={14}/> {t('Undang', 'Invite')}</button></form>,
+          row.join_code ?? '—', row.created_at?.slice(0, 10) ?? t('belum ada admin', 'no admin yet'),
+          row.email ? <button className="link-button" onClick={() => void cancel(row)}><X size={14}/> {t('Batalkan undangan', 'Cancel invite')}</button> : '',
         ] }))}/>}
   </section>
 }
