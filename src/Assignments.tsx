@@ -8,6 +8,7 @@ import { NotaImage, QuestionTools, isAccountingSubject } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 import { splitScore } from './scoreSplit'
 import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
+import { AmountInput } from './AmountInput'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
@@ -155,8 +156,8 @@ function LineEditor({ lines, setLines, accounts, readOnly = false, label }: {
             {!postable.some(a => a.code === line.account_code) && line.account_code && <option value={line.account_code}>{line.account_code}</option>}
             {postable.map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name, a.name_en)}</option>)}</select>
         : <input value={line.account_code} readOnly={readOnly} list={listId} placeholder="1-1100" onChange={e => update(line.key, 'account_code', e.target.value)}/>}</Field>
-      <Field label={t('Debit', 'Debit')}><input inputMode="decimal" readOnly={readOnly} value={line.debit} placeholder="0" onChange={e => update(line.key, 'debit', e.target.value)}/></Field>
-      <Field label={t('Kredit', 'Credit')}><input inputMode="decimal" readOnly={readOnly} value={line.credit} placeholder="0" onChange={e => update(line.key, 'credit', e.target.value)}/></Field>
+      <Field label={t('Debit', 'Debit')}><AmountInput readOnly={readOnly} value={line.debit} placeholder="0" onChange={v => update(line.key, 'debit', v)}/></Field>
+      <Field label={t('Kredit', 'Credit')}><AmountInput readOnly={readOnly} value={line.credit} placeholder="0" onChange={v => update(line.key, 'credit', v)}/></Field>
       {!readOnly && <button className="icon-button" type="button" disabled={lines.length <= 2} aria-label={t('Hapus baris', 'Remove line') + ' ' + (index + 1)}
         onClick={() => setLines(lines.filter(l => l.key !== line.key))}><Trash2 size={17}/></button>}
     </div>)}

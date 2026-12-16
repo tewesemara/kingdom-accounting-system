@@ -2,6 +2,7 @@ import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { supabase, today, unwrap } from './data'
 import { cents, formatMoney } from './money'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
+import { AmountInput } from './AmountInput'
 
 // Tahap 4a: buku pembantu piutang/utang, jurnal khusus, dan kartu persediaan.
 export type LedgerSection = 'contacts' | 'specialjournal' | 'inventory'
@@ -272,7 +273,7 @@ function Inventory({ company, canPost }: { company: string; canPost: boolean }) 
           <Field label={t('Jenis', 'Type')}><select name="kind"><option value="in">{t('Masuk (pembelian/saldo awal)', 'In (purchase/opening)')}</option><option value="out">{t('Keluar (penjualan/pemakaian)', 'Out (sale/use)')}</option></select></Field>
           <Field label={t('Tanggal', 'Date')}><input name="date" type="date" required defaultValue={today()}/></Field>
           <Field label={t('Kuantitas', 'Quantity')}><input name="qty" inputMode="decimal" required/></Field>
-          <Field label={t('Harga per unit (hanya barang masuk)', 'Unit cost (stock in only)')}><input name="cost" inputMode="decimal"/></Field>
+          <Field label={t('Harga per unit (hanya barang masuk)', 'Unit cost (stock in only)')}><AmountInput name="cost"/></Field>
           <Field label={t('Keterangan', 'Description')}><input name="memo" maxLength={240}/></Field>
         </div></ActionForm></details>}
       {canPost && moves.some(m => m.item_id === item.id) && <details><summary>{t('Hapus mutasi', 'Delete a movement')}</summary>

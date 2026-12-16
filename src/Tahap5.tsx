@@ -2,6 +2,7 @@ import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { supabase, today, unwrap } from './data'
 import { cents, formatMoney } from './money'
 import { DataTable, Field, Language, Notice, errorText, useT } from './ui'
+import { AmountInput } from './AmountInput'
 
 // Tahap 5: akuntansi manufaktur (harga pokok produksi, pesanan, proses) dan perpajakan (PPh 21, PPN).
 export type Tahap5Section = 'costing' | 'tax'
@@ -11,7 +12,9 @@ function useRupiah() {
   return (x: number) => formatMoney(BigInt(Math.round(x * 100)), language)
 }
 function Input({ label, value, set, hint }: { label: string; value: string; set: (v: string) => void; hint?: string }) {
-  return <Field label={label}><input value={value} onChange={e => set(e.target.value)} inputMode="decimal" placeholder={hint ?? '0'}/></Field>
+  // Kolom persen tetap angka biasa; kolom nominal dan jumlah unit memakai pemisah ribuan.
+  if (label.includes('%')) return <Field label={label}><input value={value} onChange={e => set(e.target.value)} inputMode="decimal" placeholder={hint ?? '0'}/></Field>
+  return <Field label={label}><AmountInput value={value} onChange={set} placeholder={hint ?? '0'}/></Field>
 }
 function Tabs<T extends string>({ value, set, options }: { value: T; set: (v: T) => void; options: [T, string][] }) {
   return <div className="actions" role="tablist">{options.map(([key, label]) =>
@@ -133,7 +136,7 @@ function JobOrder() {
       <th className="num">{t('Jam', 'Hours')}</th><th className="num">{t('BOP dibebankan', 'Applied OH')}</th><th className="num">{t('Total', 'Total')}</th><th className="num">{t('Per unit', 'Per unit')}</th></tr></thead>
       <tbody>{jobs.map(j => { const total = num(j.material) + num(j.labor) + applied(j); return <tr key={j.key}>
         <td><input value={j.name} onChange={e => update(j.key, 'name', e.target.value)} aria-label={t('Nama pesanan', 'Job name')}/></td>
-        {(['units', 'material', 'labor', 'hours'] as const).map(f => <td key={f}><input className="num" value={j[f]} onChange={e => update(j.key, f, e.target.value)} inputMode="decimal" aria-label={f}/></td>)}
+        {(['units', 'material', 'labor', 'hours'] as const).map(f => <td key={f}><AmountInput className="num" value={j[f]} onChange={v => update(j.key, f, v)} aria-label={f}/></td>)}
         <td className="num">{rp(applied(j))}</td><td className="num"><strong>{rp(total)}</strong></td><td className="num">{num(j.units) ? rp(total / num(j.units)) : '—'}</td></tr> })}</tbody></table></div>
     <div><button className="link-button" onClick={() => setJobs(list => [...list, { key: crypto.randomUUID(), name: `Pesanan #${101 + list.length}`, units: '1', material: '0', labor: '0', hours: '0' }])}>
       + {t('Tambah pesanan', 'Add job')}</button></div>

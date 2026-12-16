@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import { supabase, today, unwrap } from './data'
 import { cents, formatMoney } from './money'
 import { DataTable, Field, Language, Notice, errorText, useT } from './ui'
+import { AmountInput } from './AmountInput'
 
 // Tahap 5b: laporan keuangan instansi pemerintah (SAP berbasis akrual, PP 71/2010):
 // Laporan Realisasi Anggaran, Laporan Operasional, Laporan Perubahan Ekuitas, Neraca; input anggaran.
@@ -49,8 +50,8 @@ export function Government({ company, template, canPost }: { company: string; te
   const lraRows = (kind: string) => of(kind).map(l => {
     const b = budgetOf(l.code), r = realised(l)
     return { key: l.code, cells: [`${l.code} ${name(l)}`,
-      canPost ? <input className="num" inputMode="decimal" aria-label={t('Anggaran', 'Budget') + ' ' + l.code} value={edit[l.code] ?? (b ? (Number(b) / 100).toString() : '')}
-        onChange={e => setEdit(x => ({ ...x, [l.code]: e.target.value }))} placeholder="0"/> : money(b),
+      canPost ? <AmountInput className="num" aria-label={t('Anggaran', 'Budget') + ' ' + l.code} value={edit[l.code] ?? (b ? (Number(b) / 100).toString() : '')}
+        onChange={v => setEdit(x => ({ ...x, [l.code]: v }))} placeholder="0"/> : money(b),
       money(r), money(b - r), pct(r, b)] }
   })
   const sum = (kind: string, f: (l: PeriodLine) => bigint) => of(kind).reduce((s, l) => s + f(l), 0n)
@@ -91,11 +92,11 @@ export function Government({ company, template, canPost }: { company: string; te
       <DataTable headers={[t('Uraian', 'Item'), t('Anggaran', 'Budget'), t('Realisasi', 'Actual'), t('Lebih/(kurang)', 'Over/(under)'), '%']} rows={[
         { key: 'h1', cells: [<strong>{t('PENDAPATAN', 'REVENUE')}</strong>, '', '', '', ''] },
         ...lraRows('lra_revenue').concat(canPost ? allLra('lra_revenue').filter(l => !of('lra_revenue').includes(l)).map(l => ({ key: l.code, cells: [`${l.code} ${name(l)}`,
-          <input className="num" inputMode="decimal" aria-label={t('Anggaran', 'Budget') + ' ' + l.code} value={edit[l.code] ?? ''} onChange={e => setEdit(x => ({ ...x, [l.code]: e.target.value }))} placeholder="0"/>, money(0n), '', '—'] })) : []),
+          <AmountInput className="num" aria-label={t('Anggaran', 'Budget') + ' ' + l.code} value={edit[l.code] ?? ''} onChange={v => setEdit(x => ({ ...x, [l.code]: v }))} placeholder="0"/>, money(0n), '', '—'] })) : []),
         { key: 't1', cells: [<strong>{t('Jumlah pendapatan', 'Total revenue')}</strong>, <strong>{money(revBudget)}</strong>, <strong>{money(revReal)}</strong>, <strong>{money(revBudget - revReal)}</strong>, pct(revReal, revBudget)] },
         { key: 'h2', cells: [<strong>{t('BELANJA', 'EXPENDITURE')}</strong>, '', '', '', ''] },
         ...lraRows('lra_expense').concat(canPost ? allLra('lra_expense').filter(l => !of('lra_expense').includes(l)).map(l => ({ key: l.code, cells: [`${l.code} ${name(l)}`,
-          <input className="num" inputMode="decimal" aria-label={t('Anggaran', 'Budget') + ' ' + l.code} value={edit[l.code] ?? ''} onChange={e => setEdit(x => ({ ...x, [l.code]: e.target.value }))} placeholder="0"/>, money(0n), '', '—'] })) : []),
+          <AmountInput className="num" aria-label={t('Anggaran', 'Budget') + ' ' + l.code} value={edit[l.code] ?? ''} onChange={v => setEdit(x => ({ ...x, [l.code]: v }))} placeholder="0"/>, money(0n), '', '—'] })) : []),
         { key: 't2', cells: [<strong>{t('Jumlah belanja', 'Total expenditure')}</strong>, <strong>{money(expBudget)}</strong>, <strong>{money(expReal)}</strong>, <strong>{money(expBudget - expReal)}</strong>, pct(expReal, expBudget)] },
         { key: 't3', cells: [<strong>{t('SURPLUS/(DEFISIT)', 'SURPLUS/(DEFICIT)')}</strong>, <strong>{money(revBudget - expBudget)}</strong>, <strong>{money(revReal - expReal)}</strong>, '', ''] },
       ]}/>

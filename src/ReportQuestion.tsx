@@ -5,6 +5,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { supabase, unwrap, type Account } from './data'
 import { cents, formatMoney } from './money'
 import { DataTable, Language, Notice, errorText, useT } from './ui'
+import { AmountInput } from './AmountInput'
 
 export type ReportType = 'worksheet' | 'income' | 'equity' | 'balance'
 export type KeyLine = { account_code: string; debit: string; credit: string }
@@ -142,7 +143,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     </select>
     {worksheet && <select aria-label={t('Kolom', 'Column')} disabled={readOnly} value={row.section} onChange={e => update(index, { section: e.target.value })}>
       {sections.worksheet.map(s => <option key={s} value={s}>{t(...sectionNames[s])}</option>)}</select>}
-    <input aria-label={t('Jumlah', 'Amount')} inputMode="decimal" readOnly={readOnly} value={row.amount} placeholder="0" onChange={e => update(index, { amount: e.target.value })}/>
+    <AmountInput aria-label={t('Jumlah', 'Amount')} signed readOnly={readOnly} value={row.amount} placeholder="0" onChange={v => update(index, { amount: v })}/>
     {!readOnly && <button type="button" className="icon-button" aria-label={t('Hapus baris', 'Remove line')} onClick={() => remove(index)}><Trash2 size={17}/></button>}
     {detail && status(detail.rows[index])}
   </div>
@@ -166,8 +167,8 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       </fieldset>
     })}
     <div className="fields report-totals">{totals[spec.type].map(k => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
-      <input inputMode="decimal" readOnly={readOnly} value={answer.totals[k] ?? ''} placeholder="0"
-        onChange={e => setAnswer({ ...answer, totals: { ...answer.totals, [k]: e.target.value } })}/>
+      <AmountInput signed readOnly={readOnly} value={answer.totals[k] ?? ''} placeholder="0"
+        onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
       {detail && status(detail.totals[k])}</label>)}</div>
     {detail && <Notice>
       {t(`Koreksi: ${detail.ok} dari ${detail.possible} bagian benar.`, `Check: ${detail.ok} of ${detail.possible} parts correct.`)}

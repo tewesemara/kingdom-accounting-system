@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { supabase, today, unwrap, type Account } from './data'
 import { cents, formatMoney } from './money'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
+import { AmountInput } from './AmountInput'
 
 // Tahap 4b: dana kas kecil, rekonsiliasi bank, aset tetap dan penyusutan, utang jangka panjang.
 export type FinanceSection = 'pettycash' | 'bankrec' | 'assets' | 'longterm'
@@ -96,7 +97,7 @@ function PettyCash({ company, canPost }: { company: string; canPost: boolean }) 
         <Field label={t('No. bukti', 'Voucher no.')}><input name="no" maxLength={20} placeholder="BKK-01"/></Field>
         <Field label={t('Keperluan', 'Purpose')}><input name="memo" required maxLength={240}/></Field>
         <Field label={t('Akun beban', 'Expense account')}><AccountSelect name="account" accounts={accounts} filter={a => !a.code.startsWith('1-11') && !a.code.startsWith('1-12')} defaultValue="6-1300"/></Field>
-        <Field label={t('Jumlah', 'Amount')}><input name="amount" inputMode="decimal" required/></Field>
+        <Field label={t('Jumlah', 'Amount')}><AmountInput name="amount" required/></Field>
       </div></ActionForm></details>}
     {canPost && open.length > 0 && <details open><summary>{t('Pengisian kembali kas kecil', 'Replenish petty cash')}</summary>
       <ActionForm label={t('Posting jurnal pengisian kembali', 'Post replenishment journal')} onSubmit={async form => {
@@ -122,8 +123,8 @@ function ItemList({ title, items, setItems }: { title: string; items: Item[]; se
     {items.map(item => <div key={item.key} className="recon-row">
       <input aria-label={t('Keterangan', 'Description')} placeholder={t('Keterangan', 'Description')} value={item.memo}
         onChange={e => setItems(list => list.map(x => x.key === item.key ? { ...x, memo: e.target.value } : x))}/>
-      <input aria-label={t('Jumlah', 'Amount')} placeholder="0" inputMode="decimal" value={item.amount}
-        onChange={e => setItems(list => list.map(x => x.key === item.key ? { ...x, amount: e.target.value } : x))}/>
+      <AmountInput aria-label={t('Jumlah', 'Amount')} placeholder="0" signed value={item.amount}
+        onChange={v => setItems(list => list.map(x => x.key === item.key ? { ...x, amount: v } : x))}/>
       <button className="icon-button" type="button" aria-label={t('Hapus', 'Remove')} onClick={() => setItems(list => list.filter(x => x.key !== item.key))}><Trash2 size={15}/></button>
     </div>)}
     <div><button type="button" className="link-button" onClick={() => setItems(list => [...list, newItem()])}><Plus size={14}/> {t('Tambah baris', 'Add line')}</button></div>
@@ -167,7 +168,7 @@ function BankReconciliation({ company, canPost }: { company: string; canPost: bo
       'Two-column bank reconciliation: left side per bank statement, right side per books (account 1-1200 Bank). The book balance is read from your journals up to the reconciliation date.')}</p>
     <div className="fields">
       <Field label={t('Tanggal rekonsiliasi', 'Reconciliation date')}><input type="date" value={date} onChange={e => setDate(e.target.value)}/></Field>
-      <Field label={t('Saldo menurut rekening koran', 'Balance per bank statement')}><input inputMode="decimal" value={statement} onChange={e => setStatement(e.target.value)} placeholder="0"/></Field>
+      <Field label={t('Saldo menurut rekening koran', 'Balance per bank statement')}><AmountInput value={statement} onChange={setStatement} placeholder="0"/></Field>
       <Field label={t('Saldo menurut buku (1-1200)', 'Balance per books (1-1200)')}><input readOnly value={book === null ? '…' : money(book)}/></Field>
     </div>
     <div className="recon-grid">
@@ -300,8 +301,8 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
         <Field label={t('Kode', 'Code')}><input name="code" required maxLength={20} pattern="[A-Za-z0-9._\-]{1,20}" placeholder="AT-01"/></Field>
         <Field label={t('Nama aset', 'Asset name')}><input name="name" required maxLength={120} placeholder={t('Mesin cuci', 'Washing machine')}/></Field>
         <Field label={t('Tanggal perolehan', 'Acquisition date')}><input name="date" type="date" required defaultValue={today()}/></Field>
-        <Field label={t('Harga perolehan', 'Cost')}><input name="cost" inputMode="decimal" required/></Field>
-        <Field label={t('Nilai sisa', 'Residual value')}><input name="residual" inputMode="decimal" placeholder="0"/></Field>
+        <Field label={t('Harga perolehan', 'Cost')}><AmountInput name="cost" required/></Field>
+        <Field label={t('Nilai sisa', 'Residual value')}><AmountInput name="residual" placeholder="0"/></Field>
         <Field label={t('Umur ekonomis (tahun)', 'Useful life (years)')}><input name="life" type="number" min={1} max={50} required defaultValue={4}/></Field>
         <Field label={t('Metode', 'Method')}><select name="method">{Object.keys(methodNames).map(k => <option key={k} value={k}>{t(...methodNames[k])}</option>)}</select></Field>
         <Field label={t('Akun aset', 'Asset account')}><AccountSelect name="asset" accounts={accounts} filter={a => a.code.startsWith('1-2') && a.normal_balance !== 'credit'} defaultValue="1-2100"/></Field>
@@ -363,14 +364,14 @@ function LongTerm() {
       <button className={kind === 'loan' ? 'primary' : 'secondary'} onClick={() => setKind('loan')}>{t('Utang bank (angsuran)', 'Bank loan (instalments)')}</button>
     </div>
     {kind === 'bond' ? <div className="fields">
-      <Field label={t('Nilai nominal', 'Face value')}><input value={face} onChange={e => setFace(e.target.value)} inputMode="decimal"/></Field>
+      <Field label={t('Nilai nominal', 'Face value')}><AmountInput value={face} onChange={setFace}/></Field>
       <Field label={t('Kurs jual (%)', 'Issue price (%)')}><input value={price} onChange={e => setPrice(e.target.value)} inputMode="decimal"/></Field>
       <Field label={t('Bunga kupon per tahun (%)', 'Coupon rate per year (%)')}><input value={coupon} onChange={e => setCoupon(e.target.value)} inputMode="decimal"/></Field>
       <Field label={t('Bunga efektif per tahun (%)', 'Effective rate per year (%)')}><input value={effective} onChange={e => setEffective(e.target.value)} inputMode="decimal"/></Field>
       <Field label={t('Jangka waktu (tahun)', 'Term (years)')}><input value={years} onChange={e => setYears(e.target.value)} inputMode="numeric"/></Field>
       <Field label={t('Pembayaran bunga per tahun', 'Interest payments per year')}><select value={perYear} onChange={e => setPerYear(e.target.value)}><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></Field>
     </div> : <div className="fields">
-      <Field label={t('Pokok pinjaman', 'Principal')}><input value={principal} onChange={e => setPrincipal(e.target.value)} inputMode="decimal"/></Field>
+      <Field label={t('Pokok pinjaman', 'Principal')}><AmountInput value={principal} onChange={setPrincipal}/></Field>
       <Field label={t('Bunga per tahun (%)', 'Interest per year (%)')}><input value={rate} onChange={e => setRate(e.target.value)} inputMode="decimal"/></Field>
       <Field label={t('Jangka waktu (bulan)', 'Term (months)')}><input value={months} onChange={e => setMonths(e.target.value)} inputMode="numeric"/></Field>
       <Field label={t('Metode bunga', 'Interest method')}><select value={loanMethod} onChange={e => setLoanMethod(e.target.value as typeof loanMethod)}>

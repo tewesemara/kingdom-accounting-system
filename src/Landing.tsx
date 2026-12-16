@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, Laptop, Minus, Plus, Smartphone } from 'lucide-react'
 import { useT } from './ui'
+import { AmountInput } from './AmountInput'
 
 // Beranda publik KAS Education (pengunjung yang belum masuk).
 // File unduhan ada di public/unduh dan ikut ter-deploy bersama aplikasi.
@@ -77,7 +78,7 @@ function GradingDemo({ t }: { t: T }) {
             <button type="button" aria-pressed={l.side === 'K'} onClick={() => set(n, { side: 'K' })}>{t('Kredit', 'Credit')}</button>
           </div></div>
         <label className="lp-demo-field lp-grow">{t('Nominal (Rp)', 'Amount (Rp)')}
-          <input inputMode="numeric" placeholder="50000000" value={l.amount} onChange={e => set(n, { amount: e.target.value.replace(/[^\d.]/g, '') })}/></label>
+          <AmountInput placeholder="50.000.000" value={l.amount} onChange={v => set(n, { amount: v })}/></label>
         {show && <strong className="lp-mark">{m ? t('Tepat', 'Correct') : t('Belum tepat', 'Not yet')}</strong>}
       </div>
     })}

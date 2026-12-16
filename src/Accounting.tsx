@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { supabase, today, unwrap, type Account, type Audit, type Entry, type LedgerLine, type Period, type Trial } from './data'
 import { cents, formatMoney } from './money'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
+import { AmountInput } from './AmountInput'
 
 type Section = 'accounts' | 'journal' | 'ledger' | 'trial' | 'income' | 'balance' | 'periods' | 'audit'
 type Props = { company: string; section: Section; canPost: boolean; canManage: boolean }
@@ -88,8 +89,8 @@ export function JournalForm({ company, accounts, onChange, initialKind = 'genera
     {lines.map((line, index) => <div className="journal-line" key={line.key}>
       <Field label={t('Akun', 'Account') + ' ' + (index + 1)}><select required value={line.account_code} onChange={e => update(line.key, 'account_code', e.target.value)}>
         <option value="">{t('Pilih akun', 'Choose account')}</option>{accounts.filter(postable).map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name, a.name_en)}</option>)}</select></Field>
-      <Field label={t('Debit', 'Debit')}><input inputMode="decimal" value={line.debit} onChange={e => update(line.key, 'debit', e.target.value)} placeholder="0"/></Field>
-      <Field label={t('Kredit', 'Credit')}><input inputMode="decimal" value={line.credit} onChange={e => update(line.key, 'credit', e.target.value)} placeholder="0"/></Field>
+      <Field label={t('Debit', 'Debit')}><AmountInput value={line.debit} onChange={v => update(line.key, 'debit', v)} placeholder="0"/></Field>
+      <Field label={t('Kredit', 'Credit')}><AmountInput value={line.credit} onChange={v => update(line.key, 'credit', v)} placeholder="0"/></Field>
       {contactKind(line.account_code) && contacts.some(c => c.kind === contactKind(line.account_code)) && <Field label={contactKind(line.account_code) === 'customer' ? t('Pelanggan', 'Customer') : t('Pemasok', 'Supplier')}>
         <select value={line.contact_id} onChange={e => update(line.key, 'contact_id', e.target.value)}><option value="">—</option>
           {contacts.filter(c => c.kind === contactKind(line.account_code)).map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></Field>}
