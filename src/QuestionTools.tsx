@@ -1,7 +1,7 @@
 // Alat soal di editor tugas (khusus guru/admin): buat soal otomatis dengan Gemini dan impor soal dari foto, Excel/CSV, atau Word.
 // Semua hasil masuk sebagai draf soal di editor; guru memeriksa dan mengubahnya sebelum menyimpan tugas.
 import { useEffect, useRef, useState } from 'react'
-import { Camera, FileDown, Receipt, Sparkles, Upload, X } from 'lucide-react'
+import { BookOpen, Camera, FileDown, Receipt, Sparkles, Upload, X } from 'lucide-react'
 import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
@@ -12,6 +12,11 @@ type Nota = { key: string; blob: Blob; name: string; url: string }
 const perBatch = 10, maxQueue = 60
 // Tombol kamera HP disembunyikan sementara atas permintaan Tewe (agar guru tidak bingung); ubah ke true untuk menampilkannya lagi.
 const showCamera = false
+// Mata pelajaran yang memakai jurnal dan daftar akun. Mapel lain (atau bila guru mematikan centangnya) memakai soal umum.
+const accountingSubject = /akunt|keuangan|pajak|perbankan|\bakl\b|myob|lembaga|manufaktur|dagang|jurnal|spreadsheet/i
+export const isAccountingSubject = (subject: string | null | undefined) => !subject?.trim() || accountingSubject.test(subject)
+type Material = { name: string; text?: string; images?: { mime: string; data: string }[]; cut?: boolean }
+const materialLimit = 60000, materialPages = 5
 const kindOptions = [['case', 'Jurnal (transaksi)'], ['choice', 'Pilihan ganda'], ['multi', 'PG kompleks'], ['short', 'Isian singkat']] as const
 
 // Foto diperkecil (sisi terpanjang 1600 px, JPEG) agar cepat dikirim dan hemat kuota.
@@ -63,14 +68,22 @@ export async function cropNota(jpegBase64: string, box: unknown): Promise<Blob> 
   return await new Promise<Blob>(resolve => canvas.toBlob(out => resolve(out ?? whole), 'image/jpeg', 0.88))
 }
 
-export function QuestionTools({ accounts, year, room, first, mode, minutes, onAdd }: {
-  accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string
+export function QuestionTools({ accounts, year, room, first, mode, minutes, subject, onAdd }: {
+  accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string; subject?: string | null
   onAdd: (items: PackageItem[], meta?: AssignmentMeta) => void
 }) {
   const t = useT()
   const [open, setOpen] = useState<'' | 'ai' | 'file'>('')
   const [company, setCompany] = useState(companyTypes[0])
-  const [kinds, setKinds] = useState<string[]>(['case'])
+  // Jenis soal mengikuti mata pelajaran tugas; guru tetap bisa mengubah centang "Soal akuntansi".
+  const [accountingChoice, setAccountingChoice] = useState<boolean | null>(null)
+  useEffect(() => { setAccountingChoice(null) }, [subject])
+  const accounting = accountingChoice ?? isAccountingSubject(subject)
+  const [kinds, setKinds] = useState<string[]>(() => isAccountingSubject(subject) ? ['case'] : ['choice'])
+  useEffect(() => { if (!accounting) setKinds(k => { const rest = k.filter(x => x !== 'case'); return rest.length ? rest : ['choice'] }) }, [accounting])
+  const shownKinds = kindOptions.filter(([key]) => accounting || key !== 'case')
+  const [material, setMaterial] = useState<Material | null>(null)
+  const materialInput = useRef<HTMLInputElement>(null)
   const [count, setCount] = useState('5')
   const [level, setLevel] = useState('sedang')
   const [topic, setTopic] = useState('')
@@ -96,18 +109,18 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
 
   async function callAi(body: Record<string, unknown>) {
     const { data, error: failure } = await supabase!.functions.invoke('kas-soal-ai', {
-      body: { ...body, year, company, assignment_mode: mode, minutes, accounts: postable.map(a => ({ code: a.code, name: a.name })) },
+      body: { ...body, year, company, assignment_mode: mode, minutes, subject: subject ?? '', accounting, accounts: accounting ? postable.map(a => ({ code: a.code, name: a.name })) : [] },
     })
     let code = (data as { error?: string } | null)?.error ?? ''
     if (failure && 'context' in failure && failure.context instanceof Response) {
       try { code = ((await failure.context.json()) as { error?: string }).error ?? code } catch { /* biarkan */ }
     }
     const reply = data as { items?: unknown[]; title?: string; instructions?: string } | null
-    if (reply?.items) return { items: reply.items, meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: body.mode === 'generate' && fillAll } }
+    if (reply?.items) return { items: reply.items, meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
     throw new Error(code === 'busy' ? t('Batas pemakaian AI gratis tercapai (10 kali per jam, 30 kali per hari per guru). Coba lagi nanti.', 'Free AI limit reached (10 per hour, 30 per day per teacher). Try again later.')
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
-      : code === 'too_large' ? t('Foto terlalu besar.', 'The photo is too large.')
+      : code === 'too_large' ? t('Foto atau materi terlalu besar. Pakai lebih sedikit halaman.', 'The photo or material is too large. Use fewer pages.')
       : t('AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.', 'The AI could not be reached. Try again shortly.'))
   }
 
@@ -118,9 +131,42 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
   }
 
   const generate = () => run(t('Membuat soal…', 'Generating…'), async () => {
-    if (!kinds.length) throw new Error(t('Pilih minimal satu jenis soal.', 'Choose at least one question type.'))
-    const result = await callAi({ mode: 'generate', kinds, count: Number(count), level, topic })
+    const used = accounting ? kinds : kinds.filter(k => k !== 'case')
+    if (!used.length) throw new Error(t('Pilih minimal satu jenis soal.', 'Choose at least one question type.'))
+    const result = material
+      ? await callAi({ mode: 'material', kinds: used, count: Number(count), level, topic, text: material.text ?? '', images: material.images ?? [] })
+      : await callAi({ mode: 'generate', kinds: used, count: Number(count), level, topic })
     finish(result.items, result.meta)
+  })
+
+  // Materi guru (PDF, Word, teks, atau foto halaman buku) dibaca di perangkat; hanya teksnya (atau foto yang diperkecil) yang dikirim ke AI.
+  const pickMaterial = (files: File[]) => run(t('Membaca materi…', 'Reading material…'), async () => {
+    const file = files[0]
+    if (!file) return
+    const name = file.name.toLowerCase()
+    if (files.some(f => f.size > 25 * 1024 * 1024)) throw new Error(t('Berkas lebih dari 25 MB.', 'File is larger than 25 MB.'))
+    const withText = (text: string, label: string): Material => {
+      const clean = text.replace(/\n{3,}/g, '\n\n').trim()
+      if (clean.length < 40) throw new Error(t('Materi hampir kosong. Periksa berkasnya.', 'The material is almost empty.'))
+      return { name: label, text: clean.slice(0, materialLimit), cut: clean.length > materialLimit }
+    }
+    if (name.endsWith('.pdf') || file.type === 'application/pdf') {
+      const { pdfText, pdfToImages } = await import('./pdfPages')
+      let text = ''
+      try { text = await pdfText(file) } catch { throw new Error(t('PDF tidak bisa dibaca. Pastikan bukan PDF berkata sandi.', 'Could not read the PDF.')) }
+      if (text.replace(/\s/g, '').length >= 200) setMaterial(withText(text, file.name))
+      else {
+        // PDF hasil scan: kirim beberapa halaman pertama sebagai gambar.
+        const pages = await pdfToImages(file, materialPages)
+        if (!pages.length) throw new Error(t('PDF kosong.', 'The PDF is empty.'))
+        setMaterial({ name: `${file.name} (${pages.length} halaman pertama, hasil scan)`, images: await Promise.all(pages.map(p => photoData(p.blob))) })
+      }
+    } else if (name.endsWith('.docx')) setMaterial(withText(readDocxText(new Uint8Array(await file.arrayBuffer())), file.name))
+    else if (name.endsWith('.txt') || name.endsWith('.md')) setMaterial(withText(await file.text(), file.name))
+    else if (files.every(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name))) {
+      const photos = files.slice(0, materialPages)
+      setMaterial({ name: photos.length > 1 ? t(`${photos.length} foto halaman`, `${photos.length} page photos`) : file.name, images: await Promise.all(photos.map(photoData)), cut: files.length > materialPages })
+    } else throw new Error(t('Format materi belum didukung. Pakai PDF, Word (.docx), teks (.txt), atau foto halaman.', 'Unsupported material. Use PDF, Word (.docx), text or page photos.'))
   })
 
   const importFile = (file: File) => run(t('Membaca berkas…', 'Reading file…'), async () => {
@@ -217,22 +263,37 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
       <button type="button" className={open === 'file' ? 'primary' : 'secondary'} onClick={() => setOpen(o => o === 'file' ? '' : 'file')}><Upload size={16}/>{t('Impor soal (foto, Excel, Word)', 'Import questions (photo, Excel, Word)')}</button>
     </div>
     {open === 'ai' && <div className="stack">
+      <p className="muted">{subject ? t(`Mata pelajaran tugas: ${subject}.`, `Assignment subject: ${subject}.`) : t('Tugas ini belum punya mata pelajaran.', 'This assignment has no subject yet.')}</p>
+      <label className="choice"><input type="checkbox" checked={accounting} onChange={e => setAccountingChoice(e.target.checked)}/>
+        {t('Soal akuntansi (ada soal jurnal dan memakai daftar akun)', 'Accounting questions (journal entries and chart of accounts)')}</label>
       <div className="fields">
-        <Field label={t('Jenis perusahaan', 'Company type')}><select value={company} onChange={e => setCompany(e.target.value)}>
-          {companyTypes.map(c => <option key={c}>{c}</option>)}</select></Field>
+        {accounting && <Field label={t('Jenis perusahaan', 'Company type')}><select value={company} onChange={e => setCompany(e.target.value)}>
+          {companyTypes.map(c => <option key={c}>{c}</option>)}</select></Field>}
         <Field label={t('Jumlah soal (maks. 20)', 'Number of questions (max 20)')}><input type="number" min={1} max={20} value={count} onChange={e => setCount(e.target.value)}/></Field>
         <Field label={t('Tingkat kesulitan', 'Difficulty')}><select value={level} onChange={e => setLevel(e.target.value)}>
           <option value="mudah">{t('Mudah', 'Easy')}</option><option value="sedang">{t('Sedang', 'Medium')}</option>
           <option value="sulit">{t('Sulit', 'Hard')}</option><option value="hots">HOTS</option></select></Field>
       </div>
-      <div className="actions">{kindOptions.map(([key, label]) => <label className="choice" key={key}>
+      <div className="actions">{shownKinds.map(([key, label]) => <label className="choice" key={key}>
         <input type="checkbox" checked={kinds.includes(key)} onChange={e => setKinds(k => e.target.checked ? [...k, key] : k.filter(x => x !== key))}/>{label}</label>)}</div>
-      <Field label={t('Topik atau materi (opsional)', 'Topic (optional)')}><input maxLength={300} value={topic} placeholder={t('contoh: transaksi pembelian dan retur, jurnal penyesuaian akhir bulan', 'e.g. purchases and returns')}
+      <Field label={material ? t('Fokus soal dari materi (opsional)', 'Focus within the material (optional)') : t('Topik atau materi (opsional)', 'Topic (optional)')}><input maxLength={300} value={topic}
+        placeholder={accounting ? t('contoh: transaksi pembelian dan retur, jurnal penyesuaian akhir bulan', 'e.g. purchases and returns') : t('contoh: sistem peredaran darah, teks prosedur, persamaan linear', 'e.g. the circulatory system')}
         onChange={e => setTopic(e.target.value)}/></Field>
+      <div className="material-pick stack">
+        <strong>{t('Dari materi guru (opsional)', 'From your own material (optional)')}</strong>
+        <p className="muted">{t('Pilih modul atau ringkasan materi (PDF, Word, teks) atau foto halaman buku (maks. 5). Soal dibuat hanya dari isi materi itu.',
+          'Choose a module or summary (PDF, Word, text) or up to 5 page photos. Questions are written only from that material.')}</p>
+        {material ? <div className="material-chosen">
+          <BookOpen size={16}/><span>{material.name}</span>
+          <button type="button" className="icon-button" aria-label={t('Lepas materi', 'Remove material')} disabled={!!busy} onClick={() => setMaterial(null)}><X size={14}/></button>
+        </div> : <div className="actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => materialInput.current?.click()}><BookOpen size={16}/>{t('Pilih materi', 'Choose material')}</button></div>}
+        {material?.cut && <p className="muted">{t('Materi panjang, hanya bagian awalnya yang dipakai.', 'Long material; only the first part is used.')}</p>}
+        <input ref={materialInput} type="file" hidden multiple accept=".pdf,application/pdf,.docx,.txt,.md,image/*" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void pickMaterial(f) }}/>
+      </div>
       <label className="choice"><input type="checkbox" checked={fillAll} onChange={e => setFillAll(e.target.checked)}/>
         {t('Isi juga judul tugas dan petunjuk pengerjaan untuk siswa (menimpa isian yang ada)', 'Also fill in the title and student instructions (replaces current text)')}</label>
-      {!postable.length && <p className="muted">{t('Daftar akun perusahaan tujuan belum tersedia, jadi kode akun buatan AI perlu diperiksa manual.', 'No target chart of accounts yet; check account codes manually.')}</p>}
-      <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void generate()}><Sparkles size={16}/>{busy || t('Buat soal', 'Generate')}</button>
+      {accounting && !postable.length && <p className="muted">{t('Daftar akun perusahaan tujuan belum tersedia, jadi kode akun buatan AI perlu diperiksa manual.', 'No target chart of accounts yet; check account codes manually.')}</p>}
+      <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void generate()}><Sparkles size={16}/>{busy || (material ? t('Buat soal dari materi', 'Generate from material') : t('Buat soal', 'Generate'))}</button>
         <span className="muted">{t('Memakai Gemini gratis. Soal dan kunci tetap wajib diperiksa guru sebelum diterbitkan.', 'Uses free Gemini. Always review questions and keys before publishing.')}</span></div>
     </div>}
     {open === 'file' && <div className="stack">
@@ -243,7 +304,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
         <button type="button" className="secondary" onClick={() => void downloadTemplate()}><FileDown size={16}/>{t('Unduh template Excel', 'Download Excel template')}</button>
         <input ref={fileInput} type="file" hidden accept=".xlsx,.csv,.docx,image/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }}/>
       </div>
-      <div className="nota-import stack">
+      {accounting && <div className="nota-import stack">
         <strong>{t('Foto nota / bukti transaksi (gaya MYOB)', 'Receipt / source document photos (MYOB style)')}</strong>
         <p className="muted">{t('Pilih foto nota atau PDF hasil scan (satu halaman boleh berisi beberapa nota; KAS memisahkannya per nota). AI memisahkan setiap nota (dari batas kertas, nomor, dan tanggalnya), membuat satu soal jurnal per nota beserta kuncinya, dan potongan gambar nota tampil di soal murid. Diproses 10 halaman/foto per kali agar mudah diperiksa.',
           'Collect receipts with the phone camera, photos, or a scanned PDF (one receipt per page). The AI writes one journal question per receipt, 10 at a time, and the photo is shown in the question.')}</p>
@@ -266,7 +327,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, onAd
                 : t(`Buat soal dari ${queue.length} halaman/foto`, `Create questions from ${queue.length} receipts`))}</button>
             <span className="muted">{t(`${queue.length} halaman/foto dalam antrean. Yang bergaris biru diproses berikutnya.`, `${queue.length} receipts queued.`)}</span>
           </div></>}
-      </div>
+      </div>}
     </div>}
     {busy && <p role="status" className="muted">{busy}</p>}
     {error && <Notice error>{error}</Notice>}

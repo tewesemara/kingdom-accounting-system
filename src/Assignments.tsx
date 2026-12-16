@@ -4,7 +4,7 @@ import { noSubject } from './subjects'
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
 import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
-import { NotaImage, QuestionTools } from './QuestionTools'
+import { NotaImage, QuestionTools, isAccountingSubject } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 import { splitScore } from './scoreSplit'
 import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
@@ -277,10 +277,10 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
     <div className="actions"><button className="secondary" type="button" onClick={onDone}><ArrowLeft size={16}/>{t('Kembali', 'Back')}</button></div>
     <h2>{assignment ? t('Ubah tugas', 'Edit assignment') : t('Tugas baru', 'New assignment')}</h2>
     {error && <Notice error>{error}</Notice>}
-    {!accounts.length && <Notice>{t('Daftarkan minimal satu siswa ke kelas ini agar daftar akun perusahaan latihan bisa dipakai untuk kunci jurnal. Sementara itu, ketik kode akun secara manual (contoh 1-1100).',
+    {!accounts.length && isAccountingSubject(subject) && <Notice>{t('Daftarkan minimal satu siswa ke kelas ini agar daftar akun perusahaan latihan bisa dipakai untuk kunci jurnal. Sementara itu, ketik kode akun secara manual (contoh 1-1100).',
       'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
     <QuestionTools accounts={accounts} year={year} first={drafts.filter(d => d.prompt.trim()).length + 1}
-      room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes}
+      room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes} subject={subject}
       onAdd={(items, meta) => {
         setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...items.map(fromPayload)].slice(0, 100))
         // Soal dari AI juga mengisi judul dan petunjuk siswa (menimpa bila guru mencentang pilihannya, selain itu hanya bila masih kosong).

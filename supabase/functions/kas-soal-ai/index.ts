@@ -1,6 +1,8 @@
 // Soal otomatis dan impor soal untuk guru KAS dengan Gemini (tingkat gratis).
 // - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
 // - mode "extract": baca soal dari foto (Gemini vision) atau teks dokumen Word, lalu susun ulang jadi soal + kunci.
+// - mode "material": buat soal baru HANYA dari isi materi guru (teks PDF/Word atau foto halaman buku).
+// - "subject" = mata pelajaran tugas; "accounting" false = soal umum (pilihan ganda, PG kompleks, isian) tanpa jurnal dan daftar akun.
 // - mode "receipt": baca 1-10 foto/halaman berisi nota; satu halaman bisa memuat beberapa nota. Satu soal jurnal per nota,
 //   image_index menunjuk halamannya dan box_2d [ymin,xmin,ymax,xmax] (0-1000) letak nota agar aplikasi memotong gambarnya.
 // Hasil hanya draf: aplikasi memeriksa (jurnal seimbang, kode akun dikenal) dan guru mengubahnya sebelum disimpan.
@@ -34,6 +36,18 @@ Aturan:
 - Jangan menulis nama orang nyata, merek nyata, atau data pribadi. Gunakan nama usaha dan orang fiktif.
 - Isi juga "title" (judul tugas singkat, maks. 80 huruf, contoh "Latihan Jurnal Umum Perusahaan Jasa - Laundry Bersih") dan "instructions" (petunjuk pengerjaan untuk siswa, 4-8 baris berawalan "- ": gambaran singkat usaha dan periodenya, langkah mengerjakan di KAS (baca transaksi, pilih akun dari daftar, isi debit/kredit, pastikan seimbang), cara menjawab pilihan ganda/isian bila ada, dan pengingat waktu bila ujian berwaktu). Tulis untuk siswa SMK, kalimat sederhana.
 - Setiap soal WAJIB lengkap: soal "case" wajib punya "lines", "tx_date", dan "entry_kind"; soal "choice" wajib punya "options" dan "correct"; soal "short" wajib punya "accepted". Isi "options"/"correct"/"accepted"/"lines" dengan larik kosong bila tidak dipakai jenis soalnya.`
+
+const GENERAL_RULES = `Anda membantu guru SMK di Indonesia menyusun soal untuk aplikasi kelas digital KAS.
+Aturan:
+- Tulis dalam bahasa Indonesia yang baku dan jelas, sesuai mata pelajaran yang diberikan dan tingkat SMK (Kurikulum Merdeka). Bila mata pelajarannya bahasa asing, soal boleh memakai bahasa itu.
+- Jenis soal: "choice" = pilihan ganda, "short" = isian singkat. Jangan membuat soal "case" (jurnal).
+- Soal "choice": 4 atau 5 pilihan tanpa huruf di depannya; "correct" berisi indeks jawaban benar mulai 0 (satu indeks; dua atau lebih hanya bila diminta PG kompleks). Pengecoh harus masuk akal, hanya satu jawaban yang benar.
+- Soal "short": jawaban berupa kata, angka, atau frasa pendek; "accepted" berisi 1-5 variasi jawaban benar (ejaan lain, singkatan, angka dengan/tanpa satuan).
+- Isi "lines" dengan larik kosong, "tx_date" dan "cp_element" dengan teks kosong, "entry_kind" = "general".
+- Fakta harus benar. Bila soal dibuat dari materi guru, pakai HANYA isi materi itu dan jangan menambah fakta dari luar materi.
+- Jangan menulis data pribadi orang nyata.
+- Isi juga "title" (judul tugas singkat, maks. 80 huruf, menyebut mata pelajaran dan topiknya) dan "instructions" (petunjuk pengerjaan untuk siswa, 3-6 baris berawalan "- ": topik, cara menjawab pilihan ganda/isian, dan pengingat waktu bila ujian berwaktu). Tulis untuk siswa SMK, kalimat sederhana.
+- Setiap soal WAJIB lengkap: soal "choice" wajib punya "options" dan "correct"; soal "short" wajib punya "accepted". Isi "options"/"correct"/"accepted" dengan larik kosong bila tidak dipakai jenis soalnya.`
 
 const schema = {
   type: 'OBJECT',
@@ -74,12 +88,12 @@ const schema = {
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } }
 
-async function gemini(apiKey: string, model: string, parts: Part[]) {
+async function gemini(apiKey: string, model: string, parts: Part[], rules: string) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: RULES }] },
+      systemInstruction: { parts: [{ text: rules }] },
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature: 0.5, maxOutputTokens: 16384, responseMimeType: 'application/json', responseSchema: schema },
     }),
@@ -92,6 +106,7 @@ async function gemini(apiKey: string, model: string, parts: Part[]) {
 
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max) : ''
 const kindNames: Record<string, string> = { case: 'jurnal (studi kasus transaksi)', choice: 'pilihan ganda', short: 'isian singkat', multi: 'pilihan ganda kompleks (2-3 jawaban benar)' }
+const generalLevels: Record<string, string> = { mudah: 'mudah (mengingat dan memahami)', sedang: 'sedang (memahami dan menerapkan)', sulit: 'sulit (menerapkan dan menganalisis)', hots: 'HOTS (menganalisis, mengevaluasi, studi kasus)' }
 const levels: Record<string, string> = { mudah: 'mudah (transaksi dasar, 2 baris jurnal)', sedang: 'sedang', sulit: 'sulit (transaksi majemuk, potongan, PPN, atau penyesuaian; jurnal bisa lebih dari 2 baris)', hots: 'HOTS / analisis kasus' }
 
 Deno.serve(async req => {
@@ -124,17 +139,42 @@ Deno.serve(async req => {
   const year = Number(body.year) >= 2000 && Number(body.year) <= 2100 ? Number(body.year) : new Date().getFullYear()
   const company = clean(body.company, 120) || 'perusahaan jasa'
   const modes: Record<string, string> = { task: 'tugas biasa tanpa batas durasi', exam: `ujian berwaktu ${Math.min(Math.max(Number(body.minutes) || 60, 5), 600)} menit`, practice: 'latihan mandiri yang boleh diulang, kunci terlihat setelah mengumpulkan' }
-  const accountText = `Tahun buku: ${year}. Jenis perusahaan: ${company}. Jenis tugas: ${modes[clean(body.assignment_mode, 10)] ?? modes.task}.\nDAFTAR AKUN perusahaan tujuan:\n${accounts.join('\n') || '(kosong)'}`
+  const subject = clean(body.subject, 80)
+  // Soal akuntansi (jurnal + daftar akun) hanya bila guru memilihnya; selain itu soal umum sesuai mata pelajaran.
+  const accounting = body.accounting !== false
+  const rules = accounting ? RULES : GENERAL_RULES
+  const generalKinds = new Set(['choice', 'multi', 'short'])
+  const accountText = accounting ? `${subject ? `Mata pelajaran: ${subject}. ` : ''}Tahun buku: ${year}. Jenis perusahaan: ${company}. Jenis tugas: ${modes[clean(body.assignment_mode, 10)] ?? modes.task}.\nDAFTAR AKUN perusahaan tujuan:\n${accounts.join('\n') || '(kosong)'}`
+    : `Mata pelajaran: ${subject || '(tidak disebut, simpulkan dari topik atau materi)'}. Jenis tugas: ${modes[clean(body.assignment_mode, 10)] ?? modes.task}.`
+  const pickKinds = (fallback: string) => {
+    const chosen = (Array.isArray(body.kinds) ? body.kinds : []).filter(k => typeof k === 'string' && kindNames[k] && (accounting || generalKinds.has(k))) as string[]
+    return chosen.length ? chosen : [fallback]
+  }
 
   let parts: Part[]
   if (body.mode === 'generate') {
     const count = Math.min(Math.max(Math.round(Number(body.count) || 5), 1), 20)
-    const kinds = (Array.isArray(body.kinds) ? body.kinds : []).filter(k => typeof k === 'string' && kindNames[k]) as string[]
-    const level = levels[clean(body.level, 10)] ?? levels.sedang
+    const kinds = pickKinds(accounting ? 'case' : 'choice')
+    const level = accounting ? levels[clean(body.level, 10)] ?? levels.sedang : generalLevels[clean(body.level, 10)] ?? generalLevels.sedang
     const topic = clean(body.topic, 300)
     parts = [{ text: `${accountText}\n\nBuat tepat ${count} soal baru, tingkat kesulitan ${level}.
-Jenis soal: ${(kinds.length ? kinds : ['case']).map(k => kindNames[k]).join(', ')}${kinds.length > 1 ? ' (bagi jumlahnya kira-kira rata)' : ''}.
-${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}Untuk soal jurnal, susun sebagai rangkaian transaksi satu usaha fiktif dalam satu bulan agar runtut. Poin: jurnal 10, pilihan ganda 5, isian 5.` }]
+Jenis soal: ${kinds.map(k => kindNames[k]).join(', ')}${kinds.length > 1 ? ' (bagi jumlahnya kira-kira rata)' : ''}.
+${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}${accounting ? 'Untuk soal jurnal, susun sebagai rangkaian transaksi satu usaha fiktif dalam satu bulan agar runtut. Poin: jurnal 10, pilihan ganda 5, isian 5.' : 'Poin: pilihan ganda 5, PG kompleks 5, isian 5.'}` }]
+  } else if (body.mode === 'material') {
+    // Soal baru dari materi guru: teks (PDF/Word/TXT) atau 1-10 foto halaman.
+    const count = Math.min(Math.max(Math.round(Number(body.count) || 5), 1), 20)
+    const kinds = pickKinds(accounting ? 'case' : 'choice')
+    const level = accounting ? levels[clean(body.level, 10)] ?? levels.sedang : generalLevels[clean(body.level, 10)] ?? generalLevels.sedang
+    const topic = clean(body.topic, 300)
+    const text = typeof body.text === 'string' ? body.text.replace(/\u0000/g, '').slice(0, 60000).trim() : ''
+    const images = (Array.isArray(body.images) ? body.images : []) as { mime?: unknown; data?: unknown }[]
+    if (!text && !images.length) return json({ error: 'bad_request' }, 400)
+    if (images.length > 10 || images.some(i => typeof i?.data !== 'string' || typeof i?.mime !== 'string' || !/^image\/(png|jpe?g|webp)$/.test(i.mime))) return json({ error: 'bad_request' }, 400)
+    if (images.reduce((n, i) => n + (i.data as string).length, 0) > 20_000_000) return json({ error: 'too_large' }, 413)
+    const ask = `${accountText}\n\nBerikut materi pelajaran dari guru${images.length ? ` (${images.length} foto halaman)` : ''}. Buat tepat ${count} soal baru yang menguji pemahaman materi ini SAJA, tingkat kesulitan ${level}.
+Jenis soal: ${kinds.map(k => kindNames[k]).join(', ')}${kinds.length > 1 ? ' (bagi jumlahnya kira-kira rata)' : ''}.
+${topic ? `Fokus yang diminta guru: ${topic}\n` : ''}Sebar soal ke seluruh bagian materi, jangan hanya bagian awal. Jangan menyalin kalimat materi mentah-mentah sebagai soal; ubah menjadi pertanyaan. Poin: ${accounting ? 'jurnal 10, ' : ''}pilihan ganda 5, isian 5.`
+    parts = [{ text: text ? `${ask}\n\nISI MATERI:\n${text}` : ask }, ...images.map(i => ({ inline_data: { mime_type: i.mime as string, data: i.data as string } }))]
   } else if (body.mode === 'extract') {
     const image = body.image as { mime?: unknown; data?: unknown } | undefined
     const doc = clean(body.text, 40000)
@@ -167,7 +207,7 @@ Aturan soal nota:
   const models = [Deno.env.get('GEMINI_SOAL_MODEL') || 'gemini-3.6-flash', Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || 'gemini-3.5-flash-lite']
   let last = { status: 0, text: '', message: '' as string | undefined }
   for (const model of models) {
-    try { last = await gemini(apiKey, model, parts) } catch (error) { console.error(error); continue }
+    try { last = await gemini(apiKey, model, parts, rules) } catch (error) { console.error(error); continue }
     if (last.status === 200 && last.text) {
       try {
         const parsed = JSON.parse(last.text)

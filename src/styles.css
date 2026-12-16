@@ -1015,3 +1015,8 @@ fieldset.question,.report-group{min-width:0}
 .subject-student:disabled{opacity:.55;cursor:default}
 .subject-grade{display:inline-flex;align-items:center;gap:.25rem;flex:none;font-weight:700;color:#147a43}
 .subject-missing{flex:none;font-size:.8rem;color:#a06b00}
+
+/* Materi guru untuk soal otomatis */
+.material-pick { border: 1px dashed var(--border); border-radius: 10px; padding: .75rem; }
+.material-chosen { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.material-chosen span { min-width: 0; overflow-wrap: anywhere; }
