@@ -1,0 +1,177 @@
+// Langkah "Periksa hasil konversi": naskah soal (mis. paket UKK untuk MYOB) yang sudah diterjemahkan AI ke format KAS
+// ditampilkan sebagai tabel yang bisa dibetulkan guru: data perusahaan, daftar akun, saldo awal, dan soal beserta kuncinya.
+// Dari sini guru bisa menyimpan draf sebagai templat Excel KAS (dibuka lagi tanpa AI), membuat materi baru dari naskah,
+// atau memasukkan soal dengan daftar akun materi yang sekarang.
+import { useMemo, useState } from 'react'
+import { AlertTriangle, CheckCircle2, FileDown, Plus, Trash2, X } from 'lucide-react'
+import { AmountInput } from './AmountInput'
+import { Field } from './ui'
+import { draftIssues, kindLabels, matchCurrent, rupiah, sum, type Draft, type DraftItem, type DraftLine, type Issue } from './conversion'
+
+type Tab = 'summary' | 'accounts' | 'opening' | 'items'
+export type MaterialChoice = { title: string; addName: boolean; withReport: boolean }
+const debitKinds = new Set(['asset', 'cost_of_sales', 'expense', 'other_expense'])
+const emptyLine = (): DraftLine => ({ account_code: '', debit: '0', credit: '0' })
+const typeLabels: Record<DraftItem['kind'], string> = { case: 'Jurnal', choice: 'Pilihan ganda', short: 'Isian' }
+
+export function ConversionReview({ draft, year, current, aiMap, notes, busy, canMaterial, onChange, onDownload, onMaterial, onCurrent, onCancel }: {
+  draft: Draft; year: number; current: { code: string; name: string }[]; aiMap: Map<string, string>; notes: string[]; busy: boolean
+  canMaterial: boolean; onChange: (draft: Draft) => void; onDownload: () => void; onMaterial: (choice: MaterialChoice) => void
+  onCurrent: (map: Map<string, string>) => void; onCancel: () => void
+}) {
+  const [tab, setTab] = useState<Tab>('summary')
+  const [title, setTitle] = useState(() => (draft.company || draft.title || 'Materi dari naskah').slice(0, 80))
+  const [addName, setAddName] = useState(true)
+  const [withReport, setWithReport] = useState(!!draft.opening)
+  const issues = useMemo(() => draftIssues(draft, year, current.map(a => a.code)), [draft, year, current])
+  const map = useMemo(() => matchCurrent(draft, current, aiMap), [draft, current, aiMap])
+  const count = (section: Issue['section']) => issues.filter(i => i.section === section).length
+  const codes = draft.accounts.length ? draft.accounts : current.map(a => ({ code: a.code, name: a.name, kind: '', normal: 'debit' as const }))
+  const cases = draft.items.filter(i => i.kind === 'case').length
+  const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch })
+  const setItem = (i: number, patch: Partial<DraftItem>) => set({ items: draft.items.map((x, n) => n === i ? { ...x, ...patch } : x) })
+  const accountIssues = count('accounts') + count('opening')
+  const unmatched = draft.accounts.filter(a => !map.has(a.code)).length
+
+  const tabs: [Tab, string, number][] = [
+    ['summary', 'Ringkasan', 0], ['accounts', `Daftar akun (${draft.accounts.length})`, count('accounts')],
+    ['opening', 'Saldo awal', count('opening')], ['items', `Soal (${draft.items.length})`, count('items')],
+  ]
+
+  const lineTable = (lines: DraftLine[], change: (lines: DraftLine[]) => void, label: string) => {
+    const d = sum(lines, 'debit'), c = sum(lines, 'credit')
+    const edit = (i: number, patch: Partial<DraftLine>) => change(lines.map((l, n) => n === i ? { ...l, ...patch } : l))
+    return <table className="convert-lines">
+      <thead><tr><th>Akun</th><th>Debit</th><th>Kredit</th><th/></tr></thead>
+      <tbody>{lines.map((l, i) => <tr key={i} className={l.account_code && !codes.some(a => a.code === l.account_code) ? 'bad' : ''}>
+        <td><select value={l.account_code} aria-label={`${label} baris ${i + 1} akun`} onChange={e => edit(i, { account_code: e.target.value })}>
+          <option value="">Pilih akun…</option>
+          {l.account_code && !codes.some(a => a.code === l.account_code) && <option value={l.account_code}>{l.account_code} (tidak ada di daftar)</option>}
+          {codes.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</select></td>
+        <td><AmountInput aria-label={`${label} baris ${i + 1} debit`} value={l.debit === '0' ? '' : l.debit} onChange={v => edit(i, { debit: v || '0', ...(v && v !== '0' ? { credit: '0' } : {}) })}/></td>
+        <td><AmountInput aria-label={`${label} baris ${i + 1} kredit`} value={l.credit === '0' ? '' : l.credit} onChange={v => edit(i, { credit: v || '0', ...(v && v !== '0' ? { debit: '0' } : {}) })}/></td>
+        <td><button type="button" className="icon-button" aria-label={`Hapus baris ${i + 1}`} onClick={() => change(lines.filter((_, n) => n !== i))}><X size={14}/></button></td>
+      </tr>)}</tbody>
+      <tfoot><tr className={d === c && d > 0n ? 'ok' : 'bad'}><td><button type="button" className="link-button" onClick={() => change([...lines, emptyLine()])}><Plus size={14}/>Tambah baris</button></td>
+        <td>{rupiah(d)}</td><td>{rupiah(c)}</td><td>{d === c && d > 0n ? <CheckCircle2 size={16}/> : <AlertTriangle size={16}/>}</td></tr></tfoot>
+    </table>
+  }
+
+  const issueList = (section?: Issue['section']) => {
+    const shown = section ? issues.filter(i => i.section === section) : issues
+    if (!shown.length) return null
+    return <ul className="convert-issues">{shown.slice(0, 12).map((i, n) => <li key={n}>
+      <button type="button" className="link-button" onClick={() => setTab(i.section)}>{i.text}</button></li>)}
+      {shown.length > 12 && <li>{`dan ${shown.length - 12} catatan lain.`}</li>}</ul>
+  }
+
+  return <div className="convert-review stack">
+    <div className="convert-head">
+      <div><strong>Periksa hasil konversi ke format KAS</strong>
+        <p className="muted">{`${draft.company || 'Perusahaan tanpa nama'} · ${draft.accounts.length} akun · saldo awal ${draft.opening ? draft.opening.lines.length + ' baris' : 'tidak ada'} · ${cases} soal jurnal, ${draft.items.length - cases} soal lain`}</p></div>
+      <button type="button" className="icon-button" aria-label="Tutup tanpa memasukkan soal" disabled={busy} onClick={onCancel}><X size={16}/></button>
+    </div>
+    <p className={issues.length ? 'convert-status warn' : 'convert-status ok'}>
+      {issues.length ? <><AlertTriangle size={16}/>{`${issues.length} catatan perlu dibetulkan. Ketuk catatan untuk membuka bagiannya.`}</>
+        : <><CheckCircle2 size={16}/>Semua bagian rapi: akun lengkap, saldo awal seimbang, dan setiap kunci jurnal seimbang.</>}</p>
+    <div className="convert-tabs" role="tablist">{tabs.map(([key, label, n]) => <button key={key} type="button" role="tab" aria-selected={tab === key}
+      className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}{n > 0 && <span className="badge">{n}</span>}</button>)}</div>
+
+    {tab === 'summary' && <div className="stack">
+      {issueList()}
+      {notes.length > 0 && <ul className="muted">{notes.map(n => <li key={n}>{n}</li>)}</ul>}
+      <div className="fields">
+        <Field label="Nama perusahaan"><input maxLength={100} value={draft.company} onChange={e => set({ company: e.target.value })}/></Field>
+        <Field label="Jenis perusahaan"><select value={draft.template} onChange={e => set({ template: e.target.value as Draft['template'] })}>
+          <option value="service">Perusahaan jasa</option><option value="trading">Perusahaan dagang</option><option value="manufacturing">Perusahaan manufaktur</option></select></Field>
+      </div>
+      <Field label="Judul tugas"><input maxLength={160} value={draft.title} onChange={e => set({ title: e.target.value })}/></Field>
+      <Field label="Petunjuk untuk siswa (ketentuan soal)"><textarea rows={4} maxLength={4000} value={draft.instructions} onChange={e => set({ instructions: e.target.value })}/></Field>
+    </div>}
+
+    {tab === 'accounts' && <div className="stack">
+      {issueList('accounts')}
+      {!draft.accounts.length && <p className="muted">Naskah ini tidak punya daftar akun. Soal memakai daftar akun materi yang sekarang, atau tambahkan akunnya di sini.</p>}
+      <div className="convert-scroll"><table className="convert-table">
+        <thead><tr><th>Kode</th><th>Nama akun</th><th>Jenis</th><th>Saldo normal</th><th/></tr></thead>
+        <tbody>{draft.accounts.map((a, i) => <tr key={i} className={issues.some(x => x.section === 'accounts' && x.index === i) ? 'bad' : ''}>
+          <td><input aria-label={`Kode akun baris ${i + 1}`} value={a.code} maxLength={13} onChange={e => set({ accounts: draft.accounts.map((x, n) => n === i ? { ...x, code: e.target.value.trim() } : x) })}/></td>
+          <td><input aria-label={`Nama akun baris ${i + 1}`} value={a.name} maxLength={120} onChange={e => set({ accounts: draft.accounts.map((x, n) => n === i ? { ...x, name: e.target.value } : x) })}/></td>
+          <td><select aria-label={`Jenis akun baris ${i + 1}`} value={a.kind} onChange={e => set({ accounts: draft.accounts.map((x, n) => n === i ? { ...x, kind: e.target.value, normal: debitKinds.has(e.target.value) ? 'debit' : 'credit' } : x) })}>
+            <option value="">Pilih…</option>{Object.entries(kindLabels).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
+          <td><select aria-label={`Saldo normal baris ${i + 1}`} value={a.normal} onChange={e => set({ accounts: draft.accounts.map((x, n) => n === i ? { ...x, normal: e.target.value as 'debit' | 'credit' } : x) })}>
+            <option value="debit">Debit</option><option value="credit">Kredit</option></select></td>
+          <td><button type="button" className="icon-button" aria-label={`Hapus akun ${a.code}`} onClick={() => set({ accounts: draft.accounts.filter((_, n) => n !== i) })}><Trash2 size={14}/></button></td>
+        </tr>)}</tbody>
+      </table></div>
+      <div className="actions"><button type="button" className="secondary" onClick={() => set({ accounts: [...draft.accounts, { code: '', name: '', kind: '', normal: 'debit' }] })}><Plus size={16}/>Tambah akun</button></div>
+    </div>}
+
+    {tab === 'opening' && <div className="stack">
+      {issueList('opening')}
+      {draft.opening ? <>
+        <div className="fields">
+          <Field label="Tanggal saldo awal"><input type="date" value={draft.opening.date} onChange={e => set({ opening: { ...draft.opening!, date: e.target.value } })}/></Field>
+          <Field label="Keterangan"><input maxLength={120} value={draft.opening.label} onChange={e => set({ opening: { ...draft.opening!, label: e.target.value } })}/></Field>
+        </div>
+        <p className="muted">Saldo awal ini menjadi jurnal pembuka di perusahaan latihan setiap murid bila Bapak/Ibu membuat materi baru dari naskah.</p>
+        <div className="convert-scroll">{lineTable(draft.opening.lines, lines => set({ opening: { ...draft.opening!, lines } }), 'Saldo awal')}</div>
+        <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: null })}><Trash2 size={16}/>Tanpa saldo awal</button></div>
+      </> : <>
+        <p className="muted">Naskah ini tidak punya neraca saldo yang terbaca. Murid mulai dari saldo nol.</p>
+        <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: { date: `${year}-01-01`, label: 'Neraca saldo awal', lines: [emptyLine(), emptyLine()] } })}><Plus size={16}/>Isi saldo awal</button></div>
+      </>}
+    </div>}
+
+    {tab === 'items' && <div className="stack">
+      {issueList('items')}
+      {draft.items.map((item, i) => <div key={i} className={issues.some(x => x.section === 'items' && x.index === i) ? 'convert-item bad' : 'convert-item'}>
+        <div className="convert-item-head"><strong>{`Soal ${i + 1}`}</strong><span className="muted">{typeLabels[item.kind]}</span>
+          <button type="button" className="icon-button" aria-label={`Hapus soal ${i + 1}`} onClick={() => set({ items: draft.items.filter((_, n) => n !== i) })}><Trash2 size={14}/></button></div>
+        <textarea rows={item.kind === 'case' ? 2 : 3} aria-label={`Teks soal ${i + 1}`} value={item.prompt} onChange={e => setItem(i, { prompt: e.target.value })}/>
+        {item.kind === 'case' && <>
+          <div className="fields">
+            <Field label="Tanggal"><input type="date" value={item.tx_date} onChange={e => setItem(i, { tx_date: e.target.value })}/></Field>
+            <Field label="Jurnal"><select value={item.entry_kind} onChange={e => setItem(i, { entry_kind: e.target.value as DraftItem['entry_kind'] })}>
+              <option value="general">Umum</option><option value="adjusting">Penyesuaian</option></select></Field>
+            <Field label="Poin"><input inputMode="numeric" value={item.points} onChange={e => setItem(i, { points: e.target.value.replace(/[^\d]/g, '') })}/></Field>
+          </div>
+          <div className="convert-scroll">{lineTable(item.lines, lines => setItem(i, { lines }), `Soal ${i + 1}`)}</div>
+        </>}
+        {item.kind === 'choice' && <div className="stack">{item.options.map((o, n) => <label key={n} className="choice">
+          <input type="checkbox" checked={item.correct.includes(n)} aria-label={`Kunci pilihan ${'ABCDEF'[n]}`}
+            onChange={e => setItem(i, { correct: e.target.checked ? [...item.correct, n].sort() : item.correct.filter(x => x !== n) })}/>
+          <span>{'ABCDEF'[n]}.</span><input value={o} onChange={e => setItem(i, { options: item.options.map((x, k) => k === n ? e.target.value : x) })}/></label>)}</div>}
+        {item.kind === 'short' && <Field label="Jawaban yang diterima (pisahkan dengan |)"><input value={item.accepted.join(' | ')}
+          onChange={e => setItem(i, { accepted: e.target.value.split('|').map(a => a.trim()).filter(Boolean) })}/></Field>}
+      </div>)}
+    </div>}
+
+    <div className="convert-actions stack">
+      <div className="doc-choice stack">
+        <strong>Simpan hasil konversi</strong>
+        <p className="muted">Unduh sebagai templat Excel KAS. Berkas ini bisa diubah di Excel dan diimpor lagi kapan saja tanpa AI, untuk kelas lain atau tahun depan.</p>
+        <div className="actions"><button type="button" className="secondary" disabled={busy} onClick={onDownload}><FileDown size={16}/>Unduh templat KAS (Excel)</button></div>
+      </div>
+      {draft.accounts.length > 0 && <div className="doc-choice stack">
+        <strong>Buat materi baru dari naskah (disarankan untuk UKK)</strong>
+        <p className="muted">{`Setiap murid mendapat perusahaan latihan dengan ${draft.accounts.length} akun naskah${draft.opening ? ' dan saldo awalnya' : ''}. Tugas ini memakai materi tersebut.`}</p>
+        <div className="fields"><Field label="Nama materi"><input maxLength={80} value={title} onChange={e => setTitle(e.target.value)}/></Field></div>
+        <label className="choice"><input type="checkbox" checked={addName} onChange={e => setAddName(e.target.checked)}/>Tambahkan nama murid di belakang nama perusahaan</label>
+        {draft.opening && <label className="choice"><input type="checkbox" checked={withReport} onChange={e => setWithReport(e.target.checked)}/>Tambah soal kertas kerja (neraca saldo akhir periode)</label>}
+        <div className="actions"><button type="button" className="primary" disabled={busy || !canMaterial || issues.length > 0 || !title.trim()}
+          onClick={() => onMaterial({ title: title.trim(), addName, withReport: withReport && !!draft.opening })}>Buat materi dan masukkan soal</button>
+          {issues.length > 0 && <span className="muted">Betulkan catatan di atas dulu.</span>}
+          {!canMaterial && <span className="muted">Simpan tugas di kelas dulu.</span>}</div>
+      </div>}
+      <div className="doc-choice stack">
+        <strong>Pakai daftar akun materi yang sekarang</strong>
+        <p className="muted">{draft.accounts.length
+          ? `Kode akun naskah di kunci diganti ke akun yang sama artinya (${map.size} punya padanan${unmatched ? `, ${unmatched} belum` : ''}). Saldo awal naskah tidak dipasang.`
+          : 'Soal dimasukkan dengan kode akun apa adanya.'}</p>
+        <div className="actions"><button type="button" className="secondary" disabled={busy || count('items') > 0 || !draft.items.length} onClick={() => onCurrent(map)}>Masukkan soal dengan akun sekarang</button>
+          {accountIssues > 0 && count('items') === 0 && <span className="muted">Catatan daftar akun dan saldo awal tidak berpengaruh di pilihan ini.</span>}</div>
+      </div>
+    </div>
+  </div>
+}

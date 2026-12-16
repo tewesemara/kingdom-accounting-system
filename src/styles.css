@@ -1023,3 +1023,37 @@ fieldset.question,.report-group{min-width:0}
 .material-pick { border: 1px dashed var(--border); border-radius: 10px; padding: .75rem; }
 .material-chosen { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .material-chosen span { min-width: 0; overflow-wrap: anywhere; }
+
+/* Periksa hasil konversi naskah ke format KAS (ConversionReview) */
+.convert-review{background:#f6faf7;border:1px solid #cfe3d6;border-radius:10px;padding:1rem;color:#1d2b24}
+.convert-review .convert-head{display:flex;justify-content:space-between;gap:.8rem;align-items:flex-start}
+.convert-review .convert-head p{margin:.2rem 0 0}
+.convert-status{display:flex;gap:.45rem;align-items:center;margin:0;padding:.55rem .7rem;border-radius:8px;font-weight:600}
+.convert-status.ok{background:#e3f3e8;color:#1f6b3a}
+.convert-status.warn{background:#fff4dc;color:#8a5a00}
+.convert-tabs{display:flex;gap:.3rem;flex-wrap:wrap;border-bottom:1px solid #cfe3d6}
+.convert-tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:.5rem .75rem;color:#4b5d53;font-weight:600;display:inline-flex;gap:.35rem;align-items:center}
+.convert-tabs button.active{border-bottom-color:#1f7a45;color:#14532d}
+.convert-tabs .badge{background:#e0a100;color:#fff;border-radius:999px;font-size:.72rem;padding:0 .45rem;line-height:1.4rem}
+.convert-issues{margin:0;padding-left:1.1rem;color:#8a5a00}
+.convert-issues .link-button{color:inherit;text-align:left}
+.convert-scroll{overflow-x:auto}
+.convert-table,.convert-lines{width:100%;border-collapse:collapse;background:#fff;font-size:.92rem}
+.convert-table th,.convert-lines th{text-align:left;font-weight:600;color:#4b5d53;padding:.35rem .4rem;border-bottom:1px solid #dfe9e2}
+.convert-table td,.convert-lines td{padding:.25rem .4rem;border-bottom:1px solid #eef3ef;vertical-align:middle}
+.convert-table input,.convert-table select,.convert-lines input,.convert-lines select{width:100%;min-width:0}
+.convert-table td:first-child{width:8.5rem}
+.convert-lines td:nth-child(2),.convert-lines td:nth-child(3){width:10rem}
+.convert-lines td:last-child,.convert-table td:last-child{width:2.2rem}
+.convert-lines tfoot td{font-weight:700;border-bottom:0}
+.convert-lines tfoot tr.ok td{color:#1f6b3a}
+.convert-lines tfoot tr.bad td{color:#a3410f}
+.convert-table tr.bad td,.convert-lines tr.bad td{background:#fff4dc}
+.convert-item{background:#fff;border:1px solid #dfe9e2;border-radius:8px;padding:.7rem;display:flex;flex-direction:column;gap:.5rem}
+.convert-item.bad{border-color:#e0a100;box-shadow:inset 3px 0 0 #e0a100}
+.convert-item-head{display:flex;gap:.6rem;align-items:center}
+.convert-item-head .icon-button{margin-left:auto}
+.convert-item textarea{width:100%}
+.convert-item .choice input[type=text],.convert-item .choice input:not([type]){flex:1}
+.convert-actions{border-top:1px solid #cfe3d6;padding-top:.8rem}
+.convert-review .link-button{display:inline-flex;gap:.25rem;align-items:center}

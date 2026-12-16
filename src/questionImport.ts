@@ -176,21 +176,9 @@ const decode = (xml: string) => xml.replace(/&lt;/g, '<').replace(/&gt;/g, '>').
 const runs = (xml: string) => decode([...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(m => m[1]).join(''))
 const colIndex = (ref: string) => [...ref.replace(/\d+/g, '')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1
 
-// Lembar pertama berkas .xlsx → baris teks (tanggal tetap berupa nomor seri; isoDate mengubahnya).
-export function readXlsx(bytes: Uint8Array): string[][] {
-  const files = unzipSync(bytes, { filter: f => /^xl\/(sharedStrings\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(f.name) })
-  const shared = files['xl/sharedStrings.xml'] ? [...strFromU8(files['xl/sharedStrings.xml']).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => runs(m[1])) : []
-  let sheetPath = 'xl/worksheets/sheet1.xml'
-  if (files['xl/workbook.xml'] && files['xl/_rels/workbook.xml.rels']) {
-    const rid = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(strFromU8(files['xl/workbook.xml']))?.[1]
-    const rel = [...strFromU8(files['xl/_rels/workbook.xml.rels']).matchAll(/<Relationship\b[^>]*>/g)].map(m => m[0]).find(r => r.includes(`Id="${rid}"`))
-    const target = rel ? /Target="([^"]+)"/.exec(rel)?.[1] : undefined
-    if (target) sheetPath = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '')
-  }
-  const sheet = files[sheetPath] ?? Object.entries(files).find(([name]) => name.startsWith('xl/worksheets/'))?.[1]
-  if (!sheet) throw new Error('Lembar kerja tidak ditemukan di berkas Excel.')
+function sheetRows(xml: string, shared: string[]): string[][] {
   const rows: string[][] = []
-  for (const r of strFromU8(sheet).matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+  for (const r of xml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const row: string[] = []
     for (const c of (r[1] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = c[1], body = c[2] ?? ''
@@ -204,6 +192,32 @@ export function readXlsx(bytes: Uint8Array): string[][] {
   }
   return rows
 }
+
+// Semua lembar berkas .xlsx menurut urutannya: [nama lembar, baris teks] (tanggal tetap berupa nomor seri; isoDate mengubahnya).
+export function readXlsxSheets(bytes: Uint8Array): [string, string[][]][] {
+  const files = unzipSync(bytes, { filter: f => /^xl\/(sharedStrings\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(f.name) })
+  const shared = files['xl/sharedStrings.xml'] ? [...strFromU8(files['xl/sharedStrings.xml']).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => runs(m[1])) : []
+  const out: [string, string[][]][] = []
+  if (files['xl/workbook.xml'] && files['xl/_rels/workbook.xml.rels']) {
+    const rels = [...strFromU8(files['xl/_rels/workbook.xml.rels']).matchAll(/<Relationship\b[^>]*>/g)].map(m => m[0])
+    for (const sheet of strFromU8(files['xl/workbook.xml']).matchAll(/<sheet\b[^>]*>/g)) {
+      const name = decode(/\bname="([^"]*)"/.exec(sheet[0])?.[1] ?? '')
+      const rid = /\br:id="([^"]+)"/.exec(sheet[0])?.[1]
+      const target = /Target="([^"]+)"/.exec(rels.find(r => r.includes(`Id="${rid}"`)) ?? '')?.[1]
+      const path = target ? (target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '')) : ''
+      if (files[path]) out.push([name, sheetRows(strFromU8(files[path]), shared)])
+    }
+  }
+  if (!out.length) {
+    const sheet = files['xl/worksheets/sheet1.xml'] ?? Object.entries(files).find(([name]) => name.startsWith('xl/worksheets/'))?.[1]
+    if (sheet) out.push(['Sheet1', sheetRows(strFromU8(sheet), shared)])
+  }
+  if (!out.length) throw new Error('Lembar kerja tidak ditemukan di berkas Excel.')
+  return out
+}
+
+// Lembar pertama berkas .xlsx → baris teks.
+export const readXlsx = (bytes: Uint8Array): string[][] => readXlsxSheets(bytes)[0][1]
 
 // Teks berkas Word .docx (paragraf dipisah baris baru, sel tabel dipisah " | ").
 export function readDocxText(bytes: Uint8Array): string {
