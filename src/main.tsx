@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Session } from '@supabase/supabase-js'
-import { ChevronDown, Globe, LogOut, ShieldCheck } from 'lucide-react'
+import { ChevronDown, Globe, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react'
 import { Auth } from './Auth'
 import { OwnerHome, OwnerLogin, isOwnerRoute, navigateTo, ownerPath } from './OwnerGate'
 import { Workspace } from './Workspace'
+import { StaffConsoleHome, consoleName, consolePath, isConsoleRoute, staffConsoleRole, type StaffRole } from './StaffConsole'
 import { captureInviteCode, pendingInviteCode } from './ClassCode'
 import { supabase } from './data'
 import { Brand, Language, Notice, OfflineBanner, TopbarDecor } from './ui'
@@ -20,9 +21,11 @@ function App() {
   const [error, setError] = useState('')
   const [owner, setOwner] = useState(isOwnerRoute)
   const [admin, setAdmin] = useState<boolean | null>(null)
+  const [staff, setStaff] = useState(isConsoleRoute)
+  const [staffRole, setStaffRole] = useState<StaffRole | null>(null)
   useEffect(() => {
     if (window.location.hash === '#owner') history.replaceState(null, '', ownerPath)
-    const sync = () => setOwner(isOwnerRoute())
+    const sync = () => { setOwner(isOwnerRoute()); setStaff(isConsoleRoute()) }
     window.addEventListener('hashchange', sync)
     window.addEventListener('popstate', sync)
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
@@ -35,6 +38,16 @@ function App() {
     void supabase.rpc('kas_is_admin').then(({ data }) => { if (live) setAdmin(data === true) })
     return () => { live = false }
   }, [userId])
+  // Tombol konsol di bilah atas mengikuti peran: owner/admin KAS → Konsol Owner, admin sekolah → Konsol Admin Sekolah,
+  // guru → Konsol Guru (setelah disetujui). Murid tidak mendapat konsol. Dibaca ulang saat berpindah halaman.
+  useEffect(() => {
+    setStaffRole(null)
+    if (!userId || !supabase) return
+    let live = true
+    void supabase.from('profiles').select('account_role,approval').eq('id', userId).single()
+      .then(({ data }) => { if (live) setStaffRole(staffConsoleRole(data as { account_role: string | null; approval: string | null } | null)) })
+    return () => { live = false }
+  }, [userId, owner, staff])
   const t = (id: string, en: string) => language === 'id' ? id : en
   useEffect(() => {
     document.documentElement.lang = language
@@ -60,6 +73,7 @@ function App() {
       <label className="language hud-frame"><Globe size={19}/><select aria-label={t('Bahasa','Language')} value={language} onChange={e => setLanguage(e.target.value as 'id' | 'en')}>
         <option value="id">Indonesia</option><option value="en">English</option>
       </select><ChevronDown className="language-chevron" size={16} aria-hidden="true"/></label>
+      {session && !recovery && admin === false && staffRole && !staff && <a className="secondary owner-button" href={consolePath} title={consoleName(t, staffRole)} onClick={e => { e.preventDefault(); navigateTo(consolePath) }}><LayoutDashboard size={18}/><span className="top-label">{consoleName(t, staffRole)}</span></a>}
       {session && !recovery && admin && !owner && <a className="secondary owner-button" href={ownerPath} title={t('Konsol Owner','Owner console')} onClick={e => { e.preventDefault(); navigateTo(ownerPath) }}><ShieldCheck size={18}/><span className="top-label">{t('Konsol Owner','Owner console')}</span></a>}
       {session && <button className="secondary logout-button" title={t('Keluar','Sign out')} onClick={async () => {
         await supabase!.rpc('kas_log_activity', { event_name: 'logout' }).then(() => undefined, () => undefined)
@@ -70,6 +84,7 @@ function App() {
     {error && <Notice error>{error}</Notice>}
     {loading ? <main className="auth-wrap" role="status">{t('Memuat…','Loading…')}</main>
       : owner && !recovery ? (session ? <OwnerHome user={session.user.id} admin={admin}/> : <OwnerLogin/>)
+      : staff && session && !recovery ? <StaffConsoleHome user={session.user.id}/>
       : session && !recovery ? <Workspace key={session.user.id} user={session.user.id}/>
       : <>{!recovery && pendingInviteCode() && <Notice>{t(`Anda diundang ke kelas dengan kode ${pendingInviteCode()}. Masuk atau daftar akun dulu, lalu Anda bisa langsung bergabung.`,
           `You were invited to a class with code ${pendingInviteCode()}. Sign in or create an account first, then you can join right away.`)}</Notice>}

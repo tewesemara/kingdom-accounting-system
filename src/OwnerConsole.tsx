@@ -1,7 +1,7 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
 import { OwnerSchoolList } from './SchoolList'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Mail, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 
@@ -37,6 +37,7 @@ const actionNames: Record<string, [string, string]> = {
 const adminActions: Record<string, [string, string]> = {
   user_updated: ['Admin mengubah data pengguna', 'Admin edited a user'], user_blocked: ['Admin menonaktifkan login pengguna', 'Admin blocked a user'],
   user_unblocked: ['Admin mengaktifkan kembali pengguna', 'Admin unblocked a user'], user_deleted: ['Admin menghapus akun', 'Admin deleted an account'],
+  email_confirmed: ['Admin mengaktifkan email pengguna', 'Admin confirmed a user\'s email'],
 }
 
 function BarChart({ title, data, value, unit }: { title: string; data: Daily[]; value: (row: Daily) => number; unit: string }) {
@@ -177,6 +178,7 @@ export function OwnerConsole({ me }: { me: string }) {
     if (error) {
       const messages: Record<string, string> = {
         not_allowed: t('Anda tidak berwenang mengelola akun ini.', 'You are not allowed to manage this account.'),
+        already_confirmed: t('Email akun ini sudah terkonfirmasi.', 'This account\'s email is already confirmed.'),
         user_has_data: t('Akun ini sudah memiliki data akuntansi atau keanggotaan, jadi tidak dapat dihapus. Gunakan Nonaktifkan.',
           'This account already has accounting data or memberships and cannot be deleted. Use Block instead.'),
       }
@@ -279,6 +281,12 @@ export function OwnerConsole({ me }: { me: string }) {
               title={t('Kirim ulang email konfirmasi', 'Resend confirmation email')}
               aria-label={t('Kirim ulang email konfirmasi ke ', 'Resend confirmation email to ') + person.display_name}
               onClick={() => void resendConfirmation(person)}><Mail size={15}/></button>}
+            {!person.confirmed && person.manageable && <button className="icon-button"
+              title={t('Aktifkan langsung (tandai email terkonfirmasi)', 'Activate now (mark email confirmed)')}
+              aria-label={t('Aktifkan langsung ', 'Activate now ') + person.display_name}
+              onClick={() => void act(() => db.rpc('kas_admin_confirm_email', { target: person.user_id }),
+                t(`Aktifkan akun ${person.display_name} (${person.email ?? ''}) sekarang tanpa menunggu email konfirmasi?\n\nPastikan email itu benar milik orangnya. Setelah ini ia bisa langsung masuk dengan kata sandinya.`,
+                  `Activate ${person.display_name} (${person.email ?? ''}) now without the confirmation email?\n\nMake sure the email really belongs to them. They can then sign in with their password right away.`))}><MailCheck size={15}/></button>}
             {person.manageable && <>
               <button className="icon-button" title={t('Edit', 'Edit')} aria-label={t('Edit ', 'Edit ') + person.display_name}
                 onClick={() => setEditing(person)}><Pencil size={15}/></button>
