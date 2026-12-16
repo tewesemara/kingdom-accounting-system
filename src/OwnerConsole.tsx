@@ -1,4 +1,4 @@
-import { OwnerApprovals } from './Approvals'
+import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
@@ -200,6 +200,7 @@ export function OwnerConsole({ me }: { me: string }) {
     </section>}
 
     <OwnerApprovals/>
+    <OwnerSchoolAdmins/>
 
     <section className="panel stack">
       <div className="actions spread"><h2>{t('Tren harian', 'Daily trend')}</h2>

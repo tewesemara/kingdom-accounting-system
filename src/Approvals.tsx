@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, Copy, School as SchoolIcon, UserCheck, X } from 'lucide-react'
+import { Check, Copy, School as SchoolIcon, UserCheck, UserPlus, X } from 'lucide-react'
 import { supabase, unwrap, type School } from './data'
 import { DataTable, Field, Notice, errorText, useT } from './ui'
 
@@ -142,6 +142,81 @@ export function OwnerApprovals() {
             {row.approval !== 'approved' && <button className="link-button" onClick={() => void review(row, true)}><Check size={14}/> {t('Setujui', 'Approve')}</button>}
             {row.approval !== 'rejected' && <button className="link-button" onClick={() => void review(row, false)}><X size={14}/> {t('Tolak', 'Reject')}</button>}
           </span>,
+        ] }))}/>}
+  </section>
+}
+
+type SchoolInvite = { school_id: string; school_name: string; join_code: string | null; email: string; created_at: string }
+type Created = { status: 'assigned' | 'invited'; school_id: string; join_code: string | null; school: string; email: string }
+
+// Konsol Owner: buat sekolah beserta admin sekolahnya. Akun yang sudah ada langsung menjadi admin;
+// email yang belum terdaftar menjadi undangan dan otomatis menjadi admin saat pemiliknya mendaftar.
+export function OwnerSchoolAdmins() {
+  const db = supabase!
+  const t = useT()
+  const [invites, setInvites] = useState<SchoolInvite[]>([])
+  const [version, setVersion] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState<Created | null>(null)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    let live = true
+    void db.rpc('kas_admin_school_invites').then(r => { if (!live) return; if (r.error) setError(r.error.message); else setInvites((r.data ?? []) as SchoolInvite[]) })
+    return () => { live = false }
+  }, [db, version])
+  async function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const school = String(data.get('school') ?? '').trim(), email = String(data.get('email') ?? '').trim().toLowerCase()
+    setBusy(true); setError(''); setCreated(null); setCopied(false)
+    const r = await db.rpc('kas_admin_school_create', { school_name: school, admin_email: email })
+    setBusy(false)
+    if (r.error) { setError(errorText(t, r.error.message)); return }
+    const row = (r.data as Omit<Created, 'school' | 'email'>[])[0]
+    setCreated({ ...row, school, email })
+    form.reset()
+    setVersion(v => v + 1)
+  }
+  async function cancel(row: SchoolInvite) {
+    setError('')
+    const r = await db.rpc('kas_admin_school_invite_set', { school: row.school_id, admin_email: '' })
+    if (r.error) setError(errorText(t, r.error.message)); else setVersion(v => v + 1)
+  }
+  const site = window.location.origin
+  const shareText = created ? (created.status === 'invited'
+    ? t(`Halo, Anda dijadikan admin sekolah ${created.school} di KAS. Daftar di ${site} memakai email ${created.email} (atau tombol Google dengan email itu). Setelah masuk, sekolah Anda sudah siap. Kode sekolah untuk guru: ${created.join_code}`,
+      `Hi, you are now the school admin of ${created.school} on KAS. Sign up at ${site} with ${created.email} (or Google with that email). Your school will be ready once you sign in. School code for teachers: ${created.join_code}`)
+    : t(`Halo, akun KAS Anda (${created.email}) kini menjadi admin sekolah ${created.school}. Masuk di ${site}. Kode sekolah untuk guru: ${created.join_code}`,
+      `Hi, your KAS account (${created.email}) is now the school admin of ${created.school}. Sign in at ${site}. School code for teachers: ${created.join_code}`)) : ''
+  return <section className="panel stack">
+    <h2><UserPlus size={20} aria-hidden="true"/> {t('Buat sekolah & admin sekolah', 'Create a school & school admin')}</h2>
+    <p className="muted">{t('Isi nama sekolah dan email calon admin. Bila email itu sudah punya akun KAS, akun itu langsung menjadi admin sekolah. Bila belum, ia otomatis menjadi admin saat mendaftar dengan email tersebut. Kode sekolah bisa langsung dibagikan ke guru.',
+      'Enter the school name and the future admin\'s email. If that email already has a KAS account it becomes the school admin at once; otherwise it becomes the admin when signing up with that email. The school code can be shared with teachers right away.')}</p>
+    <form className="action-form" onSubmit={e => void create(e)}>
+      <fieldset disabled={busy}>
+        <Field label={t('Nama sekolah', 'School name')}><input name="school" required maxLength={120} placeholder="SMK Negeri 1 Denpasar"/></Field>
+        <Field label={t('Email admin sekolah', 'School admin email')}><input name="email" type="email" required maxLength={254} placeholder="admin@sekolah.sch.id"/></Field>
+        <button className="primary" type="submit">{busy ? t('Membuat…', 'Creating…') : t('Buat sekolah & admin', 'Create school & admin')}</button>
+      </fieldset>
+    </form>
+    {created && <Notice><div className="stack" style={{ flex: 1, gap: 8 }}>
+      <strong>{created.status === 'assigned'
+        ? t(`${created.email} sekarang admin sekolah ${created.school}.`, `${created.email} is now the school admin of ${created.school}.`)
+        : t(`Undangan dibuat. ${created.email} otomatis menjadi admin ${created.school} saat mendaftar.`, `Invite created. ${created.email} becomes admin of ${created.school} on sign-up.`)}</strong>
+      <span>{t('Kode sekolah', 'School code')}: <strong className="code">{created.join_code}</strong></span>
+      <span className="muted">{t('Pesan untuk dikirim lewat WA atau email:', 'Message to send by WhatsApp or email:')}</span>
+      <textarea readOnly rows={4} value={shareText} style={{ width: '100%' }}/>
+      <button className="link-button" onClick={() => { void navigator.clipboard?.writeText(shareText); setCopied(true) }}><Copy size={14}/> {copied ? t('Tersalin', 'Copied') : t('Salin pesan', 'Copy message')}</button>
+    </div></Notice>}
+    {error && <Notice error>{error}</Notice>}
+    <h3>{t('Menunggu pendaftaran admin', 'Waiting for admin sign-up')} ({invites.length})</h3>
+    {invites.length === 0 ? <p className="muted">{t('Tidak ada undangan yang menunggu.', 'No pending invites.')}</p>
+      : <DataTable headers={[t('Sekolah', 'School'), t('Email admin', 'Admin email'), t('Kode sekolah', 'School code'), t('Dibuat', 'Created'), '']}
+        rows={invites.map(row => ({ key: row.school_id, cells: [
+          row.school_name, row.email, row.join_code ?? '—', row.created_at.slice(0, 10),
+          <button className="link-button" onClick={() => void cancel(row)}><X size={14}/> {t('Batalkan undangan', 'Cancel invite')}</button>,
         ] }))}/>}
   </section>
 }
