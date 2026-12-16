@@ -1,3 +1,4 @@
+import { openBookKey } from './ConsoleLayout'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp, Trash2, Armchair } from 'lucide-react'
 import { Accounting } from './Accounting'
@@ -46,7 +47,7 @@ const groups: Record<string, [string, string, LucideIcon]> = {
   reports: ['Laporan', 'Reports', FileChartColumn], settings: ['Pengaturan', 'Settings', Settings],
 }
 type Section = typeof links[number][0]
-type Company = { id: string; name: string; organization_id: string; template: string }
+type Company = { id: string; name: string; organization_id: string; template: string; practice_class: string | null; practice_student: string | null }
 type Membership = { company_id: string; role_id: string }
 type Profile = { display_name: string; student_number: string | null; account_role: 'teacher' | 'student' | 'school_admin' | null; approval: 'pending' | 'approved' | 'rejected' | null }
 const reports: Section[] = ['trial', 'income', 'balance', 'ledger', 'worksheet', 'equity', 'cashflow']
@@ -236,12 +237,21 @@ function DashboardCard({ title, description, action, onOpen }: {
   </section>
 }
 
+function takeOpenBook(): string | null {
+  const id = sessionStorage.getItem(openBookKey)
+  if (id) sessionStorage.removeItem(openBookKey)
+  return id
+}
+
 export function Workspace({ user }: { user: string }) {
   const db = supabase!
   const t = useT()
-  const [section, setSection] = useState<Section>('home')
+  // Tombol "Buka buku" di Konsol Guru menitipkan perusahaan latihan murid yang ingin dibuka.
+  const [opened] = useState(takeOpenBook)
+  const [section, setSection] = useState<Section>(opened ? 'journal' : 'home')
   const [openGroup, setOpenGroup] = useState<string | null>(null)
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(opened ?? '')
+  const [practiceQuery, setPracticeQuery] = useState('')
   const [profile, setProfile] = useState<Profile | null>(null)
   const [availableCompanies, setAvailableCompanies] = useState<Company[]>([])
   const [members, setMembers] = useState<Membership[]>([])
@@ -261,6 +271,21 @@ export function Workspace({ user }: { user: string }) {
   const taughtClasses = classes.filter(room => room.teacher_id === user).length
   const studentCompanies = companies.filter(company =>
     members.some(member => member.company_id === company.id && member.role_id === 'student'))
+  // Banyak murid: ruang praktik dikelompokkan per kelas (perusahaan latihan murid yang diajar), lalu bisa dicari per nama.
+  const ownGroup = 'mine'
+  const groupOf = (company: Company) => company.practice_class && company.practice_student !== user
+    && classes.some(room => room.id === company.practice_class)
+    && members.some(member => member.company_id === company.id && member.role_id !== 'student') ? company.practice_class : ownGroup
+  const practiceClasses = classes.filter(room => companies.some(company => groupOf(company) === room.id))
+  const classGroup = current ? groupOf(current) : ownGroup
+  const needle = practiceQuery.trim().toLowerCase()
+  const inGroup = companies.filter(company => groupOf(company) === classGroup)
+  const pickable = inGroup.filter(company => !needle || company.name.toLowerCase().includes(needle) || company.id === currentId)
+  const chooseGroup = (group: string) => {
+    setPracticeQuery('')
+    const first = companies.find(company => groupOf(company) === group)
+    if (first) setSelected(first.id)
+  }
   const logged = useRef('')
   const log = (event: string, target: string | null = null, info: Record<string, string> = {}) => {
     void db.rpc('kas_log_activity', { event_name: event, target, info }).then(() => undefined, () => undefined)
@@ -279,7 +304,7 @@ export function Workspace({ user }: { user: string }) {
       try {
         const [person, available, membership, campus, grade, owned] = await Promise.all([
           db.from('profiles').select('display_name,account_role,approval,student_number').eq('id',user).single(),
-          db.from('companies').select('id,name,organization_id,template').order('name'),
+          db.from('companies').select('id,name,organization_id,template,practice_class,practice_student').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
           db.from('schools').select('id,name,organization_id,join_code').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year').order('name'),
           db.from('organizations').select('id'),
@@ -334,10 +359,19 @@ export function Workspace({ user }: { user: string }) {
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
-      <Field label={t('Ruang praktik aktif','Active practice workspace')}><select value={currentId} onChange={e => setSelected(e.target.value)}>
+      {practiceClasses.length > 0 && <Field label={t('Kelas','Class')}><select value={classGroup} onChange={e => chooseGroup(e.target.value)}>
+        {companies.some(company => groupOf(company) === ownGroup) && <option value={ownGroup}>{t('Perusahaan saya','My companies')}</option>}
+        {practiceClasses.map(room => <option key={room.id} value={room.id}>
+          {room.name} ({companies.filter(company => groupOf(company) === room.id).length} {t('buku murid','student books')})</option>)}
+      </select></Field>}
+      {practiceClasses.length > 0 && classGroup !== ownGroup && inGroup.length > 6 && <Field label={t('Cari murid','Find student')}>
+        <input type="search" value={practiceQuery} onChange={e => setPracticeQuery(e.target.value)} placeholder={t('Ketik nama murid','Type a name')}/></Field>}
+      <Field label={practiceClasses.length > 0 && classGroup !== ownGroup ? t('Buku murid','Student book') : t('Ruang praktik aktif','Active practice workspace')}>
+        <select value={currentId} onChange={e => setSelected(e.target.value)}>
         {!companies.length && <option value="">{t('Belum ada ruang praktik','No practice workspace yet')}</option>}
-        {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+        {(practiceClasses.length > 0 ? pickable : companies).map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
       </select></Field>
+      {needle && pickable.length <= 1 && <p className="muted small">{t('Tidak ada murid lain yang cocok.','No other matching student.')}</p>}
       <nav aria-label={t('Ruang kerja','Workspace')}>
         {Object.keys(groups).map(group => {
           const items = visible.filter(link => link[4] === group)

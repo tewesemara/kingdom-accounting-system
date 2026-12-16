@@ -60,3 +60,6 @@ export function shownSection(items: ConsoleItem[], section: string) {
   const all = flatten(items)
   return all.some(item => item.key === section) ? section : all[0]?.key ?? ''
 }
+
+// Tombol "Buka buku" di konsol: ruang kerja membuka perusahaan latihan ini di menu Jurnal.
+export const openBookKey = 'kas-open-book'
