@@ -71,6 +71,25 @@ function Templates() {
     {Object.keys(templateNames).map(key => <option key={key} value={key}>{t(...templateNames[key])}</option>)}</select></Field>
 }
 const gradeOptions = ['X', 'XI', 'XII'] as const
+
+// Ubah nama, tingkat dan tahun ajaran satu kelas. Isian terisi dari kelas yang dipilih.
+function EditClass({ classes, onSaved }: { classes: Classroom[]; onSaved: () => void }) {
+  const db = supabase!
+  const t = useT()
+  const [id, setId] = useState(classes[0]?.id ?? '')
+  const room = classes.find(c => c.id === id) ?? classes[0]
+  return <ActionForm key={room?.id} label={t('Simpan','Save')} onSubmit={async form => {
+    const name = get(form,'name').trim()
+    if (name && name !== room.name) unwrap(await db.rpc('kas_class_rename', { classroom: room.id, class_name: name }))
+    unwrap(await db.rpc('kas_class_details', { classroom: room.id, class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
+    onSaved()
+  }}><div className="fields">
+    <Field label={t('Kelas','Class')}><select value={room?.id} onChange={e => setId(e.target.value)}>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+    <Field label={t('Nama kelas baru','New class name')}><input name="name" required maxLength={120} defaultValue={room?.name} placeholder="X AKL 1"/></Field>
+    <Field label={t('Tingkat','Grade')}><select name="grade" defaultValue={room?.grade ?? 'X'}>{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
+    <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={room?.academic_year ?? currentYearLabel()}/></Field>
+  </div></ActionForm>
+}
 function currentYearLabel() {
   const now = new Date(), year = now.getFullYear()
   return now.getMonth() >= 6 ? `${year}/${year + 1}` : `${year - 1}/${year}`
@@ -172,15 +191,8 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
         <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
         {schools.length > 0 && <Field label={t('Email guru (kosongkan = saya sendiri)','Teacher email (empty = me)')}><input name="teacher" type="email" placeholder={t('saya sendiri','me')}/></Field>}
       </div></ActionForm></details>}
-    {manageable.length > 0 && <details><summary>{t('Ubah tingkat dan tahun ajaran kelas','Edit class grade and academic year')}</summary>
-      <ActionForm label={t('Simpan','Save')} onSubmit={async form => {
-        unwrap(await db.rpc('kas_class_details', { classroom: get(form,'classroom'), class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
-        refresh()
-      }}><div className="fields">
-        <Field label={t('Kelas','Class')}><select name="classroom">{manageable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-        <Field label={t('Tingkat','Grade')}><select name="grade">{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
-        <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
-      </div></ActionForm></details>}
+    {manageable.length > 0 && <details><summary>{t('Ubah nama, tingkat dan tahun ajaran kelas','Edit class name, grade and academic year')}</summary>
+      <EditClass classes={manageable} onSaved={refresh}/></details>}
     {manageable.length > 0 && <details><summary>{t('Daftarkan banyak siswa sekaligus (dari daftar email)','Enroll many students at once (from an email list)')}</summary>
       <p className="muted">{t('Boleh mendaftarkan siswa yang belum punya akun KAS: email mereka disimpan sebagai pendaftaran tertunda, dan siswa otomatis masuk kelas begitu mendaftar dan mengonfirmasi email (boleh email belajar.id). Setiap siswa mendapat perusahaan latihan "Latihan <nama>".',
         'You can enroll students who have no KAS account yet: their emails are kept as pending enrollments and they join the class automatically once they sign up and confirm their email. Each student gets a practice company "Latihan <name>".')}</p>

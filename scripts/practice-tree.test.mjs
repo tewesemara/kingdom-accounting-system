@@ -127,3 +127,23 @@ test('the owner can read every practice book but cannot post to it', async () =>
     assert.equal(await scalar('select count(*)::int from public.chart_of_accounts where company_id = $1', [book]), 0, 'other schools stay hidden')
   }
 })
+
+test('the class name can be changed by the teacher, the school admin and the owner only', async () => {
+  const nameOf = async () => { await db.exec('reset role'); return scalar('select name from public.classes where id=$1', [kelas1]) }
+  for (const who of [ani, kepala2, luar]) {
+    await acting(who)
+    await assert.rejects(db.query("select kas_class_rename($1,'Kelas lain')", [kelas1]), /not_allowed/)
+  }
+  assert.equal(await nameOf(), 'X AK 1')
+  await acting(guru)
+  await assert.rejects(db.query("select kas_class_rename($1,'   ')", [kelas1]), /invalid_input/)
+  await assert.rejects(db.query('select kas_class_rename($1,$2)', [kelas1, 'x'.repeat(121)]), /invalid_input/)
+  await db.query("select kas_class_rename($1,'  X AKL 1 ')", [kelas1])
+  assert.equal(await nameOf(), 'X AKL 1')
+  await acting(kepala)
+  await db.query("select kas_class_rename($1,'X AKL 1 Pagi')", [kelas1])
+  assert.equal(await nameOf(), 'X AKL 1 Pagi')
+  await acting(owner)
+  await db.query("select kas_class_rename($1,'X AK 1')", [kelas1])
+  assert.equal(await nameOf(), 'X AK 1')
+})
