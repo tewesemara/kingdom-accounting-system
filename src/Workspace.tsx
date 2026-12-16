@@ -17,6 +17,7 @@ import { ClassRoster } from './ClassRoster'
 import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
 import { JoinSchool, SchoolTeachers } from './Approvals'
+import { SchoolStaffPanel } from './SchoolList'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 
@@ -155,6 +156,7 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
     {manageable.length > 0 && <ClassCodes classes={manageable} templateNames={templateNames}/>}
     {manageable.length > 0 && <ClassMaterials classes={manageable} templateNames={templateNames}/>}
     <SchoolTeachers schools={schools}/>
+    <SchoolStaffPanel schools={schools} onChanged={refresh}/>
     {schools.length > 0 && <SchoolManage schools={schools} classes={classes} refresh={refresh}/>}
     {classSchools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
       <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {

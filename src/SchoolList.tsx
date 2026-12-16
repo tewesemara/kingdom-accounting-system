@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Ban, Building2, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Ban, Building2, ChevronDown, ChevronRight, RotateCcw, Search, Trash2, Users } from 'lucide-react'
 import { supabase } from './data'
 import { staffChanged } from './Approvals'
 import { Notice, errorText, useT } from './ui'
@@ -23,6 +23,7 @@ export function OwnerSchoolList() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     void db.rpc('kas_admin_schools').then(r => {
@@ -87,8 +88,8 @@ export function OwnerSchoolList() {
         <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Cari sekolah, admin, atau guru', 'Search school, admin or teacher')}
           aria-label={t('Cari sekolah, admin, atau guru', 'Search school, admin or teacher')}/></label>
     </div>
-    <p className="muted">{t(`${schools.length} sekolah · ${totals.teachers} guru · ${totals.classes} kelas · ${totals.students} murid. Nonaktifkan memblokir login sementara; Hapus mencabut peran tanpa menghapus sekolah, kelas, murid, atau nilai.`,
-      `${schools.length} schools · ${totals.teachers} teachers · ${totals.classes} classes · ${totals.students} students. Deactivate blocks sign-in for now; Remove takes away the role without deleting schools, classes, students or grades.`)}</p>
+    <p className="muted">{t(`${schools.length} sekolah · ${totals.teachers} guru · ${totals.classes} kelas · ${totals.students} murid. Buka "Kelas & murid" untuk melihat kelas dan murid tiap sekolah. Nonaktifkan memblokir login sementara; Hapus admin/guru mencabut perannya tanpa menghapus sekolah, kelas, murid, atau nilai.`,
+      `${schools.length} schools · ${totals.teachers} teachers · ${totals.classes} classes · ${totals.students} students. Open "Classes & students" to see each school's classes and students. Deactivate blocks sign-in for now; removing an admin or teacher takes away the role without deleting schools, classes, students or grades.`)}</p>
     {error && <Notice error>{error}</Notice>}
     {notice && <Notice>{notice}</Notice>}
     {!loaded ? <p className="muted" role="status">{t('Memuat daftar sekolah…', 'Loading schools…')}</p>
@@ -99,9 +100,11 @@ export function OwnerSchoolList() {
             <th scope="col">{t('Sekolah', 'School')}</th><th scope="col">{t('Admin sekolah', 'School admin')}</th>
             <th scope="col">{t('Guru', 'Teachers')}</th><th scope="col" className="num">{t('Kelas', 'Classes')}</th><th scope="col" className="num">{t('Murid', 'Students')}</th>
           </tr></thead>
-          <tbody>{shown.map(s => <tr key={s.school_id}>
+          <tbody>{shown.map(s => <Fragment key={s.school_id}><tr>
             <td><span className="user-cell"><strong>{s.school_name}</strong>
-              <small>{t('Kode', 'Code')}: <span className="code">{s.join_code ?? '—'}</span></small></span></td>
+              <small>{t('Kode', 'Code')}: <span className="code">{s.join_code ?? '—'}</span></small>
+              <button className="link-button" aria-expanded={open === s.school_id} onClick={() => setOpen(open === s.school_id ? null : s.school_id)}>
+                {open === s.school_id ? <ChevronDown size={14}/> : <ChevronRight size={14}/>} {t('Kelas & murid', 'Classes & students')}</button></span></td>
             <td>{s.held_by_owner
               ? <span className="user-cell"><span className="badge warn">{t('Belum ada admin', 'No admin yet')}</span>
                 <small>{s.invite_email ? t(`Diundang: ${s.invite_email}`, `Invited: ${s.invite_email}`) : t('Undang admin di "Sekolah yang menunggu admin"', 'Invite one under "Schools waiting for an admin"')}</small></span>
@@ -118,7 +121,136 @@ export function OwnerSchoolList() {
               </li>)}</ul>}</td>
             <td className="num">{s.classes}</td>
             <td className="num">{s.students}</td>
-          </tr>)}</tbody>
+          </tr>
+          {open === s.school_id && <tr className="detail-row"><td colSpan={5}>
+            <SchoolPeople schoolId={s.school_id} schoolName={s.school_name} showTeachers={false} canDeleteSchool onChanged={() => setVersion(v => v + 1)}/>
+          </td></tr>}</Fragment>)}</tbody>
         </table></div>}
+  </section>
+}
+
+type PeopleTeacher = Teacher
+type PeopleStudent = { user_id: string; name: string; email: string | null; nis: string | null; blocked: boolean }
+type PeopleClass = { class_id: string; name: string; grade: string | null; academic_year: string | null; teacher_id: string; teacher_name: string | null; students: PeopleStudent[] }
+type People = { teachers: PeopleTeacher[]; classes: PeopleClass[] }
+
+// Rincian satu sekolah: guru, kelas, dan murid, dengan tombol Nonaktifkan dan Hapus.
+// Dipakai owner (di Daftar sekolah) dan admin sekolah (di Sekolah dan kelas, hanya sekolahnya sendiri).
+export function SchoolPeople({ schoolId, schoolName, showTeachers, canDeleteSchool, onChanged }: {
+  schoolId: string; schoolName: string; showTeachers: boolean; canDeleteSchool?: boolean; onChanged?: () => void
+}) {
+  const db = supabase!
+  const t = useT()
+  const [people, setPeople] = useState<People | null>(null)
+  const [version, setVersion] = useState(0)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState('')
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    let live = true
+    void db.rpc('kas_school_people', { school: schoolId }).then(r => {
+      if (!live) return
+      if (r.error) setError(r.error.message); else setPeople(r.data as People)
+    })
+    return () => { live = false }
+  }, [db, schoolId, version])
+  useEffect(() => {
+    const again = () => setVersion(v => v + 1)
+    window.addEventListener(staffChanged, again)
+    return () => window.removeEventListener(staffChanged, again)
+  }, [])
+  async function run(key: string, question: string | null, call: () => PromiseLike<{ error: { message: string } | null }>, done: string) {
+    setError(''); setNotice('')
+    if (question && !window.confirm(question)) return
+    setBusy(key)
+    const r = await call()
+    setBusy('')
+    if (r.error) { setError(errorText(t, r.error.message)); return }
+    setNotice(done)
+    setVersion(v => v + 1)
+    window.dispatchEvent(new Event(staffChanged))
+    onChanged?.()
+  }
+  const block = (id: string, name: string, blocked: boolean) => run(id, blocked
+    ? t(`Nonaktifkan ${name}? Ia tidak bisa masuk ke KAS sampai diaktifkan kembali. Datanya tetap ada.`, `Deactivate ${name}? They cannot sign in to KAS until reactivated. Their data is kept.`) : null,
+    () => db.rpc('kas_person_block', { target: id, blocked }),
+    blocked ? t(`${name} dinonaktifkan.`, `${name} deactivated.`) : t(`${name} diaktifkan kembali.`, `${name} reactivated.`))
+  const removeTeacher = (g: PeopleTeacher) => run(g.user_id,
+    t(`Keluarkan ${g.name} dari ${schoolName}?\n\nKelas yang diajarnya di sekolah ini pindah ke admin sekolah. Murid, tugas, dan nilai tetap ada. Akunnya tidak dihapus.`,
+      `Remove ${g.name} from ${schoolName}?\n\nTheir classes at this school move to the school admin. Students, assignments and grades are kept. The account is not deleted.`),
+    () => db.rpc('kas_school_remove_teacher', { school: schoolId, target: g.user_id }), t(`${g.name} dikeluarkan dari ${schoolName}.`, `${g.name} removed from ${schoolName}.`))
+  const removeStudent = (room: PeopleClass, s: PeopleStudent) => run(room.class_id + s.user_id,
+    t(`Keluarkan ${s.name} dari kelas ${room.name}?\n\nPerusahaan latihan, jawaban tugas, dan nilai ${s.name} di kelas ini ikut terhapus dan tidak bisa dikembalikan. Akunnya tidak dihapus.`,
+      `Remove ${s.name} from class ${room.name}?\n\nTheir practice company, assignment answers and grades in this class are deleted and cannot be restored. The account is not deleted.`),
+    () => db.rpc('kas_class_remove_student', { classroom: room.class_id, target: s.user_id }), t(`${s.name} dikeluarkan dari ${room.name}.`, `${s.name} removed from ${room.name}.`))
+  const removeClass = (room: PeopleClass) => run(room.class_id,
+    t(`Hapus kelas "${room.name}" secara permanen? Semua tugas dan nilai, daftar murid, kode kelas, materi, dan perusahaan latihan murid di kelas ini ikut terhapus dan tidak bisa dikembalikan. Akun murid tetap ada.`,
+      `Permanently delete class "${room.name}"? All its assignments and grades, student list, class code, materials and student practice companies are deleted and cannot be restored. Student accounts remain.`),
+    () => db.rpc('kas_class_delete', { classroom: room.class_id }), t(`Kelas ${room.name} dihapus.`, `Class ${room.name} deleted.`))
+  const removeSchool = () => run(schoolId,
+    t(`Hapus sekolah "${schoolName}"? Perusahaan contoh milik sekolah ikut terhapus.`, `Delete school "${schoolName}"? Its sample companies are deleted too.`),
+    () => db.rpc('kas_school_delete', { school: schoolId }), t(`Sekolah ${schoolName} dihapus.`, `School ${schoolName} deleted.`))
+
+  const state = (blocked: boolean, pending = false) => blocked ? <span className="badge warn">{t('Nonaktif', 'Deactivated')}</span>
+    : pending ? <span className="badge warn">{t('Menunggu', 'Pending')}</span> : <span className="badge good">{t('Aktif', 'Active')}</span>
+  const actions = (key: string, blocked: boolean, onBlock: () => void, removeLabel: string, onRemove: () => void) => <span className="badges school-actions">
+    <button className="link-button" disabled={busy === key} onClick={onBlock}>
+      {blocked ? <><RotateCcw size={14}/> {t('Aktifkan', 'Reactivate')}</> : <><Ban size={14}/> {t('Nonaktifkan', 'Deactivate')}</>}</button>
+    <button className="link-button danger-link" disabled={busy === key} onClick={onRemove}><Trash2 size={14}/> {removeLabel}</button>
+  </span>
+  if (!people) return error ? <Notice error>{errorText(t, error)}</Notice> : <p className="muted" role="status">{t('Memuat guru dan murid…', 'Loading teachers and students…')}</p>
+  const q = query.trim().toLowerCase()
+  const match = (...v: (string | null)[]) => !q || v.some(x => x?.toLowerCase().includes(q))
+  const students = people.classes.reduce((n, c) => n + c.students.length, 0)
+  return <div className="stack school-people">
+    <div className="actions spread">
+      <span className="muted">{t(`${people.teachers.length} guru · ${people.classes.length} kelas · ${students} murid`, `${people.teachers.length} teachers · ${people.classes.length} classes · ${students} students`)}</span>
+      {students > 8 && <label className="search-box"><Search size={15} aria-hidden="true"/><input type="search" value={query} onChange={e => setQuery(e.target.value)}
+        placeholder={t('Cari guru atau murid', 'Search teacher or student')} aria-label={t('Cari guru atau murid', 'Search teacher or student')}/></label>}
+    </div>
+    {error && <Notice error>{errorText(t, error)}</Notice>}
+    {notice && <Notice>{notice}</Notice>}
+    {showTeachers && <>
+      <h4>{t('Guru', 'Teachers')} ({people.teachers.length})</h4>
+      {people.teachers.length === 0 ? <p className="muted">{t('Belum ada guru.', 'No teachers yet.')}</p>
+        : <ul className="people">{people.teachers.filter(g => match(g.name, g.email)).map(g => <li key={g.user_id} className="person-row">
+          <span className="user-cell"><strong>{g.name}</strong><small>{g.email ?? '—'} · {g.classes} {t('kelas', 'classes')}</small></span>
+          {state(g.blocked, g.status === 'pending')}
+          {actions(g.user_id, g.blocked, () => void block(g.user_id, g.name, !g.blocked), t('Keluarkan', 'Remove'), () => void removeTeacher(g))}
+        </li>)}</ul>}
+    </>}
+    <h4>{t('Kelas dan murid', 'Classes and students')} ({people.classes.length})</h4>
+    {people.classes.length === 0 ? <p className="muted">{t('Belum ada kelas.', 'No classes yet.')}</p>
+      : people.classes.map(room => {
+        const list = room.students.filter(s => match(s.name, s.email, s.nis) || match(room.name))
+        return <details key={room.class_id} className="class-block" open={Boolean(q) || people.classes.length === 1}>
+          <summary><strong>{room.name}</strong> <span className="muted">· {room.grade ?? '—'} · {room.academic_year ?? '—'} · {t('Guru', 'Teacher')}: {room.teacher_name ?? '—'} · {room.students.length} {t('murid', 'students')}</span></summary>
+          {list.length === 0 ? <p className="muted">{t('Belum ada murid.', 'No students yet.')}</p>
+            : <ul className="people">{list.map(s => <li key={s.user_id} className="person-row">
+              <span className="user-cell"><strong>{s.name}</strong><small>{s.nis ? 'NIS ' + s.nis + ' · ' : ''}{s.email ?? '—'}</small></span>
+              {state(s.blocked)}
+              {actions(room.class_id + s.user_id, s.blocked, () => void block(s.user_id, s.name, !s.blocked), t('Keluarkan', 'Remove'), () => void removeStudent(room, s))}
+            </li>)}</ul>}
+          <button className="link-button danger-link" disabled={busy === room.class_id} onClick={() => void removeClass(room)}><Trash2 size={14}/> {t('Hapus kelas', 'Delete class')} {room.name}</button>
+        </details>
+      })}
+    {canDeleteSchool && people.classes.length === 0 && <div><button className="link-button danger-link" disabled={busy === schoolId} onClick={() => void removeSchool()}>
+      <Trash2 size={14}/> {t('Hapus sekolah', 'Delete school')} {schoolName}</button></div>}
+  </div>
+}
+
+// Admin sekolah: guru dan murid di sekolahnya sendiri.
+export function SchoolStaffPanel({ schools, onChanged }: { schools: { id: string; name: string }[]; onChanged?: () => void }) {
+  const t = useT()
+  if (!schools.length) return null
+  return <section className="stack">
+    <h3><Users size={18} aria-hidden="true"/> {t('Guru dan murid sekolah', 'School teachers and students')}</h3>
+    <p className="muted">{t('Anda bisa menonaktifkan login atau mengeluarkan guru dan murid di sekolah Anda. Sekolah lain tidak terlihat di sini.',
+      'You can deactivate sign-in or remove teachers and students at your school. Other schools are not shown here.')}</p>
+    {schools.map(s => <div key={s.id} className="stack">
+      {schools.length > 1 && <h4>{s.name}</h4>}
+      <SchoolPeople schoolId={s.id} schoolName={s.name} showTeachers onChanged={onChanged}/>
+    </div>)}
   </section>
 }

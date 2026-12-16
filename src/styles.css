@@ -937,3 +937,11 @@ fieldset.question,.report-group{min-width:0}
 .search-box{display:flex;align-items:center;gap:.35rem}
 .search-box input{min-width:220px}
 .school-list .code{font-family:monospace;letter-spacing:.12em;font-weight:700}
+.school-list .detail-row td{background:#f6f8fb;padding:.75rem 1rem}
+.school-people h4{margin:.4rem 0 0}
+.school-people .people{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
+.school-people .person-row{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;padding:.35rem 0;border-top:1px solid #e3e9f1}
+.school-people .person-row .user-cell{flex:1 1 220px}
+.school-people .class-block{border:1px solid #e3e9f1;border-radius:10px;padding:.5rem .75rem;background:#fff}
+.school-people .class-block summary{cursor:pointer;padding:.2rem 0}
+.school-people .class-block>.link-button{margin-top:.4rem}
