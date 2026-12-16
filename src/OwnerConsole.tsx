@@ -1,7 +1,7 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
 import { OwnerSchoolList } from './SchoolList'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Mail, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 
@@ -93,6 +93,8 @@ export function OwnerConsole({ me }: { me: string }) {
   const [editing, setEditing] = useState<PlatformUser | null>(null)
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
+  const [sent, setSent] = useState<{ text: string; error?: boolean } | null>(null)
+  const [sending, setSending] = useState('')
   const [loading, setLoading] = useState(true)
   const [updated, setUpdated] = useState<Date | null>(null)
   const [version, setVersion] = useState(0)
@@ -182,6 +184,25 @@ export function OwnerConsole({ me }: { me: string }) {
     } else refresh()
   }
 
+  // Kirim ulang email konfirmasi pendaftaran ke akun yang belum mengonfirmasi email.
+  async function resendConfirmation(person: { user_id: string; display_name: string; email: string | null }) {
+    if (!person.email) return
+    if (!window.confirm(t(`Kirim ulang email konfirmasi ke ${person.display_name} (${person.email})?`,
+      `Resend the confirmation email to ${person.display_name} (${person.email})?`))) return
+    setSent(null); setSending(person.user_id)
+    const { error } = await db.auth.resend({ type: 'signup', email: person.email,
+      options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } })
+    setSending('')
+    if (error) {
+      const wait = /rate limit|seconds|security purposes/i.test(error.message)
+      setSent({ error: true, text: wait ? t('Email konfirmasi baru saja dikirim atau batas pengiriman email tercapai. Coba lagi beberapa menit lagi.',
+        'A confirmation email was just sent or the email limit was reached. Try again in a few minutes.') : error.message })
+      return
+    }
+    setSent({ text: t(`Email konfirmasi dikirim ulang ke ${person.email}. Minta ${person.display_name} membuka email itu (cek juga folder spam) lalu menekan tautannya.`,
+      `Confirmation email resent to ${person.email}. Ask ${person.display_name} to open it (check spam too) and press the link.`) })
+  }
+
   if (loading && !overview) return <p role="status">{t('Memuat konsol owner…', 'Loading owner console…')}</p>
   return <div className="stack">
     <div className="actions spread">
@@ -240,6 +261,7 @@ export function OwnerConsole({ me }: { me: string }) {
           <option value="all">{t('Semua', 'All')}</option><option value="unconfirmed">{t('Email belum dikonfirmasi', 'Email unconfirmed')}</option>
           <option value="inactive">{t('Tidak aktif 14 hari', 'Inactive 14 days')}</option><option value="admin">Admin KAS</option></select></Field>
       </div>
+      {sent && <Notice error={sent.error}>{sent.text}</Notice>}
       <DataTable headers={[t('Pengguna', 'User'),'Status',t('Terdaftar', 'Registered'),t('Login terakhir', 'Last sign-in'),
         t('Aktivitas terakhir', 'Last activity'),t('Perusahaan', 'Companies'),t('Jurnal', 'Journals'),t('Peran', 'Roles'),'']}
         rows={filtered.map(person => ({ key: person.user_id, cells: [
@@ -253,6 +275,10 @@ export function OwnerConsole({ me }: { me: string }) {
           person.roles.length ? person.roles.join(', ') : '—',
           <span className="row-actions">
             <button className="link-button" onClick={() => setFocus(person.user_id)}>{t('Aktivitas', 'Activity')}</button>
+            {!person.confirmed && person.email && <button className="icon-button" disabled={sending === person.user_id}
+              title={t('Kirim ulang email konfirmasi', 'Resend confirmation email')}
+              aria-label={t('Kirim ulang email konfirmasi ke ', 'Resend confirmation email to ') + person.display_name}
+              onClick={() => void resendConfirmation(person)}><Mail size={15}/></button>}
             {person.manageable && <>
               <button className="icon-button" title={t('Edit', 'Edit')} aria-label={t('Edit ', 'Edit ') + person.display_name}
                 onClick={() => setEditing(person)}><Pencil size={15}/></button>
