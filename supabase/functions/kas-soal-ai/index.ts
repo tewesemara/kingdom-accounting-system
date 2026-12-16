@@ -123,9 +123,10 @@ const schema = {
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } }
 
-async function gemini(apiKey: string, model: string, parts: Part[], rules: string, maxTokens = 16384) {
+async function gemini(apiKey: string, model: string, parts: Part[], rules: string, maxTokens = 16384, timeoutMs = 120_000) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
+    signal: AbortSignal.timeout(timeoutMs),
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: rules }] },
@@ -266,10 +267,19 @@ Aturan soal nota:
   if (mine.filter(t => now - t < 3600_000).length >= perHour || mine.length >= perDay || all.length >= allPerDay) return json({ error: 'busy' }, 429)
   usage.set(user.id, [...mine, now]); all.push(now)
 
-  const models = [Deno.env.get('GEMINI_SOAL_MODEL') || 'gemini-3.6-flash', Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || 'gemini-3.5-flash-lite']
+  const main = Deno.env.get('GEMINI_SOAL_MODEL') || 'gemini-3.6-flash', backup = Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || 'gemini-3.5-flash-lite'
+  // Gemini kadang penuh (503) atau lambat. Coba ulang dengan jeda, gantian model utama dan cadangan,
+  // tapi berhenti sebelum batas waktu fungsi (sekitar 150 detik) agar guru tetap mendapat pesan yang jelas.
+  const attempts = [main, backup, main, backup]
+  const deadline = now + 135_000
   let last = { status: 0, text: '', message: '' as string | undefined }
-  for (const model of models) {
-    try { last = await gemini(apiKey, model, parts, rules, body.mode === 'extract' ? 32768 : 16384) } catch (error) { console.error(error); continue }
+  for (const [i, model] of attempts.entries()) {
+    const left = deadline - Date.now()
+    if (left < 15_000) break
+    if (i > 0 && (last.status === 503 || last.status === 500 || last.status === 0)) await new Promise(r => setTimeout(r, Math.min(3000 * i, left - 12_000)))
+    try { last = await gemini(apiKey, model, parts, rules, body.mode === 'extract' ? 32768 : 16384, deadline - Date.now()) }
+    catch (error) { console.error('gemini', model, 'gagal/timeout', String(error)); last = { status: 0, text: '', message: String(error) }; continue }
+    if (last.status !== 200) console.error('gemini', model, last.status, last.message)
     if (last.status === 200 && last.text) {
       try {
         const parsed = JSON.parse(last.text)
@@ -281,9 +291,9 @@ Aturan soal nota:
       } catch { console.error('json', model, last.text.slice(0, 200)) }
       continue
     }
-    if (last.status === 401 || last.status === 403) break
+    if (last.status === 401 || last.status === 403 || last.status === 400) break
   }
-  console.error('gemini', last.status, last.message)
+  console.error('gemini akhir', last.status, last.message)
   if (last.status === 429) return json({ error: 'busy' }, 429)
   if (last.status === 401 || last.status === 403) return json({ error: 'not_configured' }, 503)
   return json({ error: 'upstream' }, 502)
