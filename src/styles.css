@@ -1002,10 +1002,9 @@ fieldset.question,.report-group{min-width:0}
 :is(.workspace,.workspace[data-edition]) .sidebar .practice-menu .practice-students button{font-size:.8rem;padding:.3rem .4rem;border-bottom:1px solid #12355a;border-radius:5px}
 .practice-grade{display:inline-flex;align-items:center;gap:.2rem;flex:none;font-size:.72rem;font-weight:700;color:#7ef0a8}
 .practice-missing{flex:none;font-size:.68rem;color:#f6c34c}
-.own-companies{display:grid;gap:.6rem}
-.own-companies h2{margin:0;font-size:1rem}
 .title-subject{display:grid;gap:.3rem;justify-items:start}
 .subject-select{width:15rem;max-width:100%;padding:.2rem 1.6rem .2rem .45rem;font-size:.8rem;border-radius:6px;color:#1d4f7a;background-color:#f2f8fd;border:1px solid #c8dced}
 .practice-empty{margin:.15rem 0 .3rem 1.2rem}
 :is(.workspace,.workspace[data-edition]) .sidebar .practice-menu .practice-toggle[data-empty]{color:#8fb0cc}
 .practice-toggle[data-empty] .practice-count{background:transparent;border:1px solid #1f4f7d;color:#7fa9cc}
+.subjects-field{max-width:28rem;margin-top:.75rem}

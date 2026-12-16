@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus, Trash2 } from 'lucide-react'
-import { curriculumSubjects, noSubject, shortSubject } from './subjects'
+import { noSubject } from './subjects'
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
 import { cents, formatMoney } from './money'
 import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
@@ -177,19 +177,19 @@ function KeyLines({ lines }: { lines: KeyLine[] }) {
     rows={lines.map((l, i) => ({ key: String(i), cells: [l.account_code, money(l.debit), money(l.credit)] }))}/>
 }
 
-// Pilihan mata pelajaran dari daftar kurikulum kelas. Mata pelajaran lama di luar daftar tetap ditampilkan agar tidak hilang.
+// Pilihan mata pelajaran dari daftar yang diketik guru untuk kelas ini. Mata pelajaran lama di luar daftar tetap ditampilkan agar tidak hilang.
 function SubjectSelect({ value, onChange, options, small = false }: { value: string; onChange: (v: string) => void; options: string[]; small?: boolean }) {
   const t = useT()
   return <select className={small ? 'subject-select' : undefined} value={value} onChange={e => onChange(e.target.value)}
     aria-label={t('Mata pelajaran', 'Subject')} title={t('Mata pelajaran', 'Subject')}>
     <option value="">{t(...noSubject)}</option>
-    {value && !options.includes(value) && <option value={value}>{small ? shortSubject(value) : value}</option>}
-    {options.map(name => <option key={name} value={name}>{small ? shortSubject(name) : name}</option>)}
+    {value && !options.includes(value) && <option value={value}>{value}</option>}
+    {options.map(name => <option key={name} value={name}>{name}</option>)}
   </select>
 }
 
 // ---------------------------------------------------------------- Guru
-function Editor({ assignment, classroom, grade, onDone }: { assignment: Assignment | null; classroom: string; grade: string | null | undefined; onDone: () => void }) {
+function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assignment | null; classroom: string; subjects: string[]; onDone: () => void }) {
   const db = supabase!
   const t = useT()
   const [title, setTitle] = useState(assignment?.title ?? '')
@@ -336,8 +336,8 @@ function Editor({ assignment, classroom, grade, onDone }: { assignment: Assignme
           <option value="task">{t('Tugas (tanpa batas durasi)', 'Assignment (no time limit)')}</option>
           <option value="exam">{t('Ujian berwaktu', 'Timed exam')}</option>
           <option value="practice">{t('Latihan mandiri (boleh diulang)', 'Self-practice (retryable)')}</option></select></Field>
-        <Field label={t('Mata pelajaran (kurikulum AKL)', 'Subject (AKL curriculum)')}>
-          <SubjectSelect value={subject} onChange={setSubject} options={curriculumSubjects(elements, grade)}/></Field>
+        <Field label={t('Mata pelajaran', 'Subject')}>
+          <SubjectSelect value={subject} onChange={setSubject} options={subjects}/></Field>
         {materials.length > 0 && <Field label={t('Materi / perusahaan latihan', 'Material / practice company')}>
           <select value={material} onChange={e => setMaterial(e.target.value)}>
             <option value="">{t('Materi awal', 'First material')}</option>
@@ -689,7 +689,7 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
     try { unwrap(await fn()); setVersion(v => v + 1) } catch (e) { fail(e) }
   }
   const room = classes.find(c => c.id === classroom)
-  if (mode.view === 'edit') return <Editor assignment={mode.assignment} classroom={classroom} grade={room?.grade} onDone={() => { setMode({ view: 'list' }); setVersion(v => v + 1) }}/>
+  if (mode.view === 'edit') return <Editor assignment={mode.assignment} classroom={classroom} subjects={room?.subjects ?? []} onDone={() => { setMode({ view: 'list' }); setVersion(v => v + 1) }}/>
   if (mode.view === 'results') return <Results assignment={mode.assignment} onBack={() => setMode({ view: 'list' })}/>
   if (mode.view === 'cp' && room) return <CpReport classroom={room} onBack={() => setMode({ view: 'list' })}/>
   if (mode.view === 'bank') return <section className="panel stack">
@@ -739,7 +739,7 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
     <DataTable headers={[t('Judul', 'Title'), t('Jenis', 'Type'), t('Status', 'Status'), t('Batas waktu', 'Deadline'), t('Aksi', 'Actions')]}
       rows={list.map(a => ({ key: a.id, cells: [
         <div className="title-subject">{a.title}
-          <SubjectSelect small value={a.subject ?? ''} options={curriculumSubjects(elements, room?.grade)}
+          <SubjectSelect small value={a.subject ?? ''} options={room?.subjects ?? []}
             onChange={next => void act(() => db.rpc('kas_assignment_subject', { target: a.id, subject_name: next || null }))}/></div>,
         a.mode === 'exam' ? <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span>
           : a.mode === 'practice' ? <span className="badge good">{t('Latihan mandiri', 'Self-practice')}</span> : t('Tugas', 'Assignment'),

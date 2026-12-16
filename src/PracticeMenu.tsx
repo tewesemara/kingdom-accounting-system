@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { BookMarked, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Library, School, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { supabase, type CpElement } from './data'
-import { curriculumSubjects, noSubject, shortSubject } from './subjects'
+import { supabase } from './data'
+import { noSubject } from './subjects'
 import { useT } from './ui'
 
 // Menu "Ruang praktik": Sekolah > Kelas > Mata pelajaran > Tugas > Murid.
@@ -11,7 +11,7 @@ import { useT } from './ui'
 
 export type TreeBook = { id: string; name: string; organization_id: string; template: string; class_id: string
   student_id: string; material_id: string | null }
-type TreeClass = { id: string; school_id: string; name: string; grade: string | null; academic_year: string | null; staff: boolean }
+type TreeClass = { id: string; school_id: string; name: string; grade: string | null; academic_year: string | null; staff: boolean; subjects?: string[] }
 type TreeWork = { id: string; class_id: string; title: string; mode: string; status: string; subject: string | null; material_id: string | null }
 export type PracticeTree = { schools: { id: string; name: string }[]; classes: TreeClass[]; assignments: TreeWork[]; books: TreeBook[]
   students: { class_id: string; user_id: string; name: string }[] }
@@ -33,12 +33,6 @@ export function PracticeMenu({ tree, currentId, gradable, onPick, onOpenWork }: 
   const [openWork, setOpenWork] = useState('')
   const [results, setResults] = useState<Record<string, Result[]>>({})
   const [query, setQuery] = useState('')
-  const [elements, setElements] = useState<CpElement[]>([])
-  useEffect(() => {
-    let live = true
-    void db.from('cp_elements').select('code,phase,name,sort').order('sort').then(r => { if (live && !r.error) setElements((r.data ?? []) as CpElement[]) })
-    return () => { live = false }
-  }, [db])
   const current = tree.books.find(book => book.id === currentId)
   const currentClass = tree.classes.find(room => room.id === current?.class_id)
   const shownSchool = openSchool ?? currentClass?.school_id ?? (tree.schools.length === 1 ? tree.schools[0].id : '')
@@ -82,8 +76,8 @@ export function PracticeMenu({ tree, currentId, gradable, onPick, onOpenWork }: 
             const classOpen = shownClass === room.id
             const pupils = tree.students.filter(s => s.class_id === room.id)
             const works = tree.assignments.filter(w => w.class_id === room.id)
-            // Guru dan admin melihat semua mata pelajaran kurikulum kelas ini (juga yang belum ada tugasnya); murid hanya yang ada tugasnya.
-            const curriculum = room.staff ? curriculumSubjects(elements, room.grade) : []
+            // Guru dan admin melihat semua mata pelajaran yang diketik guru untuk kelas ini (juga yang belum ada tugasnya); murid hanya yang ada tugasnya.
+            const curriculum = room.staff ? room.subjects ?? [] : []
             const used = [...new Set(works.map(w => w.subject ?? noSubjectKey))]
             const subjects = [...curriculum, ...used.filter(x => x !== noSubjectKey && !curriculum.includes(x)).sort((a, b) => a.localeCompare(b)),
               ...(used.includes(noSubjectKey) ? [noSubjectKey] : [])]
@@ -92,13 +86,15 @@ export function PracticeMenu({ tree, currentId, gradable, onPick, onOpenWork }: 
               {toggle('class', classOpen, <Users size={14}/>, room.name, () => { setOpenSchool(school.id); setOpenClass(classOpen ? '' : room.id); setQuery('') },
                 room.staff ? pupils.length : undefined)}
               {classOpen && <div className="practice-children">
-                {subjects.length === 0 && <p className="practice-note">{t('Belum ada tugas di kelas ini.', 'No assignments in this class yet.')}</p>}
+                {subjects.length === 0 && <p className="practice-note">{room.staff
+                  ? t('Belum ada mata pelajaran. Tambahkan di Sekolah dan kelas > Ubah kelas.', 'No subjects yet. Add them under Schools and classes > Edit class.')
+                  : t('Belum ada tugas di kelas ini.', 'No assignments in this class yet.')}</p>}
                 {subjects.map(subject => {
                   const key = room.id + ':' + subject
                   const subjectOpen = openSubject === key
                   const inSubject = works.filter(w => (w.subject ?? noSubjectKey) === subject)
                   return <div key={key} className="practice-subject">
-                    {toggle('subject', subjectOpen, <BookMarked size={14}/>, subject === noSubjectKey ? t(...noSubject) : shortSubject(subject), () => { setOpenSubject(subjectOpen ? '' : key); setOpenWork('') },
+                    {toggle('subject', subjectOpen, <BookMarked size={14}/>, subject === noSubjectKey ? t(...noSubject) : subject, () => { setOpenSubject(subjectOpen ? '' : key); setOpenWork('') },
                       inSubject.length, subject === noSubjectKey ? undefined : subject)}
                     {subjectOpen && inSubject.length === 0 && <p className="practice-note practice-empty">{t('Belum ada tugas untuk mata pelajaran ini.', 'No assignments for this subject yet.')}</p>}
                     {subjectOpen && inSubject.length > 0 && <ul className="practice-children practice-works">{inSubject.map(work => {

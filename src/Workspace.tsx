@@ -82,13 +82,22 @@ function EditClass({ classes, onSaved }: { classes: Classroom[]; onSaved: () => 
     const name = get(form,'name').trim()
     if (name && name !== room.name) unwrap(await db.rpc('kas_class_rename', { classroom: room.id, class_name: name }))
     unwrap(await db.rpc('kas_class_details', { classroom: room.id, class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
+    unwrap(await db.rpc('kas_class_subjects', { classroom: room.id, names: subjectLines(get(form,'subjects')) }))
     onSaved()
   }}><div className="fields">
     <Field label={t('Kelas','Class')}><select value={room?.id} onChange={e => setId(e.target.value)}>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
     <Field label={t('Nama kelas baru','New class name')}><input name="name" required maxLength={120} defaultValue={room?.name} placeholder="X AKL 1"/></Field>
     <Field label={t('Tingkat','Grade')}><select name="grade" defaultValue={room?.grade ?? 'X'}>{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
     <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={room?.academic_year ?? currentYearLabel()}/></Field>
-  </div></ActionForm>
+  </div><SubjectsField defaultValue={room?.subjects}/></ActionForm>
+}
+// Mata pelajaran kelas diketik guru, satu per baris.
+const subjectLines = (text: string) => [...new Set(text.split('\n').map(x => x.trim()).filter(Boolean))]
+function SubjectsField({ defaultValue }: { defaultValue?: string[] }) {
+  const t = useT()
+  return <div className="subjects-field"><Field label={t('Mata pelajaran kelas ini (ketik satu per baris)','Subjects for this class (one per line)')}>
+    <textarea name="subjects" rows={5} defaultValue={(defaultValue ?? []).join('\n')}
+      placeholder={t('Contoh:\nAkuntansi Dasar\nSpreadsheet\nPerbankan Dasar','Example:\nBasic Accounting\nSpreadsheet\nBasic Banking')}/></Field></div>
 }
 function currentYearLabel() {
   const now = new Date(), year = now.getFullYear()
@@ -183,6 +192,8 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
       <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {
         const id = unwrap(await db.rpc('kas_class_by_email', { school: get(form,'school'), teacher_email: get(form,'teacher'), class_name: get(form,'name') }))
         unwrap(await db.rpc('kas_class_details', { classroom: id, class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
+        const names = subjectLines(get(form,'subjects'))
+        if (names.length) unwrap(await db.rpc('kas_class_subjects', { classroom: id, names }))
         refresh()
       }}><div className="fields">
         <Field label={t('Sekolah','School')}><select name="school">{classSchools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
@@ -190,8 +201,8 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
         <Field label={t('Tingkat','Grade')}><select name="grade">{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
         <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
         {schools.length > 0 && <Field label={t('Email guru (kosongkan = saya sendiri)','Teacher email (empty = me)')}><input name="teacher" type="email" placeholder={t('saya sendiri','me')}/></Field>}
-      </div></ActionForm></details>}
-    {manageable.length > 0 && <details><summary>{t('Ubah nama, tingkat dan tahun ajaran kelas','Edit class name, grade and academic year')}</summary>
+      </div><SubjectsField/></ActionForm></details>}
+    {manageable.length > 0 && <details><summary>{t('Ubah nama, tingkat, tahun ajaran dan mata pelajaran kelas','Edit class name, grade, academic year and subjects')}</summary>
       <EditClass classes={manageable} onSaved={refresh}/></details>}
     {manageable.length > 0 && <details><summary>{t('Daftarkan banyak siswa sekaligus (dari daftar email)','Enroll many students at once (from an email list)')}</summary>
       <p className="muted">{t('Boleh mendaftarkan siswa yang belum punya akun KAS: email mereka disimpan sebagai pendaftaran tertunda, dan siswa otomatis masuk kelas begitu mendaftar dan mengonfirmasi email (boleh email belajar.id). Setiap siswa mendapat perusahaan latihan "Latihan <nama>".',
@@ -285,8 +296,6 @@ export function Workspace({ user }: { user: string }) {
   const studentCompanies = companies.filter(company =>
     members.some(member => member.company_id === company.id && member.role_id === 'student'))
   // Ruang praktik: sekolah > kelas > mata pelajaran > tugas > murid (kas_practice_tree, sudah disaring sesuai peran).
-  const treeBooks = new Set(tree?.books.map(book => book.id) ?? [])
-  const ownCompanies = companies.filter(company => !treeBooks.has(company.id))
   const showTree = Boolean(tree && tree.classes.length > 0)
   // Owner membuka buku murid sekolah mana pun: buku itu ditambahkan ke daftar perusahaan (hanya lihat, tanpa peran).
   const pickBook = (book: TreeBook | string) => {
@@ -316,7 +325,7 @@ export function Workspace({ user }: { user: string }) {
           db.from('profiles').select('display_name,account_role,approval,student_number').eq('id',user).single(),
           db.from('companies').select('id,name,organization_id,template,practice_class,practice_student,practice_material').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
-          db.from('schools').select('id,name,organization_id,join_code').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year').order('name'),
+          db.from('schools').select('id,name,organization_id,join_code').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year,subjects').order('name'),
           db.from('organizations').select('id'),
           db.rpc('kas_practice_tree'),
         ])
@@ -425,11 +434,6 @@ export function Workspace({ user }: { user: string }) {
         {!current && canOpenSchool && schools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
           'Start by creating a company together with your school name. Then create classes under Schools and classes and share the class code with students.')}</p>
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
-        {showTree && ownCompanies.length > 0 && <section className="panel own-companies">
-          <h2>{t('Perusahaan saya', 'My companies')}</h2>
-          <div className="badges">{ownCompanies.map(company => <button key={company.id} className={company.id === currentId ? 'primary' : 'secondary'}
-            aria-current={company.id === currentId ? 'true' : undefined} onClick={() => setSelected(company.id)}>{company.name}</button>)}</div>
-        </section>}
         {current && <CommandCentre key={currentId} company={currentId} onNavigate={target => setSection(target)}/>}
         <div className="dash-grid">
         {schools.length > 0 && <DashboardCard

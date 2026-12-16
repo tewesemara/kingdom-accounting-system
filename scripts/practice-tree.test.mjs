@@ -147,3 +147,25 @@ test('the class name can be changed by the teacher, the school admin and the own
   await db.query("select kas_class_rename($1,'X AK 1')", [kelas1])
   assert.equal(await nameOf(), 'X AK 1')
 })
+
+test('class subjects are typed by the teacher, the school admin or the owner and appear in the tree', async () => {
+  const subjectsOf = async () => { await db.exec('reset role'); return scalar('select subjects from public.classes where id=$1', [kelas1]) }
+  assert.deepEqual(await subjectsOf(), [])
+  for (const who of [ani, kepala2, luar]) {
+    await acting(who)
+    await assert.rejects(db.query('select kas_class_subjects($1,$2)', [kelas1, ['Akuntansi Dasar']]), /not_allowed/)
+  }
+  await acting(guru)
+  await assert.rejects(db.query('select kas_class_subjects($1,$2)', [kelas1, ['x'.repeat(81)]]), /invalid_input/)
+  await assert.rejects(db.query('select kas_class_subjects($1,$2)', [kelas1, Array.from({ length: 31 }, (_, i) => 'Mapel ' + i)]), /invalid_input/)
+  await db.query('select kas_class_subjects($1,$2)', [kelas1, ['  Akuntansi Dasar ', '', 'Spreadsheet', 'Akuntansi Dasar', '   ']])
+  assert.deepEqual(await subjectsOf(), ['Akuntansi Dasar', 'Spreadsheet'])
+  assert.deepEqual((await tree(guru)).classes[0].subjects, ['Akuntansi Dasar', 'Spreadsheet'])
+  assert.deepEqual((await tree(ani)).classes[0].subjects, ['Akuntansi Dasar', 'Spreadsheet'])
+  await acting(kepala)
+  await db.query('select kas_class_subjects($1,$2)', [kelas1, ['Perbankan Dasar']])
+  assert.deepEqual(await subjectsOf(), ['Perbankan Dasar'])
+  await acting(owner)
+  await db.query('select kas_class_subjects($1,$2)', [kelas1, []])
+  assert.deepEqual(await subjectsOf(), [])
+})
