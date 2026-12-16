@@ -945,3 +945,19 @@ fieldset.question,.report-group{min-width:0}
 .school-people .class-block{border:1px solid #e3e9f1;border-radius:10px;padding:.5rem .75rem;background:#fff}
 .school-people .class-block summary{cursor:pointer;padding:.2rem 0}
 .school-people .class-block>.link-button{margin-top:.4rem}
+
+/* Konsol Owner, Admin Sekolah dan Guru: menu kiri seperti ruang kerja; di layar kecil menu di atas dan bisa digeser. */
+.console-shell .sidebar nav{position:sticky;top:1rem}
+.console-shell .nav-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.console-shell .nav-count{flex:none;min-width:1.5rem;padding:.05rem .45rem;border-radius:999px;background:#f6c34c;color:#2a1d00;font-size:.75rem;font-weight:700;text-align:center}
+.console-shell .nav-sub .nav-count{background:#1d5b80;color:#dff2ff}
+.console-shell .owner-heading .actions{align-items:center}
+@media(max-width:760px){
+  .console-shell .sidebar{padding:.6rem .6rem .7rem}
+  .console-shell .edition-identity{margin-bottom:.5rem}
+  .console-shell .sidebar nav{position:static;display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.2rem;scrollbar-width:thin}
+  .console-shell .nav-group{display:flex;gap:.4rem;flex:none}
+  .console-shell .sidebar nav button{white-space:nowrap;flex:none}
+  .console-shell .nav-sub{display:flex;gap:.3rem;margin:0;padding-left:.4rem;border-left:1px solid rgba(255,255,255,.18)}
+  .console-shell .nav-label{overflow:visible}
+}

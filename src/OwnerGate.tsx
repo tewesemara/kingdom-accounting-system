@@ -71,9 +71,5 @@ export function OwnerHome({ user, admin }: { user: string; admin: boolean | null
     <div className="actions"><button className="primary" onClick={leaveOwner}><LayoutDashboard size={16}/>{t('Buka ruang kerja', 'Open workspace')}</button>
       <button className="secondary" onClick={() => void supabase!.auth.signOut({ scope: 'local' })}>{t('Ganti akun', 'Switch account')}</button></div>
   </section></main>
-  return <main className="owner-main">
-    <header className="page-heading owner-heading"><div><p className="eyebrow">KAS PLATFORM</p><h1>{t('Konsol Owner', 'Owner console')}</h1></div>
-      <button className="secondary" onClick={leaveOwner}><LayoutDashboard size={16}/>{t('Buka ruang kerja KAS', 'Open KAS workspace')}</button></header>
-    <OwnerConsole me={user}/>
-  </main>
+  return <OwnerConsole me={user}/>
 }

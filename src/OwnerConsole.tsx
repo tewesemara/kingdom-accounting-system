@@ -1,7 +1,8 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
 import { OwnerSchoolList } from './SchoolList'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, LayoutDashboard, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, School as SchoolIcon, ShieldCheck, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 
@@ -98,6 +99,7 @@ export function OwnerConsole({ me }: { me: string }) {
   const [sending, setSending] = useState('')
   const [loading, setLoading] = useState(true)
   const [updated, setUpdated] = useState<Date | null>(null)
+  const [rawSection, setSection] = useConsoleSection('ringkasan')
   const [version, setVersion] = useState(0)
   const refresh = () => setVersion(v => v + 1)
 
@@ -205,13 +207,24 @@ export function OwnerConsole({ me }: { me: string }) {
       `Confirmation email resent to ${person.email}. Ask ${person.display_name} to open it (check spam too) and press the link.`) })
   }
 
-  if (loading && !overview) return <p role="status">{t('Memuat konsol owner…', 'Loading owner console…')}</p>
-  return <div className="stack">
-    <div className="actions spread">
-      <p className="muted">{level === 'super_admin' ? 'Super Admin KAS' : 'Admin KAS'} · {t('Diperbarui', 'Updated')} {updated?.toLocaleTimeString(language)} · {t('otomatis tiap 60 detik', 'auto-refreshes every 60s')}</p>
-      <button className="secondary" onClick={refresh}><RefreshCw size={16}/>{t('Muat ulang', 'Refresh')}</button>
-    </div>
+  const unconfirmed = people.filter(person => !person.confirmed).length
+  const items: ConsoleItem[] = [
+    { key: 'ringkasan', label: t('Ringkasan', 'Overview'), icon: LayoutDashboard },
+    { key: 'sekolah', label: t('Daftar sekolah', 'Schools'), icon: SchoolIcon },
+    { key: 'persetujuan', label: t('Persetujuan', 'Approvals'), icon: UserCheck },
+    { key: 'pengguna', label: t('Pengguna aplikasi', 'App users'), icon: Users, count: unconfirmed, countLabel: t('belum konfirmasi email', 'email unconfirmed') },
+    { key: 'aktivitas', label: t('Aktivitas', 'Activity'), icon: Activity },
+    { key: 'admin', label: t('Admin KAS', 'KAS admins'), icon: ShieldCheck },
+  ]
+  const section = shownSection(items, rawSection)
+  return <ConsoleLayout icon={ShieldCheck} name={t('Konsol Owner', 'Owner console')} eyebrow={`KAS PLATFORM · ${level === 'super_admin' ? 'Super Admin KAS' : 'Admin KAS'}`}
+    items={items} section={section} onSection={setSection}
+    actions={<div className="actions"><span className="muted">{t('Diperbarui', 'Updated')} {updated?.toLocaleTimeString(language) ?? '—'}</span>
+      <button className="secondary" onClick={refresh}><RefreshCw size={16}/>{t('Muat ulang', 'Refresh')}</button></div>}>
+    <div className="stack">
     {error && <Notice error>{error}</Notice>}
+    {loading && !overview ? <p role="status">{t('Memuat konsol owner…', 'Loading owner console…')}</p> : <>
+    {section === 'ringkasan' && <>
     {overview && <section className="kpis" aria-label={t('Ringkasan platform', 'Platform summary')}>
       <div className="kpi"><Users/><span>{t('Pengguna terdaftar', 'Registered users')}</span><strong>{overview.users}</strong>
         <small>{overview.users_confirmed} {t('email terkonfirmasi', 'confirmed')} · +{overview.signups_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
@@ -222,11 +235,6 @@ export function OwnerConsole({ me }: { me: string }) {
       <div className="kpi"><BookOpen/><span>{t('Jurnal diposting', 'Journals posted')}</span><strong>{overview.journals}</strong>
         <small>+{overview.journals_7d} {t('dalam 7 hari', 'in 7 days')}</small></div>
     </section>}
-
-    <OwnerSchoolList/>
-    <OwnerApprovals/>
-    <OwnerSchoolAdmins/>
-
     <section className="panel stack">
       <div className="actions spread"><h2>{t('Tren harian', 'Daily trend')}</h2>
         <Field label={t('Rentang', 'Range')}><select value={days} onChange={e => setDays(Number(e.target.value))}>
@@ -241,9 +249,12 @@ export function OwnerConsole({ me }: { me: string }) {
         <DataTable headers={[t('Tanggal', 'Date'),t('Pendaftaran', 'Sign-ups'),t('Aktif', 'Active'),t('Jurnal', 'Journals')]}
           rows={[...daily].reverse().map(row => ({ key: row.day, cells: [row.day,row.signups,row.active_users,row.journals] }))}/></details>
     </section>
-
+    </>}
+    {section === 'sekolah' && <OwnerSchoolList/>}
+    {section === 'persetujuan' && <><OwnerApprovals/><OwnerSchoolAdmins/></>}
+    {section === 'pengguna' && <>
     <section className="panel stack">
-      <div className="actions spread"><h2>{t('Pengguna aplikasi', 'App users')} <span className="muted">({filtered.length}/{people.length})</span></h2>
+      <div className="actions spread"><h2>{t('Daftar pengguna', 'User list')} <span className="muted">({filtered.length}/{people.length})</span></h2>
         <button className="secondary" onClick={() => void exportExcel()} disabled={exporting || !filtered.length}><FileSpreadsheet size={16}/>{exporting ? t('Menyiapkan…', 'Preparing…') : t('Ekspor Excel', 'Export to Excel')}</button></div>
       {editing && <section className="edit-user">
         <h3>{t('Edit pengguna', 'Edit user')} · {editing.email}</h3>
@@ -276,7 +287,7 @@ export function OwnerConsole({ me }: { me: string }) {
           time(person.created_at), ago(person.last_sign_in_at), ago(person.last_activity), person.companies, person.journals,
           person.roles.length ? person.roles.join(', ') : '—',
           <span className="row-actions">
-            <button className="link-button" onClick={() => setFocus(person.user_id)}>{t('Aktivitas', 'Activity')}</button>
+            <button className="link-button" onClick={() => { setFocus(person.user_id); setSection('aktivitas') }}>{t('Aktivitas', 'Activity')}</button>
             {!person.confirmed && person.email && <button className="icon-button" disabled={sending === person.user_id}
               title={t('Kirim ulang email konfirmasi', 'Resend confirmation email')}
               aria-label={t('Kirim ulang email konfirmasi ke ', 'Resend confirmation email to ') + person.display_name}
@@ -302,7 +313,8 @@ export function OwnerConsole({ me }: { me: string }) {
           </span>,
         ] }))}/>
     </section>
-
+    </>}
+    {section === 'aktivitas' && <>
     <section className="panel stack">
       <div className="actions spread"><h2>{focused ? t('Aktivitas ', 'Activity of ') + focused.display_name : t('Aktivitas terbaru (30 hari)', 'Recent activity (30 days)')}</h2>
         {focused && <button className="secondary" onClick={() => setFocus('')}>{t('Tampilkan semua pengguna', 'Show all users')}</button>}</div>
@@ -315,7 +327,8 @@ export function OwnerConsole({ me }: { me: string }) {
           row.company_name ?? '—',
         ] }))}/>
     </section>
-
+    </>}
+    {section === 'admin' && <>
     <section className="panel stack">
       <h2><UserPlus size={19}/> {t('Kelola Admin KAS', 'Manage KAS admins')}</h2>
       <p className="muted">{t('Admin KAS dapat melihat konsol ini (operasional dan layanan). Super Admin juga dapat mengelola admin. Akses jurnal tetap mengikuti keanggotaan perusahaan.',
@@ -335,5 +348,8 @@ export function OwnerConsole({ me }: { me: string }) {
         key: p.user_id, cells: [<span className="user-cell"><strong>{p.display_name}{p.user_id === me ? ' (' + t('Anda', 'you') + ')' : ''}</strong><small>{p.email}</small></span>,
           p.admin_level === 'super_admin' ? 'Super Admin KAS' : 'Admin KAS'] }))}/>
     </section>
-  </div>
+    </>}
+    </>}
+    </div>
+  </ConsoleLayout>
 }

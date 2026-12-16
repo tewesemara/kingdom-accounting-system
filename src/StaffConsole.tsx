@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, LayoutDashboard, School as SchoolIcon, ShieldCheck, Users } from 'lucide-react'
+import { BookOpen, LayoutDashboard, School as SchoolIcon, ShieldCheck, UserCheck, Users } from 'lucide-react'
+import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { SchoolTeachers } from './Approvals'
 import { SchoolStaffPanel } from './SchoolList'
 import { leaveOwner } from './OwnerGate'
@@ -40,16 +41,12 @@ export function StaffConsoleHome({ user }: { user: string }) {
     <Notice>{t('Konsol hanya untuk admin sekolah dan guru yang sudah disetujui.', 'The console is only for approved school admins and teachers.')}</Notice>
     <div className="actions"><button className="primary" onClick={leaveOwner}><LayoutDashboard size={16}/>{t('Buka ruang kerja', 'Open workspace')}</button></div>
   </section></main>
-  return <main className="owner-main stack">
-    <header className="page-heading owner-heading"><div><p className="eyebrow">KAS EDUCATION</p><h1>{consoleName(t, role)}</h1></div>
-      <button className="secondary" onClick={leaveOwner}><LayoutDashboard size={16}/>{t('Buka ruang kerja KAS', 'Open KAS workspace')}</button></header>
-    {role === 'school_admin' ? <SchoolAdminConsole user={user}/> : <TeacherConsole/>}
-  </main>
+  return role === 'school_admin' ? <SchoolAdminConsole user={user}/> : <TeacherConsole/>
 }
 
 type OwnedSchool = { id: string; name: string; organization_id: string; join_code: string | null }
 
-// Admin sekolah: hanya sekolahnya sendiri. Persetujuan guru, lalu guru dan murid dengan Nonaktifkan/Keluarkan.
+// Admin sekolah: hanya sekolahnya sendiri. Menu: persetujuan guru, guru dan murid (per sekolah), kelas yang ia ajar.
 function SchoolAdminConsole({ user }: { user: string }) {
   const db = supabase!
   const t = useT()
@@ -57,6 +54,7 @@ function SchoolAdminConsole({ user }: { user: string }) {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const [taught, setTaught] = useState<TeacherClass[]>([])
+  const [rawSection, setSection] = useConsoleSection('persetujuan')
   useEffect(() => {
     let live = true
     void db.rpc('kas_teacher_classes').then(r => { if (live && !r.error) setTaught((r.data ?? []) as TeacherClass[]) })
@@ -73,45 +71,69 @@ function SchoolAdminConsole({ user }: { user: string }) {
       })
     return () => { live = false }
   }, [db, user, version])
-  if (schools === null) return <p role="status">{t('Memuat…', 'Loading…')}</p>
-  return <div className="stack">
-    {error && <Notice error>{error}</Notice>}
-    {schools.length === 0 && taught.length > 0 ? null : schools.length === 0 ? <section className="panel"><p className="muted">{t('Anda belum memiliki sekolah. Buat sekolah di ruang kerja, menu Sekolah dan kelas.',
-      'You have no school yet. Create one in the workspace under Schools and classes.')}</p></section>
-      : <>
-        <section className="panel stack"><h2><SchoolIcon size={20} aria-hidden="true"/> {t('Sekolah Anda', 'Your school')}</h2>
-          <SchoolTeachers schools={schools}/></section>
-        <section className="panel"><SchoolStaffPanel schools={schools} onChanged={() => setVersion(v => v + 1)}/></section>
-      </>}
-    {taught.length > 0 && <TaughtClasses classes={taught} title={t('Kelas yang saya ajar', 'Classes I teach')}
-      note={t('Kelas yang Anda ajar sebagai guru, termasuk di sekolah lain. Hanya untuk dilihat.', 'Classes you teach, including at other schools. View only.')}/>}
-  </div>
+  const own = schools ?? []
+  const items: ConsoleItem[] = [
+    ...(own.length ? [
+      { key: 'persetujuan', label: t('Persetujuan guru', 'Teacher approvals'), icon: UserCheck },
+      { key: 'orang', label: t('Guru dan murid', 'Teachers and students'), icon: Users,
+        sub: own.length > 1 ? own.map(s => ({ key: 'orang:' + s.id, label: s.name })) : undefined },
+    ] : [{ key: 'persetujuan', label: t('Sekolah Anda', 'Your school'), icon: SchoolIcon }]),
+    ...(taught.length ? [{ key: 'kelas-saya', label: t('Kelas yang saya ajar', 'Classes I teach'), icon: BookOpen,
+      sub: taught.length > 1 ? taught.map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) : undefined }] : []),
+  ]
+  const section = shownSection(items, rawSection)
+  const picked = section.startsWith('orang:') ? own.filter(s => 'orang:' + s.id === section) : own
+  const pickedClasses = section.startsWith('kelas:') ? taught.filter(c => 'kelas:' + c.class_id === section) : taught
+  return <ConsoleLayout icon={SchoolIcon} name={consoleName(t, 'school_admin')} items={items} section={section} onSection={setSection}
+    eyebrow={own.length === 1 ? `KAS EDUCATION · ${own[0].name}` : 'KAS EDUCATION'}>
+    <div className="stack">
+      {error && <Notice error>{error}</Notice>}
+      {schools === null ? <p role="status">{t('Memuat…', 'Loading…')}</p>
+        : section === 'persetujuan' ? own.length === 0
+          ? <section className="panel"><p className="muted">{t('Anda belum memiliki sekolah. Buat sekolah di ruang kerja, menu Sekolah dan kelas.',
+            'You have no school yet. Create one in the workspace under Schools and classes.')}</p></section>
+          : <section className="panel stack"><SchoolTeachers schools={own}/></section>
+        : section === 'orang' || section.startsWith('orang:')
+          ? <section className="panel"><SchoolStaffPanel schools={picked} onChanged={() => setVersion(v => v + 1)}/></section>
+        : <TaughtClasses classes={pickedClasses} title={section === 'kelas-saya' ? t('Semua kelas yang saya ajar', 'All classes I teach') : pickedClasses[0]?.name ?? ''}
+            note={t('Kelas yang Anda ajar sebagai guru, termasuk di sekolah lain. Hanya untuk dilihat.', 'Classes you teach, including at other schools. View only.')}/>}
+    </div>
+  </ConsoleLayout>
 }
 
 type TeacherClass = { class_id: string; name: string; grade: string | null; academic_year: string | null; school_name: string
   students: { user_id: string; name: string; nis: string | null; email: string | null }[] }
 
-// Guru: hanya kelas yang ia ajar dan muridnya. Tanpa tombol nonaktifkan atau hapus.
+// Guru: hanya kelas yang ia ajar dan muridnya, satu kelas per menu. Tanpa tombol nonaktifkan atau hapus.
 function TeacherConsole() {
   const db = supabase!
   const t = useT()
   const [classes, setClasses] = useState<TeacherClass[] | null>(null)
   const [error, setError] = useState('')
+  const [rawSection, setSection] = useConsoleSection('ringkasan')
   useEffect(() => {
     let live = true
     void db.rpc('kas_teacher_classes').then(r => { if (!live) return; if (r.error) { setError(r.error.message); setClasses([]) } else setClasses((r.data ?? []) as TeacherClass[]) })
     return () => { live = false }
   }, [db])
   const total = useMemo(() => new Set((classes ?? []).flatMap(c => c.students.map(s => s.user_id))).size, [classes])
-  if (classes === null) return <p role="status">{t('Memuat…', 'Loading…')}</p>
-  return <div className="stack">
-    {error && <Notice error>{error}</Notice>}
-    <section className="kpis" aria-label={t('Ringkasan', 'Summary')}>
-      <div className="kpi"><BookOpen/><span>{t('Kelas yang Anda ajar', 'Classes you teach')}</span><strong>{classes.length}</strong></div>
-      <div className="kpi"><Users/><span>{t('Murid', 'Students')}</span><strong>{total}</strong></div>
-    </section>
-    <TaughtClasses classes={classes} title={t('Kelas dan murid', 'Classes and students')}/>
-  </div>
+  const items: ConsoleItem[] = [{ key: 'ringkasan', label: t('Semua kelas', 'All classes'), icon: LayoutDashboard,
+    sub: (classes ?? []).map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) }]
+  const section = shownSection(items, rawSection)
+  const one = (classes ?? []).filter(c => 'kelas:' + c.class_id === section)
+  return <ConsoleLayout icon={BookOpen} name={consoleName(t, 'teacher')} eyebrow="KAS EDUCATION" items={items} section={section} onSection={setSection}>
+    <div className="stack">
+      {error && <Notice error>{error}</Notice>}
+      {classes === null ? <p role="status">{t('Memuat…', 'Loading…')}</p> : section === 'ringkasan' ? <>
+        <section className="kpis" aria-label={t('Ringkasan', 'Summary')}>
+          <div className="kpi"><BookOpen/><span>{t('Kelas yang Anda ajar', 'Classes you teach')}</span><strong>{classes.length}</strong></div>
+          <div className="kpi"><Users/><span>{t('Murid', 'Students')}</span><strong>{total}</strong></div>
+        </section>
+        <TaughtClasses classes={classes} title={t('Kelas dan murid', 'Classes and students')}
+          note={classes.length > 1 ? t('Pilih kelas di menu kiri untuk melihat satu kelas saja.', 'Pick a class in the menu to see just that class.') : undefined}/>
+      </> : <TaughtClasses classes={one} title={one[0] ? `${one[0].name} · ${one[0].school_name}` : ''}/>}
+    </div>
+  </ConsoleLayout>
 }
 
 // Daftar kelas yang diajar dan muridnya, hanya untuk dilihat. Dipakai Konsol Guru dan Konsol Admin Sekolah.
