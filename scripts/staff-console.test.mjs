@@ -98,3 +98,16 @@ test('Konsol Guru shows only the classes the teacher teaches, with their student
   await acting(murid)
   assert.deepEqual(await scalar('select kas_teacher_classes()'), [])
 })
+
+test('a school admin who also teaches at another school sees that class under Kelas yang saya ajar', async () => {
+  // calonAdmin is admin of SMK Dua (previous test). SMK Satu's admin gives them a class by email.
+  await acting(calonAdmin)
+  await assert.rejects(rows('select * from kas_school_request($1)', [school.join_code]), /not_allowed/, 'school code join is for teachers only')
+  await acting(kepala)
+  await scalar("select kas_class_by_email($1,'calon.admin@example.test','XI AK 1')", [school.school_id])
+  await acting(calonAdmin)
+  const taught = await scalar('select kas_teacher_classes()')
+  assert.deepEqual(taught.map(c => [c.name, c.school_name]), [['XI AK 1', 'SMK Satu']], 'only the class they teach, not the rest of SMK Satu')
+  await db.exec('reset role')
+  assert.equal(await scalar("select account_role from public.profiles where id = $1", [calonAdmin]), 'school_admin', 'still a school admin')
+})

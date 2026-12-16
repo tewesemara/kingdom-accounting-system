@@ -56,6 +56,12 @@ function SchoolAdminConsole({ user }: { user: string }) {
   const [schools, setSchools] = useState<OwnedSchool[] | null>(null)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
+  const [taught, setTaught] = useState<TeacherClass[]>([])
+  useEffect(() => {
+    let live = true
+    void db.rpc('kas_teacher_classes').then(r => { if (live && !r.error) setTaught((r.data ?? []) as TeacherClass[]) })
+    return () => { live = false }
+  }, [db, user, version])
   useEffect(() => {
     let live = true
     void Promise.all([db.from('organizations').select('id').eq('owner_id', user), db.from('schools').select('id,name,organization_id,join_code').order('name')])
@@ -70,13 +76,15 @@ function SchoolAdminConsole({ user }: { user: string }) {
   if (schools === null) return <p role="status">{t('Memuat…', 'Loading…')}</p>
   return <div className="stack">
     {error && <Notice error>{error}</Notice>}
-    {schools.length === 0 ? <section className="panel"><p className="muted">{t('Anda belum memiliki sekolah. Buat sekolah di ruang kerja, menu Sekolah dan kelas.',
+    {schools.length === 0 && taught.length > 0 ? null : schools.length === 0 ? <section className="panel"><p className="muted">{t('Anda belum memiliki sekolah. Buat sekolah di ruang kerja, menu Sekolah dan kelas.',
       'You have no school yet. Create one in the workspace under Schools and classes.')}</p></section>
       : <>
         <section className="panel stack"><h2><SchoolIcon size={20} aria-hidden="true"/> {t('Sekolah Anda', 'Your school')}</h2>
           <SchoolTeachers schools={schools}/></section>
         <section className="panel"><SchoolStaffPanel schools={schools} onChanged={() => setVersion(v => v + 1)}/></section>
       </>}
+    {taught.length > 0 && <TaughtClasses classes={taught} title={t('Kelas yang saya ajar', 'Classes I teach')}
+      note={t('Kelas yang Anda ajar sebagai guru, termasuk di sekolah lain. Hanya untuk dilihat.', 'Classes you teach, including at other schools. View only.')}/>}
   </div>
 }
 
@@ -89,7 +97,6 @@ function TeacherConsole() {
   const t = useT()
   const [classes, setClasses] = useState<TeacherClass[] | null>(null)
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
   useEffect(() => {
     let live = true
     void db.rpc('kas_teacher_classes').then(r => { if (!live) return; if (r.error) { setError(r.error.message); setClasses([]) } else setClasses((r.data ?? []) as TeacherClass[]) })
@@ -97,16 +104,25 @@ function TeacherConsole() {
   }, [db])
   const total = useMemo(() => new Set((classes ?? []).flatMap(c => c.students.map(s => s.user_id))).size, [classes])
   if (classes === null) return <p role="status">{t('Memuat…', 'Loading…')}</p>
-  const needle = query.trim().toLowerCase()
   return <div className="stack">
     {error && <Notice error>{error}</Notice>}
     <section className="kpis" aria-label={t('Ringkasan', 'Summary')}>
       <div className="kpi"><BookOpen/><span>{t('Kelas yang Anda ajar', 'Classes you teach')}</span><strong>{classes.length}</strong></div>
       <div className="kpi"><Users/><span>{t('Murid', 'Students')}</span><strong>{total}</strong></div>
     </section>
-    <section className="panel stack school-people">
-      <div className="actions spread"><h2><BookOpen size={20} aria-hidden="true"/> {t('Kelas dan murid', 'Classes and students')}</h2>
+    <TaughtClasses classes={classes} title={t('Kelas dan murid', 'Classes and students')}/>
+  </div>
+}
+
+// Daftar kelas yang diajar dan muridnya, hanya untuk dilihat. Dipakai Konsol Guru dan Konsol Admin Sekolah.
+function TaughtClasses({ classes, title, note }: { classes: TeacherClass[]; title: string; note?: string }) {
+  const t = useT()
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase()
+  return <section className="panel stack school-people">
+      <div className="actions spread"><h2><BookOpen size={20} aria-hidden="true"/> {title}</h2>
         <Field label={t('Cari murid', 'Search students')}><input type="search" value={query} onChange={e => setQuery(e.target.value)}/></Field></div>
+      {note && <p className="muted">{note}</p>}
       {classes.length === 0 ? <p className="muted">{t('Belum ada kelas yang Anda ajar.', 'You are not teaching any class yet.')}</p>
         : classes.map(c => {
           const shown = needle ? c.students.filter(s => [s.name, s.nis, s.email].some(v => v?.toLowerCase().includes(needle))) : c.students
@@ -118,5 +134,4 @@ function TeacherConsole() {
           </details>
         })}
     </section>
-  </div>
 }
