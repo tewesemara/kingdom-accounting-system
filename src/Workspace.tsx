@@ -14,7 +14,7 @@ import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { ClassMaterials } from './ClassMaterials'
 import { ClassRoster } from './ClassRoster'
-import { PracticeMenu, type PracticeTree, type TreeBook } from './PracticeMenu'
+import { PracticeMenu, SubjectPage, subjectLabel, type PracticeTree, type PracticeView, type TreeBook } from './PracticeMenu'
 // Asisten chat Claude (src/AssistantChat.tsx) dinonaktifkan sementara; diganti FAQ gratis.
 import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
@@ -47,7 +47,7 @@ const groups: Record<string, [string, string, LucideIcon]> = {
   trading: ['Dagang', 'Trading', Package], cash: ['Kas dan bank', 'Cash and bank', Banknote], special: ['Akuntansi khusus', 'Specialised', Factory],
   reports: ['Laporan', 'Reports', FileChartColumn], settings: ['Pengaturan', 'Settings', Settings],
 }
-type Section = typeof links[number][0]
+type Section = typeof links[number][0] | 'practice'
 type Company = { id: string; name: string; organization_id: string; template: string; practice_class: string | null; practice_student: string | null; practice_material: string | null }
 type Membership = { company_id: string; role_id: string }
 type Profile = { display_name: string; student_number: string | null; account_role: 'teacher' | 'student' | 'school_admin' | null; approval: 'pending' | 'approved' | 'rejected' | null }
@@ -273,6 +273,9 @@ export function Workspace({ user }: { user: string }) {
   // Tombol "Buka buku" di Konsol Guru menitipkan perusahaan latihan murid yang ingin dibuka.
   const [opened] = useState(takeOpenBook)
   const [section, setSection] = useState<Section>(opened ? 'journal' : 'home')
+  const [practiceView, setPracticeView] = useState<PracticeView | null>(null)
+  // Isi mata pelajaran dibaca ulang setiap kali dibuka, agar tugas yang baru dipindah mata pelajarannya langsung terlihat.
+  const reloadTree = async () => { const r = await db.rpc('kas_practice_tree'); if (!r.error) setTree(r.data as PracticeTree) }
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [selected, setSelected] = useState(opened ?? '')
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -303,7 +306,7 @@ export function Workspace({ user }: { user: string }) {
       setAvailableCompanies(list => [...list, { id: book.id, name: book.name, organization_id: book.organization_id, template: book.template,
         practice_class: book.class_id, practice_student: book.student_id, practice_material: book.material_id }])
     setSelected(typeof book === 'string' ? book : book.id)
-    if (section === 'home') setSection('journal')
+    if (section === 'home' || section === 'practice') setSection('journal')
   }
   const logged = useRef('')
   const log = (event: string, target: string | null = null, info: Record<string, string> = {}) => {
@@ -359,8 +362,8 @@ export function Workspace({ user }: { user: string }) {
     void load()
     return () => { live = false }
   }, [db, user, version])
-  const title = links.find(link => link[0] === section)!
-  const heading = t(title[1],title[2])
+  const title = links.find(link => link[0] === section)
+  const heading = section === 'practice' ? (practiceView ? subjectLabel(practiceView.subject, t) : t('Ruang praktik', 'Practice rooms')) : title ? t(title[1], title[2]) : ''
   const browserTitle = profile ? `${heading} · KAS Education` : 'KAS Education'
   useEffect(() => {
     document.title = browserTitle
@@ -376,7 +379,7 @@ export function Workspace({ user }: { user: string }) {
   const visible = links.filter(link =>
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole) && (link[0] !== 'roster' || classes.length > 0))
   const activeGroup = links.find(link => link[0] === section)?.[4] ?? null
-  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
+  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -386,8 +389,8 @@ export function Workspace({ user }: { user: string }) {
         {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
       </select></Field>}
       <nav aria-label={t('Ruang kerja','Workspace')}>
-        {showTree && tree && <PracticeMenu tree={tree} currentId={currentId} gradable={classes.map(room => room.id)}
-          onPick={pickBook} onOpenWork={id => { if (id) setSelected(id); setSection('tasks') }}/>}
+        {showTree && tree && <PracticeMenu tree={tree} currentId={currentId} view={section === 'practice' ? practiceView : null}
+          onPick={pickBook} onOpenSubject={next => { setPracticeView(next); setSection('practice'); void reloadTree() }}/>}
         {Object.keys(groups).map(group => {
           const items = visible.filter(link => link[4] === group)
           if (!items.length) return null
@@ -467,6 +470,9 @@ export function Workspace({ user }: { user: string }) {
       {!loading && section === 'companyinfo' && (current
         ? <CompanyInfo key={currentId} company={currentId} onSaved={refresh}/>
         : <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>)}
+      {!loading && section === 'practice' && tree && practiceView && <SubjectPage key={practiceView.classId + ':' + practiceView.subject} tree={tree} view={practiceView}
+        currentId={currentId} gradable={classes.map(room => room.id)} onPick={pickBook}
+        onOpenWork={id => { if (id) setSelected(id); setSection('tasks') }} onNewTask={() => setSection('tasks')}/>}
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
       {!loading && section === 'roster' && <ClassRoster classes={classes}/>}

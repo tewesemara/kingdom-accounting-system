@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { BookMarked, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Library, School, Users } from 'lucide-react'
+import { BookMarked, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Library, PenLine, School, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { supabase } from './data'
 import { noSubject } from './subjects'
 import { useT } from './ui'
 
-// Menu "Ruang praktik": Sekolah > Kelas > Mata pelajaran > Tugas > Murid.
+// Menu "Ruang praktik": Sekolah > Kelas > Mata pelajaran. Klik mata pelajaran membuka isinya (tugas dan murid) di panel kanan.
 // Isinya dari kas_practice_tree, yang sudah menyaring sesuai peran (owner semua sekolah, admin sekolahnya,
 // guru kelas yang diajarnya, murid kelas dan bukunya sendiri).
 
@@ -20,138 +20,154 @@ type Result = { student_id: string; display_name: string; status: string; final_
 const modeNames: Record<string, [string, string]> = { practice: ['Latihan', 'Practice'], task: ['Tugas', 'Assignment'], exam: ['Ujian', 'Exam'] }
 const noSubjectKey = '\u0000'
 
-export function PracticeMenu({ tree, currentId, gradable, onPick, onOpenWork }: {
-  tree: PracticeTree; currentId: string; gradable: string[]
-  onPick: (book: TreeBook | string) => void; onOpenWork: (bookId: string | null) => void
+export type PracticeView = { classId: string; subject: string }
+
+// Mata pelajaran satu kelas: yang diketik guru dulu, lalu mata pelajaran lain yang dipakai tugas, lalu "Belum ada mata pelajaran".
+export function classSubjects(tree: PracticeTree, classId: string) {
+  const room = tree.classes.find(r => r.id === classId)
+  const works = tree.assignments.filter(w => w.class_id === classId)
+  const typed = room?.staff ? room.subjects ?? [] : []
+  const used = [...new Set(works.map(w => w.subject ?? noSubjectKey))]
+  return [...typed, ...used.filter(x => x !== noSubjectKey && !typed.includes(x)).sort((a, b) => a.localeCompare(b)),
+    ...(used.includes(noSubjectKey) ? [noSubjectKey] : [])]
+}
+export const subjectLabel = (subject: string, t: ReturnType<typeof useT>) => subject === noSubjectKey ? t(...noSubject) : subject
+const worksIn = (tree: PracticeTree, classId: string, subject: string) =>
+  tree.assignments.filter(w => w.class_id === classId && (w.subject ?? noSubjectKey) === subject)
+const bookFor = (tree: PracticeTree, room: string, student: string, material: string | null) => {
+  const mine = tree.books.filter(book => book.class_id === room && book.student_id === student)
+  return mine.find(book => book.material_id === material) ?? mine.find(book => book.material_id === null) ?? mine[0]
+}
+
+export function PracticeMenu({ tree, currentId, view, onPick, onOpenSubject }: {
+  tree: PracticeTree; currentId: string; view: PracticeView | null
+  onPick: (book: TreeBook | string) => void; onOpenSubject: (view: PracticeView) => void
 }) {
-  const db = supabase!
   const t = useT()
   const [open, setOpen] = useState(true)
   const [openSchool, setOpenSchool] = useState<string | null>(null)
   const [openClass, setOpenClass] = useState<string | null>(null)
-  const [openSubject, setOpenSubject] = useState('')
-  const [openWork, setOpenWork] = useState('')
-  const [results, setResults] = useState<Record<string, Result[]>>({})
-  const [query, setQuery] = useState('')
+  const [openBooks, setOpenBooks] = useState('')
   const current = tree.books.find(book => book.id === currentId)
-  const currentClass = tree.classes.find(room => room.id === current?.class_id)
+  const currentClass = tree.classes.find(room => room.id === (view?.classId ?? current?.class_id))
   const shownSchool = openSchool ?? currentClass?.school_id ?? (tree.schools.length === 1 ? tree.schools[0].id : '')
   const shownClass = openClass ?? currentClass?.id ?? ''
-
-  useEffect(() => {
-    const work = tree.assignments.find(w => w.id === openWork)
-    if (!work || results[work.id] || !tree.classes.find(room => room.id === work.class_id)?.staff) return
-    let live = true
-    void db.rpc('kas_practice_task', { target: work.id }).then(r => {
-      if (live && !r.error) setResults(all => ({ ...all, [work.id]: r.data as Result[] }))
-    })
-    return () => { live = false }
-  }, [db, openWork, results, tree])
-
-  const pick = (book: TreeBook | string) => { onPick(book); if (window.matchMedia('(max-width: 760px)').matches) setOpen(false) }
-  const bookFor = (room: string, student: string, material: string | null) => {
-    const mine = tree.books.filter(book => book.class_id === room && book.student_id === student)
-    return mine.find(book => book.material_id === material) ?? mine.find(book => book.material_id === null) ?? mine[0]
-  }
-  const needle = query.trim().toLowerCase()
-  const search = (count: number) => count > 6 && <input className="practice-search" type="search" value={query} onChange={e => setQuery(e.target.value)}
-    placeholder={t('Cari nama murid', 'Find a student')} aria-label={t('Cari nama murid', 'Find a student')}/>
-  const toggle = (level: string, opened: boolean, icon: ReactNode, label: string, onClick: () => void, count?: number, title?: string) =>
-    <button className="practice-toggle" data-level={level} aria-expanded={opened} onClick={onClick} title={title} data-empty={count === 0 || undefined}>
+  const narrow = () => window.matchMedia('(max-width: 760px)').matches
+  const toggle = (level: string, opened: boolean, icon: ReactNode, label: string, onClick: () => void, count?: number) =>
+    <button className="practice-toggle" data-level={level} aria-expanded={opened} onClick={onClick} data-empty={count === 0 || undefined}>
       <span className="practice-chevron">{opened ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}</span>
       <span className="practice-icon">{icon}</span>
       <span className="practice-name">{label}</span>
       {count !== undefined && <span className="practice-count">{count}</span>}</button>
 
   return <div className="nav-group practice-menu">
-    <button className="nav-core" aria-expanded={open} data-active={tree.books.some(book => book.id === currentId) || undefined}
+    <button className="nav-core" aria-expanded={open} data-active={Boolean(view) || undefined}
       onClick={() => setOpen(!open)}><BookOpen size={18}/>{t('Ruang praktik', 'Practice rooms')}<ChevronDown className="nav-chevron" size={16}/></button>
     {open && <div className="nav-sub">
       {tree.schools.map(school => {
         const schoolOpen = shownSchool === school.id
         const rooms = tree.classes.filter(room => room.school_id === school.id)
         return <div key={school.id} className="practice-school">
-          {toggle('school', schoolOpen, <School size={15}/>, school.name, () => { setOpenSchool(schoolOpen ? '' : school.id); setQuery('') }, rooms.length)}
+          {toggle('school', schoolOpen, <School size={15}/>, school.name, () => setOpenSchool(schoolOpen ? '' : school.id), rooms.length)}
           {schoolOpen && <div className="practice-children">{rooms.map(room => {
             const classOpen = shownClass === room.id
             const pupils = tree.students.filter(s => s.class_id === room.id)
-            const works = tree.assignments.filter(w => w.class_id === room.id)
-            // Guru dan admin melihat semua mata pelajaran yang diketik guru untuk kelas ini (juga yang belum ada tugasnya); murid hanya yang ada tugasnya.
-            const curriculum = room.staff ? room.subjects ?? [] : []
-            const used = [...new Set(works.map(w => w.subject ?? noSubjectKey))]
-            const subjects = [...curriculum, ...used.filter(x => x !== noSubjectKey && !curriculum.includes(x)).sort((a, b) => a.localeCompare(b)),
-              ...(used.includes(noSubjectKey) ? [noSubjectKey] : [])]
-            const booksKey = room.id + ':buku'
+            const subjects = classSubjects(tree, room.id)
+            // Murid tetap bisa membuka bukunya sendiri dari sini; daftar buku murid untuk guru tidak ditampilkan lagi.
+            const mine = room.staff ? [] : tree.books.filter(book => book.class_id === room.id)
+            const booksOpen = openBooks === room.id
             return <div key={room.id} className="practice-class">
-              {toggle('class', classOpen, <Users size={14}/>, room.name, () => { setOpenSchool(school.id); setOpenClass(classOpen ? '' : room.id); setQuery('') },
+              {toggle('class', classOpen, <Users size={14}/>, room.name, () => { setOpenSchool(school.id); setOpenClass(classOpen ? '' : room.id) },
                 room.staff ? pupils.length : undefined)}
               {classOpen && <div className="practice-children">
                 {subjects.length === 0 && <p className="practice-note">{room.staff
                   ? t('Belum ada mata pelajaran. Tambahkan di Sekolah dan kelas > Ubah kelas.', 'No subjects yet. Add them under Schools and classes > Edit class.')
                   : t('Belum ada tugas di kelas ini.', 'No assignments in this class yet.')}</p>}
                 {subjects.map(subject => {
-                  const key = room.id + ':' + subject
-                  const subjectOpen = openSubject === key
-                  const inSubject = works.filter(w => (w.subject ?? noSubjectKey) === subject)
-                  return <div key={key} className="practice-subject">
-                    {toggle('subject', subjectOpen, <BookMarked size={14}/>, subject === noSubjectKey ? t(...noSubject) : subject, () => { setOpenSubject(subjectOpen ? '' : key); setOpenWork('') },
-                      inSubject.length, subject === noSubjectKey ? undefined : subject)}
-                    {subjectOpen && inSubject.length === 0 && <p className="practice-note practice-empty">{t('Belum ada tugas untuk mata pelajaran ini.', 'No assignments for this subject yet.')}</p>}
-                    {subjectOpen && inSubject.length > 0 && <ul className="practice-children practice-works">{inSubject.map(work => {
-                      const workOpen = openWork === work.id
-                      const label = <><span className="practice-kind" data-mode={work.mode}>{t(...(modeNames[work.mode] ?? [work.mode, work.mode]))}</span>
-                        <span className="practice-name">{work.title}{work.status === 'draft' ? ` (${t('draf', 'draft')})` : ''}</span></>
-                      if (!room.staff) {
-                        const mine = tree.books.find(book => book.class_id === room.id && book.material_id === work.material_id) ?? tree.books.find(book => book.class_id === room.id)
-                        return <li key={work.id}><button className="practice-work" onClick={() => onOpenWork(mine?.id ?? null)}>{label}</button></li>
-                      }
-                      const list = (results[work.id] ?? []).filter(r => !needle || r.display_name.toLowerCase().includes(needle))
-                      const done = (results[work.id] ?? []).filter(r => r.status === 'submitted').length
-                      return <li key={work.id}>
-                        <button className="practice-work" aria-expanded={workOpen} onClick={() => { setOpenWork(workOpen ? '' : work.id); setQuery('') }}>{label}</button>
-                        {workOpen && <div className="practice-panel">
-                          {results[work.id] ? <p className="practice-note">{done} {t('dari', 'of')} {results[work.id].length} {t('murid sudah mengumpulkan', 'students submitted')}</p>
-                            : <p className="practice-note">{t('Memuat…', 'Loading…')}</p>}
-                          {gradable.includes(room.id) && <button className="practice-link" onClick={() => onOpenWork(bookFor(room.id, results[work.id]?.[0]?.student_id ?? '', work.material_id)?.id ?? null)}>
-                            {t('Buka di Tugas dan penilaian', 'Open in Assignments and grading')}</button>}
-                          {search(results[work.id]?.length ?? 0)}
-                          <div className="practice-students">{list.map(r => {
-                            const book = bookFor(room.id, r.student_id, work.material_id)
-                            return <button key={r.student_id} aria-current={book && book.id === currentId ? 'page' : undefined} disabled={!book}
-                              title={book?.name} onClick={() => book && pick(book)}>
-                              <span className="practice-name">{r.display_name}</span>
-                              {r.status === 'submitted' ? <span className="practice-grade"><CheckCircle2 size={13}/>{r.final_grade !== null ? Number(r.final_grade) : ''}</span>
-                                : <span className="practice-missing">{r.status === 'draft' ? t('dikerjakan', 'in progress') : t('belum', 'not yet')}</span>}
-                            </button>
-                          })}</div>
-                        </div>}
-                      </li>
-                    })}</ul>}
-                  </div>
+                  const active = view?.classId === room.id && view.subject === subject
+                  const count = worksIn(tree, room.id, subject).length
+                  return <button key={subject} className="practice-toggle practice-leaf" data-level="subject" aria-current={active ? 'page' : undefined}
+                    data-empty={count === 0 || undefined} title={subjectLabel(subject, t)}
+                    onClick={() => { onOpenSubject({ classId: room.id, subject }); if (narrow()) setOpen(false) }}>
+                    <span className="practice-icon"><BookMarked size={14}/></span>
+                    <span className="practice-name">{subjectLabel(subject, t)}</span>
+                    <span className="practice-count">{count}</span></button>
                 })}
-                {(() => {
-                  const booksOpen = openSubject === booksKey
-                  const mine = tree.books.filter(book => book.class_id === room.id)
-                  if (!mine.length) return null
-                  const listed = room.staff
-                    ? pupils.filter(p => !needle || p.name.toLowerCase().includes(needle)).map(p => ({ key: p.user_id, name: p.name, book: bookFor(room.id, p.user_id, null) }))
-                    : mine.map(book => ({ key: book.id, name: book.name, book }))
-                  return <div className="practice-subject">
-                    {toggle('books', booksOpen, <Library size={14}/>, room.staff ? t('Buku murid', 'Student books') : t('Buku saya', 'My books'),
-                      () => { setOpenSubject(booksOpen ? '' : booksKey); setOpenWork(''); setQuery('') }, room.staff ? pupils.length : mine.length)}
-                    {booksOpen && <div className="practice-panel">
-                      {room.staff && search(pupils.length)}
-                      <div className="practice-students">{listed.map(({ key, name, book }) =>
-                        <button key={key} disabled={!book} aria-current={book && book.id === currentId ? 'page' : undefined} title={book?.name}
-                          onClick={() => book && pick(book)}><span className="practice-name">{name}</span></button>)}</div>
-                    </div>}
-                  </div>
-                })()}
+                {mine.length > 0 && <div className="practice-subject">
+                  {toggle('books', booksOpen, <Library size={14}/>, t('Buku saya', 'My books'), () => setOpenBooks(booksOpen ? '' : room.id), mine.length)}
+                  {booksOpen && <div className="practice-panel"><div className="practice-students">{mine.map(book =>
+                    <button key={book.id} aria-current={book.id === currentId ? 'page' : undefined} onClick={() => { onPick(book); if (narrow()) setOpen(false) }}>
+                      <span className="practice-name">{book.name}</span></button>)}</div></div>}
+                </div>}
               </div>}
             </div>
           })}</div>}
         </div>
       })}
     </div>}
+  </div>
+}
+
+// Isi satu mata pelajaran di panel kanan: tugas-tugasnya, dan untuk guru/admin/owner status pengumpulan tiap murid.
+export function SubjectPage({ tree, view, currentId, gradable, onPick, onOpenWork, onNewTask }: {
+  tree: PracticeTree; view: PracticeView; currentId: string; gradable: string[]
+  onPick: (book: TreeBook) => void; onOpenWork: (bookId: string | null) => void; onNewTask: () => void
+}) {
+  const db = supabase!
+  const t = useT()
+  const room = tree.classes.find(r => r.id === view.classId)
+  const school = tree.schools.find(s => s.id === room?.school_id)
+  const works = worksIn(tree, view.classId, view.subject)
+  const [results, setResults] = useState<Record<string, Result[]>>({})
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    if (!room?.staff) return
+    let live = true
+    for (const work of works) if (!results[work.id])
+      void db.rpc('kas_practice_task', { target: work.id }).then(r => { if (live && !r.error) setResults(all => ({ ...all, [work.id]: r.data as Result[] })) })
+    return () => { live = false }
+  }, [db, view.classId, view.subject, tree]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!room) return <p className="muted">{t('Kelas tidak ditemukan.', 'Class not found.')}</p>
+  const needle = query.trim().toLowerCase()
+  const pupils = tree.students.filter(s => s.class_id === room.id).length
+  return <div className="stack subject-page">
+    <section className="panel subject-head">
+      <div><p className="muted">{school?.name} · {room.name}{room.academic_year ? ` · ${room.academic_year}` : ''}</p>
+        <p className="muted">{works.length} {t('tugas', works.length === 1 ? 'assignment' : 'assignments')}{room.staff ? ` · ${pupils} ${t('murid', 'students')}` : ''}</p></div>
+      {room.staff && gradable.includes(room.id) && <button className="primary" onClick={onNewTask}><PenLine size={16}/>{t('Buat tugas', 'New assignment')}</button>}
+    </section>
+    {works.length === 0 && <section className="panel"><p className="muted">{t('Belum ada tugas untuk mata pelajaran ini.', 'No assignments for this subject yet.')}
+      {room.staff && ' ' + t('Buat tugas baru, atau pilih mata pelajaran ini di bawah judul tugas yang sudah ada di Tugas dan penilaian.',
+        'Create one, or pick this subject under an existing assignment in Assignments and grading.')}</p></section>}
+    {room.staff && pupils > 6 && works.length > 0 && <input className="subject-search" type="search" value={query} onChange={e => setQuery(e.target.value)}
+      placeholder={t('Cari nama murid', 'Find a student')} aria-label={t('Cari nama murid', 'Find a student')}/>}
+    {works.map(work => {
+      const kind = <span className="practice-kind" data-mode={work.mode}>{t(...(modeNames[work.mode] ?? [work.mode, work.mode]))}</span>
+      if (!room.staff) {
+        const mine = tree.books.find(book => book.class_id === room.id && book.material_id === work.material_id) ?? tree.books.find(book => book.class_id === room.id)
+        return <section key={work.id} className="panel subject-work">
+          <div className="subject-work-head">{kind}<h3>{work.title}</h3>
+            <button className="primary" onClick={() => onOpenWork(mine?.id ?? null)}>{t('Kerjakan', 'Open')}</button></div>
+        </section>
+      }
+      const all = results[work.id]
+      const done = (all ?? []).filter(r => r.status === 'submitted').length
+      const list = (all ?? []).filter(r => !needle || r.display_name.toLowerCase().includes(needle))
+      return <section key={work.id} className="panel subject-work">
+        <div className="subject-work-head">{kind}<h3>{work.title}{work.status === 'draft' ? ` (${t('draf', 'draft')})` : ''}</h3>
+          {gradable.includes(room.id) && <button className="secondary" onClick={() => onOpenWork(bookFor(tree, room.id, all?.[0]?.student_id ?? '', work.material_id)?.id ?? null)}>
+            {t('Nilai di Tugas dan penilaian', 'Grade in Assignments')}</button>}</div>
+        <p className="muted">{all ? `${done} ${t('dari', 'of')} ${all.length} ${t('murid sudah mengumpulkan', 'students submitted')}` : t('Memuat…', 'Loading…')}</p>
+        {list.length > 0 && <div className="subject-students">{list.map(r => {
+          const book = bookFor(tree, room.id, r.student_id, work.material_id)
+          return <button key={r.student_id} className="subject-student" disabled={!book} title={book?.name}
+            aria-current={book && book.id === currentId ? 'page' : undefined} onClick={() => book && onPick(book)}>
+            <span className="practice-name">{r.display_name}</span>
+            {r.status === 'submitted' ? <span className="subject-grade"><CheckCircle2 size={14}/>{r.final_grade !== null ? Number(r.final_grade) : t('terkumpul', 'submitted')}</span>
+              : <span className="subject-missing">{r.status === 'draft' ? t('dikerjakan', 'in progress') : t('belum', 'not yet')}</span>}
+          </button>
+        })}</div>}
+      </section>
+    })}
   </div>
 }
