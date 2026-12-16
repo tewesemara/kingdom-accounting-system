@@ -43,7 +43,7 @@ const links = [
 ] as const
 // Panel kiri: 8 menu inti; menu dengan submenu terbuka ke bawah saat diklik.
 const groups: Record<string, [string, string, LucideIcon]> = {
-  main: ['Beranda', 'Home', LayoutDashboard], education: ['Kelas', 'Classroom', GraduationCap], accounts: ['Akuntansi', 'Accounting', BookOpen],
+  main: ['Beranda', 'Home', LayoutDashboard], education: ['Pengelolaan kelas dan tugas', 'Classes and assignments', GraduationCap], accounts: ['Akuntansi', 'Accounting', BookOpen],
   trading: ['Dagang', 'Trading', Package], cash: ['Kas dan bank', 'Cash and bank', Banknote], special: ['Akuntansi khusus', 'Specialised', Factory],
   reports: ['Laporan', 'Reports', FileChartColumn], settings: ['Pengaturan', 'Settings', Settings],
 }
@@ -389,6 +389,9 @@ export function Workspace({ user }: { user: string }) {
         {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
       </select></Field>}
       <nav aria-label={t('Ruang kerja','Workspace')}>
+        {/* Beranda selalu paling atas, di atas Ruang praktik. */}
+        <button className="nav-core" aria-current={section === 'home' ? 'page' : undefined}
+          onClick={() => setSection('home')}><LayoutDashboard size={18}/>{t('Beranda', 'Home')}</button>
         {showTree && tree && <PracticeMenu tree={tree} currentId={currentId} view={section === 'practice' ? practiceView : null}
           onPick={pickBook} onOpenSubject={next => { setPracticeView(next); setSection('practice'); void reloadTree() }}/>}
         {Object.keys(groups).map(group => {
@@ -396,8 +399,7 @@ export function Workspace({ user }: { user: string }) {
           if (!items.length) return null
           const [labelId, labelEn, GroupIcon] = groups[group]
           const active = items.some(link => link[0] === section)
-          if (group === 'main') return <button key={group} className="nav-core" aria-current={section === 'home' ? 'page' : undefined}
-            onClick={() => setSection('home')}><GroupIcon size={18}/>{t(labelId, labelEn)}</button>
+          if (group === 'main') return null
           const expanded = (openGroup ?? activeGroup) === group
           return <div key={group} className="nav-group">
             <button className="nav-core" aria-expanded={expanded} data-active={active || undefined}
