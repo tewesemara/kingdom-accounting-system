@@ -244,6 +244,16 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
     let live = true
     void (async () => {
       try {
+        // Materi dari naskah menyimpan daftar akunnya sendiri, jadi tetap tersedia walau kelas belum punya murid.
+        if (material) {
+          const own = unwrap(await db.from('class_materials').select('accounts,fiscal_year').eq('id', material).limit(1)) as { accounts: { code: string; name: string; kind: string; normal: 'debit' | 'credit' }[] | null; fiscal_year: number }[]
+          if (own[0]?.accounts?.length) {
+            if (!live) return
+            setAccounts(own[0].accounts.map(a => ({ code: a.code, name: a.name, name_en: a.name, kind: a.kind, normal_balance: a.normal })))
+            setYear(own[0].fiscal_year)
+            return
+          }
+        }
         const base = db.from('companies').select('id').eq('practice_class', classroom)
         const practice = unwrap(await (material ? base.eq('practice_material', material) : base.is('practice_material', null)).limit(1))
         const [coa, years] = practice.length ? await Promise.all([
@@ -281,7 +291,8 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
     {!accounts.length && isAccountingSubject(subject) && <Notice>{t('Daftarkan minimal satu siswa ke kelas ini agar daftar akun perusahaan latihan bisa dipakai untuk kunci jurnal. Sementara itu, ketik kode akun secara manual (contoh 1-1100).',
       'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
     <QuestionTools accounts={accounts} year={year} first={drafts.filter(d => d.prompt.trim()).length + 1}
-      room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes} subject={subject}
+      room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes} subject={subject} classroom={classroom}
+      onMaterial={made => { setMaterials(list => [...list, { id: made.id, title: made.title }]); setAccounts(made.accounts); setYear(made.year); setMaterial(made.id) }}
       onAdd={(items, meta) => {
         setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...items.map(fromPayload)].slice(0, 100))
         // Soal dari AI juga mengisi judul dan petunjuk siswa (menimpa bila guru mencentang pilihannya, selain itu hanya bila masih kosong).

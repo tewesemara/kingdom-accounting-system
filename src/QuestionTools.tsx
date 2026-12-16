@@ -5,6 +5,8 @@ import { BookOpen, Camera, FileDown, Receipt, Sparkles, Upload, X } from 'lucide
 import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
+import { cleanAccountMap, cleanDocAccounts, cleanOpening, recodeItems, type DocAccount, type DocOpening } from './docAccounts'
+import { reportPrompts } from './ReportQuestion'
 import { checkItems, parseCsv, readDocxText, readXlsx, rowsToItems, templateHeader, templateRows } from './questionImport'
 
 const companyTypes = ['Perusahaan jasa', 'Perusahaan dagang', 'Perusahaan manufaktur', 'Instansi pemerintah (SAP)', 'Koperasi simpan pinjam']
@@ -83,9 +85,25 @@ export async function cropNota(jpegBase64: string, box: unknown): Promise<Blob> 
   return await new Promise<Blob>(resolve => canvas.toBlob(out => resolve(out ?? whole), 'image/jpeg', 0.88))
 }
 
-export function QuestionTools({ accounts, year, room, first, mode, minutes, subject, onAdd }: {
+// Naskah yang punya daftar akun dan neraca saldo sendiri menunggu pilihan guru sebelum soalnya dimasukkan.
+type DocSetup = { items: unknown[]; meta?: AssignmentMeta; notes: string[]; note?: string; accounts: DocAccount[]; opening: DocOpening | null
+  map: Map<string, string>; template: 'service' | 'trading' | 'manufacturing'; title: string; company: string; addName: boolean; withReport: boolean }
+const rupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID')
+const monthEnd = (date: string) => { const [y, m] = date.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) }
+const materialErrors: Record<string, [string, string]> = {
+  too_many_materials: ['Kelas ini sudah punya 20 materi, batas maksimal.', 'This class already has 20 materials.'],
+  unbalanced: ['Neraca saldo naskah tidak seimbang. Pilih "Tanpa saldo awal" atau periksa naskahnya.', 'The trial balance does not balance.'],
+  invalid_opening: ['Neraca saldo naskah tidak bisa dipakai (akun atau tanggalnya tidak cocok).', 'The trial balance could not be used.'],
+  duplicate_account: ['Ada kode akun ganda di daftar akun naskah.', 'The chart of accounts has duplicate codes.'],
+  invalid_accounts: ['Daftar akun naskah tidak bisa dipakai.', 'The chart of accounts could not be used.'],
+  not_allowed: ['Hanya guru kelas ini yang bisa menambah materi.', 'Only this class teacher can add materials.'],
+}
+
+export function QuestionTools({ accounts, year, room, first, mode, minutes, subject, classroom, onAdd, onMaterial }: {
   accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string; subject?: string | null
+  classroom?: string
   onAdd: (items: PackageItem[], meta?: AssignmentMeta) => void
+  onMaterial?: (material: { id: string; title: string; accounts: Account[]; year: number }) => void
 }) {
   const t = useT()
   const [open, setOpen] = useState<'' | 'ai' | 'file'>('')
@@ -106,6 +124,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean; note?: string } | null>(null)
+  const [setup, setSetup] = useState<DocSetup | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const notaInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
@@ -113,10 +132,10 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
   const codes = postable.map(a => a.code)
 
-  const finish = (raw: unknown, meta?: AssignmentMeta, extra: string[] = [], note?: string) => {
-    const { items, problems } = checkItems(raw, { accounts: codes, date: `${year}-01-01`, numberFrom: first })
+  const finish = (raw: unknown, meta?: AssignmentMeta, extra: string[] = [], note?: string, known = codes, added: PackageItem[] = []) => {
+    const { items, problems } = checkItems(raw, { accounts: known, date: `${year}-01-01`, numberFrom: first })
     problems.unshift(...extra)
-    const kept = items.slice(0, Math.max(room, 0))
+    const kept = [...items, ...added].slice(0, Math.max(room, 0))
     if (kept.length < items.length) problems.push(t(`${items.length - kept.length} soal tidak dimasukkan karena batas 100 soal per tugas.`, `${items.length - kept.length} questions skipped (100 per assignment limit).`))
     if (!kept.length) throw new Error(t('Tidak ada soal yang terbaca. Periksa berkas atau coba lagi.', 'No questions found. Check the file or try again.'))
     onAdd(kept, meta)
@@ -131,8 +150,10 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     if (failure && 'context' in failure && failure.context instanceof Response) {
       try { code = ((await failure.context.json()) as { error?: string }).error ?? code } catch { /* biarkan */ }
     }
-    const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string } | null
-    if (reply?.items) return { items: reply.items, companyType: reply.company_type ?? '', meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
+    const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string; company_name?: string
+      doc_accounts?: unknown[]; opening?: unknown; account_map?: unknown[] } | null
+    if (reply?.items) return { items: reply.items, companyType: reply.company_type ?? '', companyName: reply.company_name ?? '',
+      docAccounts: reply.doc_accounts ?? [], opening: reply.opening ?? null, accountMap: reply.account_map ?? [], meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
     throw new Error(code === 'busy' ? t('Batas pemakaian AI gratis tercapai (10 kali per jam, 30 kali per hari per guru). Coba lagi nanti.', 'Free AI limit reached (10 per hour, 30 per day per teacher). Try again later.')
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
@@ -141,7 +162,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   }
 
   async function run(label: string, work: () => Promise<void>) {
-    setBusy(label); setError(''); setReport(null)
+    setBusy(label); setError(''); setReport(null); setSetup(null)
     try { await work() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     setBusy('')
   }
@@ -189,8 +210,8 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   // ketentuan dari bagian pertama untuk PDF hasil scan) agar jenis perusahaan dan ketentuan soal tetap dipakai.
   // Bila satu bagian gagal (mis. batas AI tercapai), soal dari bagian sebelumnya tetap dimasukkan.
   async function extractParts(parts: ({ text: string } | { pages: [number, number] })[], scanned: boolean, total = 0, file?: File) {
-    const collected: unknown[] = [], notes: string[] = []
-    let meta: AssignmentMeta | undefined, companyType = '', context = ''
+    const collected: unknown[] = [], notes: string[] = [], mapping: unknown[] = []
+    let meta: AssignmentMeta | undefined, companyType = '', companyName = '', context = '', docAccounts: unknown[] = [], opening: unknown = null
     for (let n = 0; n < parts.length; n++) {
       const part = parts[n]
       if (parts.length > 1) setBusy('pages' in part
@@ -206,6 +227,10 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         if (n > 0 && context) body.context = context
         const result = await callAi(body)
         collected.push(...result.items)
+        mapping.push(...result.accountMap)
+        if (!docAccounts.length && result.docAccounts.length) docAccounts = result.docAccounts
+        if (!opening && result.opening) opening = result.opening
+        if (!companyName) companyName = result.companyName
         if (n === 0) {
           meta = result.meta; companyType = result.companyType
           const first = parts[0]
@@ -219,8 +244,45 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         break
       }
     }
-    finish(collected, meta, notes, companyType ? t(`Jenis perusahaan terbaca dari berkas: ${companyType}.`, `Company type read from the file: ${companyType}.`) : undefined)
+    const note = companyType ? t(`Jenis perusahaan terbaca dari berkas: ${companyType}.`, `Company type read from the file: ${companyType}.`) : undefined
+    const list = accounting ? cleanDocAccounts(docAccounts) : []
+    if (list.length < 5) { finish(collected, meta, notes, note); return }
+    // Naskah punya daftar akun sendiri: guru memilih membuat materi baru dari naskah atau memakai daftar akun yang sekarang.
+    const type = /dagang/i.test(companyType) ? 'trading' : /manufaktur/i.test(companyType) ? 'manufacturing' : 'service'
+    const open = cleanOpening(opening, list, year)
+    const name = companyName.trim().slice(0, 100)
+    setSetup({ items: collected, meta, notes, note, accounts: list, opening: open, map: cleanAccountMap(mapping, codes), template: type,
+      title: (name || t('Materi dari naskah', 'Material from document')).slice(0, 80), company: name, addName: true, withReport: !!open })
   }
+
+  // Materi baru dari naskah: daftar akun naskah dipasang di perusahaan latihan setiap murid beserta jurnal saldo awal dari neraca saldonya.
+  const useDocument = (doc: DocSetup) => run(t('Membuat materi dari naskah…', 'Creating the material…'), async () => {
+    if (!classroom || !onMaterial) throw new Error(t('Simpan tugas di kelas dulu.', 'Save the assignment in a class first.'))
+    const opening = doc.opening && doc.opening.debit === doc.opening.credit ? { date: doc.opening.date, label: doc.opening.label, lines: doc.opening.lines } : null
+    const { data, error: failure } = await supabase!.rpc('kas_material_from_document', {
+      classroom, material_title: doc.title.trim().slice(0, 80) || t('Materi dari naskah', 'Material from document'), account_template: doc.template,
+      fiscal_year: year, company_name: doc.company.trim(), add_student_name: doc.addName, accounts: doc.accounts, opening })
+    if (failure) {
+      const known = Object.keys(materialErrors).find(k => failure.message.includes(k))
+      throw new Error(known ? t(...materialErrors[known]) : failure.message)
+    }
+    const list: Account[] = doc.accounts.map(a => ({ code: a.code, name: a.name, name_en: a.name, kind: a.kind, normal_balance: a.normal }))
+    onMaterial({ id: data as string, title: doc.title.trim(), accounts: list, year })
+    const dates = (doc.items as { tx_date?: unknown }[]).map(i => String(i?.tx_date ?? '')).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
+    const last = dates[dates.length - 1] ?? doc.opening?.date ?? `${year}-12-31`
+    const extra: PackageItem[] = doc.withReport ? [{ kind: 'report', prompt: reportPrompts.worksheet, points: '20', cp_element: 'F2', answer: {},
+      report: { type: 'worksheet', source: 'student', from: `${year}-01-01`, to: monthEnd(last), show_trial: true } }] : []
+    const extraNote = [doc.note, opening
+      ? t(`Materi "${doc.title.trim()}" dibuat: ${doc.accounts.length} akun naskah dan saldo awal ${doc.opening!.label || doc.opening!.date} sudah ada di perusahaan latihan setiap murid. Tugas ini memakai materi tersebut.`,
+        `Material created with ${doc.accounts.length} accounts and the opening balance.`)
+      : t(`Materi "${doc.title.trim()}" dibuat dengan ${doc.accounts.length} akun naskah. Tugas ini memakai materi tersebut.`, `Material created with ${doc.accounts.length} accounts.`)].filter(Boolean).join(' ')
+    finish(recodeItems(doc.items), doc.meta, doc.notes, extraNote, doc.accounts.map(a => a.code), extra)
+  })
+
+  // Tetap memakai daftar akun perusahaan latihan yang sekarang: kode naskah diganti ke padanannya.
+  const useCurrent = (doc: DocSetup) => run(t('Memasukkan soal…', 'Adding questions…'), async () => {
+    finish(recodeItems(doc.items, doc.map), doc.meta, doc.notes, doc.note)
+  })
 
   const importFile = (file: File) => run(t('Membaca berkas…', 'Reading file…'), async () => {
     const name = file.name.toLowerCase()
@@ -394,6 +456,36 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
             <span className="muted">{t(`${queue.length} halaman/foto dalam antrean. Yang bergaris biru diproses berikutnya.`, `${queue.length} receipts queued.`)}</span>
           </div></>}
       </div>}
+    </div>}
+    {setup && <div className="notice doc-setup stack">
+      <strong>{t('Naskah ini punya daftar akun dan neraca saldo sendiri.', 'This document has its own chart of accounts and trial balance.')}</strong>
+      <p>{t(`${setup.items.length} soal terbaca, ${setup.accounts.length} akun`, `${setup.items.length} questions, ${setup.accounts.length} accounts`)}
+        {setup.opening ? t(`, dan ${setup.opening.label || 'neraca saldo'} (debit ${rupiah(setup.opening.debit)}, kredit ${rupiah(setup.opening.credit)}${setup.opening.debit === setup.opening.credit ? ', seimbang' : ', TIDAK seimbang'}).`,
+          `, and a trial balance (debit ${rupiah(setup.opening.debit)}, credit ${rupiah(setup.opening.credit)}).`) : t('. Neraca saldo tidak terbaca.', '. No trial balance was found.')}</p>
+      <div className="doc-choice stack">
+        <strong>{t('Buat materi baru dari naskah (disarankan untuk UKK)', 'Create a new material from the document (recommended)')}</strong>
+        <p className="muted">{t('Setiap murid di kelas ini mendapat perusahaan latihan baru dengan daftar akun persis seperti naskah',
+          'Every student gets a new practice company with the document accounts')}{setup.opening && setup.opening.debit === setup.opening.credit
+          ? t(' dan saldo awal dari neraca saldonya, jadi buku besar dan neraca saldo akhir murid lengkap', ' and its opening balances') : ''}.
+          {t(' Kunci jurnal memakai kode akun naskah, dan tugas ini otomatis memakai materi tersebut.', ' Keys use the document account codes.')}</p>
+        <div className="fields">
+          <Field label={t('Nama materi', 'Material name')}><input maxLength={80} value={setup.title} onChange={e => setSetup({ ...setup, title: e.target.value })}/></Field>
+          <Field label={t('Nama perusahaan', 'Company name')}><input maxLength={100} value={setup.company} onChange={e => setSetup({ ...setup, company: e.target.value })}/></Field>
+        </div>
+        <label className="choice"><input type="checkbox" checked={setup.addName} onChange={e => setSetup({ ...setup, addName: e.target.checked })}/>
+          {t('Tambahkan nama murid di belakang nama perusahaan', 'Add the student name after the company name')}</label>
+        {setup.opening && <label className="choice"><input type="checkbox" checked={setup.withReport} onChange={e => setSetup({ ...setup, withReport: e.target.checked })}/>
+          {t('Tambah soal kertas kerja (neraca saldo akhir periode, dinilai dari buku murid)', 'Add a worksheet question (closing trial balance)')}</label>}
+        <div className="actions"><button type="button" className="primary" disabled={!!busy || !classroom || !onMaterial} onClick={() => void useDocument(setup)}>
+          {t('Buat materi dan masukkan soal', 'Create material and add questions')}</button></div>
+      </div>
+      <div className="doc-choice stack">
+        <strong>{t('Pakai daftar akun perusahaan latihan yang sekarang', 'Keep the current practice company accounts')}</strong>
+        <p className="muted">{t(`Kode akun naskah di kunci diganti ke akun yang artinya sama (${setup.map.size} akun punya padanan). Neraca saldo naskah tidak dipasang.`,
+          `Document codes are replaced by matching accounts (${setup.map.size} matched). The trial balance is not used.`)}</p>
+        <div className="actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => void useCurrent(setup)}>
+          {t('Masukkan soal dengan akun sekarang', 'Add questions with current accounts')}</button></div>
+      </div>
     </div>}
     {busy && <p role="status" className="muted">{busy}</p>}
     {error && <Notice error>{error}</Notice>}

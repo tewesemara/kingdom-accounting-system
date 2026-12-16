@@ -2,6 +2,8 @@
 // - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
 // - mode "extract": baca soal dari foto, halaman PDF hasil scan (Gemini vision), atau teks Word/PDF, lalu susun ulang jadi soal + kunci.
 //   Naskah lengkap (mis. paket UKK) dibaca beserta jenis perusahaan dan ketentuannya; bagian lanjutan menerima "context" dari bagian awal.
+//   Bila naskah punya daftar akun dan neraca saldo sendiri, keduanya ikut dikembalikan (doc_accounts, opening) beserta padanan
+//   kodenya ke daftar akun tujuan (account_map), agar guru bisa membuat materi kelas dengan akun dan saldo awal naskah.
 // - mode "material": buat soal baru HANYA dari isi materi guru (teks PDF/Word atau foto halaman buku).
 // - "subject" = mata pelajaran tugas; "accounting" false = soal umum (pilihan ganda, PG kompleks, isian) tanpa jurnal dan daftar akun.
 // - mode "receipt": baca 1-10 foto/halaman berisi nota; satu halaman bisa memuat beberapa nota. Satu soal jurnal per nota,
@@ -84,6 +86,37 @@ const schema = {
     title: { type: 'STRING' },
     instructions: { type: 'STRING' },
     company_type: { type: 'STRING' },
+    company_name: { type: 'STRING' },
+    doc_accounts: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          code: { type: 'STRING' }, name: { type: 'STRING' },
+          kind: { type: 'STRING', enum: ['asset', 'liability', 'equity', 'revenue', 'cost_of_sales', 'expense', 'other_income', 'other_expense'] },
+          normal: { type: 'STRING', enum: ['debit', 'credit'] },
+        },
+        required: ['code', 'name', 'kind', 'normal'],
+      },
+    },
+    opening: {
+      type: 'OBJECT',
+      properties: {
+        date: { type: 'STRING' }, label: { type: 'STRING' },
+        lines: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: { account_code: { type: 'STRING' }, debit: { type: 'NUMBER' }, credit: { type: 'NUMBER' } },
+            required: ['account_code', 'debit', 'credit'],
+          },
+        },
+      },
+    },
+    account_map: {
+      type: 'ARRAY',
+      items: { type: 'OBJECT', properties: { from: { type: 'STRING' }, to: { type: 'STRING' } }, required: ['from', 'to'] },
+    },
   },
   required: ['title', 'instructions', 'items'],
 }
@@ -196,9 +229,12 @@ Dokumen bisa berupa naskah soal lengkap (misalnya paket Uji Kompetensi): identit
 3. Bagian informasi (identitas, ketentuan, daftar akun, neraca saldo, daftar saldo, kartu persediaan, petunjuk pengerjaan) BUKAN soal. Ringkas bagian itu di "instructions" untuk siswa: nama dan jenis usaha, periode, ketentuan penting (PPN, syarat potongan, denda, metode persediaan, kas kecil), lalu langkah mengerjakan di KAS.
 4. Setiap bukti transaksi (faktur penjualan/pembelian, nota kontan, nota kredit/debit atau retur, bukti kas masuk/keluar, cek, voucher kas kecil, memo) menjadi SATU soal "case", kecuali voucher kas kecil pada sistem imprest. Teks soal wajib memuat semua data yang dibutuhkan siswa karena siswa tidak melihat dokumen aslinya: jenis dan nomor dokumen, tanggal, pihak lawan, barang/jasa (jumlah unit, harga), subtotal, potongan, PPN, ongkos angkut, denda, total, dan faktur yang dilunasi atau diretur. Bila harga pokok dibutuhkan (perpetual), sebutkan harga pokok per unit dari kartu persediaan.
 5. Pola jurnal perusahaan dagang (sesuaikan dengan ketentuan dan nama akun yang ada): penjualan kredit = Piutang (D); Penjualan, PPN Keluaran, Pendapatan angkut (K); ditambah HPP (D) / Persediaan (K) bila perpetual. Retur penjualan = Retur Penjualan (atau Penjualan bila tidak ada akun retur) dan PPN Keluaran (D) / Piutang (K); ditambah Persediaan (D) / HPP (K) bila perpetual. Pelunasan piutang = Kas/Bank dan Potongan Penjualan (dan PPN Keluaran bila potongan mengurangi PPN) (D) / Piutang (K); denda yang diterima = Pendapatan Denda (K). Pembelian kredit = Persediaan (perpetual) atau Pembelian (periodik) dan PPN Masukan (D) / Utang (K). Retur pembelian = Utang (D) / Persediaan atau Retur Pembelian, dan PPN Masukan (K). Pelunasan utang = Utang (D) / Kas/Bank, Potongan Pembelian (atau Persediaan bila perpetual dan tidak ada akun potongan), PPN Masukan bila potongan mengurangi PPN (K); denda yang dibayar = Beban Denda (D).
-6. Kode akun: pakai DAFTAR AKUN perusahaan tujuan di KAS (kode persis, akun detail). Bila dokumen punya daftar akun sendiri dengan kode berbeda, pilih akun tujuan yang artinya sama. Bila daftar akun tujuan kosong, pakai kode akun dari dokumen apa adanya.
+6. Kode akun di kunci jurnal: bila dokumen punya DAFTAR AKUN sendiri, pakai kode akun DOKUMEN (sama dengan "doc_accounts"), lalu isi "account_map" dengan pasangan {from: kode dokumen, to: kode akun yang artinya sama di DAFTAR AKUN tujuan} untuk setiap akun dokumen yang dipakai di kunci atau neraca saldo ("to" kosong bila tidak ada padanan atau daftar tujuan kosong). Bila dokumen tidak punya daftar akun, pakai DAFTAR AKUN tujuan (kode persis, akun detail) dan kosongkan "account_map".
 7. "tx_date" = tanggal dokumen; bila tahunnya berbeda dari tahun buku tujuan, ganti tahunnya menjadi ${year} (tanggal dan bulan tetap). Urutkan soal sesuai tanggal.
-8. Soal pilihan ganda atau isian di dokumen disalin sebagai "choice" atau "short". Bila kunci tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar.`
+8. Soal pilihan ganda atau isian di dokumen disalin sebagai "choice" atau "short". Bila kunci tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar.
+9. Daftar akun dokumen: salin SEMUA akun detail ke "doc_accounts" dengan kode berformat seperti 1-1110 (angka pertama, tanda hubung, sisa angka), nama akun persis, "kind" (asset, liability, equity, revenue, cost_of_sales, expense, other_income, other_expense) dan "normal" (saldo normal). Akun kontra: akumulasi penyusutan dan cadangan kerugian piutang = asset normal credit; potongan dan retur penjualan = revenue normal debit; potongan dan retur pembelian = cost_of_sales normal credit; prive = equity normal debit. Bila kode di daftar akun ganda atau salah ketik, pakai kode dari neraca saldo agar setiap kode unik. Kosongkan bila dokumen tidak memuat daftar akun.
+10. Neraca saldo / saldo awal: bila dokumen memuat neraca saldo atau daftar saldo awal, isi "opening": "date" = tanggal neraca saldo itu (YYYY-MM-DD, tahun diganti ${year}), "label" = judulnya (misalnya "Neraca saldo per 1 Desember"), "lines" = setiap akun yang bersaldo, dengan kode akun DOKUMEN yang ada di "doc_accounts" (bila kode di neraca saldo berbeda format atau berbeda nomor dari daftar akun, cocokkan dengan nama akunnya; bila akunnya belum ada, tambahkan ke "doc_accounts"), debit atau kredit sesuai kolomnya (yang lain 0, angka bulat tanpa titik). Total debit wajib sama dengan total kredit. Neraca saldo awal BUKAN soal. Kosongkan bila tidak ada.
+11. "company_name" = nama perusahaan di dokumen (misalnya "PT Maju Jaya"), atau kosong.`
       : `${accountText}\n\nSalin SEMUA soal yang ada di ${where} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Bagian petunjuk dan ketentuan bukan soal; ringkas di "instructions". Maksimal 40 soal.`
     const head = context ? `${note}\n\nKONTEKS DARI BAGIAN AWAL DOKUMEN YANG SAMA (ketentuan dan informasi; pakai untuk kunci, JANGAN dijadikan soal lagi):\n${context}` : note
     if (pages.length) {
@@ -237,7 +273,11 @@ Aturan soal nota:
     if (last.status === 200 && last.text) {
       try {
         const parsed = JSON.parse(last.text)
-        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60) })
+        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60),
+          company_name: clean(parsed.company_name, 100),
+          doc_accounts: Array.isArray(parsed.doc_accounts) ? parsed.doc_accounts.slice(0, 300) : [],
+          opening: parsed.opening && typeof parsed.opening === 'object' && Array.isArray(parsed.opening.lines) ? { date: clean(parsed.opening.date, 10), label: clean(parsed.opening.label, 120), lines: parsed.opening.lines.slice(0, 300) } : null,
+          account_map: Array.isArray(parsed.account_map) ? parsed.account_map.slice(0, 300) : [] })
       } catch { console.error('json', model, last.text.slice(0, 200)) }
       continue
     }

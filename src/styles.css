@@ -849,6 +849,9 @@ body:has(.owner-main){background:radial-gradient(ellipse 60% 220px at 50% 0%,#cf
 .question-tools .notice ul{margin:.4rem 0 0 1.1rem;padding:0}
 .question-tools .notice li{margin:.15rem 0}
 .question-tools .import-report{display:block;line-height:1.5}
+.question-tools .doc-setup{display:flex;flex-direction:column;align-items:stretch;line-height:1.5}
+.question-tools .doc-setup p{margin:0}
+.question-tools .doc-choice{background:#fff;border:1px solid #cfe3d6;border-radius:8px;padding:.8rem;color:#1d2b24}
 .question-tools .nota-import{border-top:1px dashed #b9dcf5;padding-top:.75rem;margin-top:.25rem}
 .nota-image{margin:.25rem 0;display:flex;flex-direction:column;gap:.3rem}
 .nota-image img{max-width:min(100%,520px);max-height:420px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(11,58,120,.08)}
