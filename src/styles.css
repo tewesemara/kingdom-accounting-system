@@ -1020,3 +1020,30 @@ fieldset.question,.report-group{min-width:0}
 .material-pick { border: 1px dashed var(--border); border-radius: 10px; padding: .75rem; }
 .material-chosen { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .material-chosen span { min-width: 0; overflow-wrap: anywhere; }
+/* Tanya guru AI */
+.tutor h3,.tutor summary{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.tutor>summary{cursor:pointer;list-style:none}
+.tutor>summary::-webkit-details-marker{display:none}
+.tutor[open]>summary{margin-bottom:.8rem}
+.tutor h4{margin:.4rem 0 0}
+.tutor-state{font-size:.75rem;font-weight:700;padding:.1rem .55rem;border-radius:999px;background:#eef1f5;color:#4a5568}
+.tutor-state[data-on]{background:#e3f5ea;color:#1d6b3a}
+.tutor-log{max-height:420px;border:1px solid var(--border);border-radius:12px}
+.tutor-turn{display:flex;flex-direction:column;gap:.5rem}
+.tutor-form{display:flex;gap:.5rem;align-items:flex-end;margin-top:.6rem}
+.tutor-form textarea{flex:1;resize:vertical;min-height:52px}
+.tutor-form button{height:44px;min-width:44px}
+.tutor-left{margin:.35rem 0 0;font-size:.82rem}
+.tutor-switch{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap}
+.tutor-switch input{max-width:120px}
+.tutor-materials{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem}
+.tutor-materials li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.5rem .7rem;border:1px solid var(--border);border-radius:10px;background:#fff}
+.tutor-add{display:flex;flex-direction:column;gap:.6rem;padding:.8rem;border:1px dashed var(--border);border-radius:12px}
+.tutor-trial>summary{cursor:pointer;font-weight:700;color:var(--blue)}
+.tutor-log-list{display:flex;flex-direction:column;gap:.35rem}
+.tutor-qa{border:1px solid var(--border);border-radius:10px;background:#fff;padding:.5rem .7rem}
+.tutor-qa>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:.2rem .5rem;align-items:baseline}
+.tutor-who{font-weight:700}
+.tutor-q{flex-basis:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.tutor-a{margin:.5rem 0 0;padding:.6rem .7rem;border-radius:8px;background:#f6fafd;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.tutor-materials .link-button{display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap}

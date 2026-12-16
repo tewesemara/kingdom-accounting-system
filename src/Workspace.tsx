@@ -14,7 +14,7 @@ import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { ClassMaterials } from './ClassMaterials'
 import { ClassRoster } from './ClassRoster'
-import { PracticeMenu, SubjectPage, subjectLabel, type PracticeTree, type PracticeView, type TreeBook } from './PracticeMenu'
+import { PracticeMenu, SubjectPage, fetchTree, subjectLabel, type PracticeTree, type PracticeView, type TreeBook } from './PracticeMenu'
 // Asisten chat Claude (src/AssistantChat.tsx) dinonaktifkan sementara; diganti FAQ gratis.
 import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
@@ -275,7 +275,7 @@ export function Workspace({ user }: { user: string }) {
   const [section, setSection] = useState<Section>(opened ? 'journal' : 'home')
   const [practiceView, setPracticeView] = useState<PracticeView | null>(null)
   // Isi mata pelajaran dibaca ulang setiap kali dibuka, agar tugas yang baru dipindah mata pelajarannya langsung terlihat.
-  const reloadTree = async () => { const r = await db.rpc('kas_practice_tree'); if (!r.error) setTree(r.data as PracticeTree) }
+  const reloadTree = async () => { const r = await fetchTree(); if (!r.error && r.data) setTree(r.data) }
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [selected, setSelected] = useState(opened ?? '')
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -330,7 +330,7 @@ export function Workspace({ user }: { user: string }) {
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
           db.from('schools').select('id,name,organization_id,join_code').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year,subjects').order('name'),
           db.from('organizations').select('id'),
-          db.rpc('kas_practice_tree'),
+          fetchTree(),
         ])
         if (!live) return
         const personData = unwrap(person) as Profile

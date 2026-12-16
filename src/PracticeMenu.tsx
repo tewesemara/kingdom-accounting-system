@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { supabase } from './data'
 import { noSubject } from './subjects'
 import { useT } from './ui'
+import { TutorPanel } from './Tutor'
 
 // Menu "Ruang praktik": Sekolah > Kelas > Mata pelajaran. Klik mata pelajaran membuka isinya (tugas dan murid) di panel kanan.
 // Isinya dari kas_practice_tree, yang sudah menyaring sesuai peran (owner semua sekolah, admin sekolahnya,
@@ -14,7 +15,7 @@ export type TreeBook = { id: string; name: string; organization_id: string; temp
 type TreeClass = { id: string; school_id: string; name: string; grade: string | null; academic_year: string | null; staff: boolean; subjects?: string[] }
 type TreeWork = { id: string; class_id: string; title: string; mode: string; status: string; subject: string | null; material_id: string | null }
 export type PracticeTree = { schools: { id: string; name: string }[]; classes: TreeClass[]; assignments: TreeWork[]; books: TreeBook[]
-  students: { class_id: string; user_id: string; name: string }[] }
+  students: { class_id: string; user_id: string; name: string }[]; tutors?: { class_id: string; subject: string }[] }
 type Result = { student_id: string; display_name: string; status: string; final_grade: string | null }
 
 const modeNames: Record<string, [string, string]> = { practice: ['Latihan', 'Practice'], task: ['Tugas', 'Assignment'], exam: ['Ujian', 'Exam'] }
@@ -22,11 +23,20 @@ const noSubjectKey = '\u0000'
 
 export type PracticeView = { classId: string; subject: string }
 
+// Isi menu plus mata pelajaran yang Tanya guru AI-nya sudah dinyalakan guru (agar murid melihatnya walau belum ada tugas).
+export async function fetchTree() {
+  const db = supabase!
+  const [tree, tutors] = await Promise.all([db.rpc('kas_practice_tree'), db.from('tutor_subjects').select('class_id,subject').eq('enabled', true)])
+  if (tree.error) return { data: null, error: tree.error }
+  return { data: { ...(tree.data as PracticeTree), tutors: tutors.error ? [] : tutors.data ?? [] }, error: null }
+}
+
 // Mata pelajaran satu kelas: yang diketik guru dulu, lalu mata pelajaran lain yang dipakai tugas, lalu "Belum ada mata pelajaran".
 export function classSubjects(tree: PracticeTree, classId: string) {
   const room = tree.classes.find(r => r.id === classId)
   const works = tree.assignments.filter(w => w.class_id === classId)
-  const typed = room?.staff ? room.subjects ?? [] : []
+  const typed = room?.staff ? room.subjects ?? []
+    : (tree.tutors ?? []).filter(x => x.class_id === classId).map(x => x.subject)
   const used = [...new Set(works.map(w => w.subject ?? noSubjectKey))]
   return [...typed, ...used.filter(x => x !== noSubjectKey && !typed.includes(x)).sort((a, b) => a.localeCompare(b)),
     ...(used.includes(noSubjectKey) ? [noSubjectKey] : [])]
@@ -136,6 +146,8 @@ export function SubjectPage({ tree, view, currentId, gradable, onPick, onOpenWor
         <p className="muted">{works.length} {t('tugas', works.length === 1 ? 'assignment' : 'assignments')}{room.staff ? ` · ${pupils} ${t('murid', 'students')}` : ''}</p></div>
       {room.staff && gradable.includes(room.id) && <button className="primary" onClick={onNewTask}><PenLine size={16}/>{t('Buat tugas', 'New assignment')}</button>}
     </section>
+    {view.subject !== noSubjectKey && <TutorPanel classId={room.id} subject={view.subject} staff={room.staff}
+      pupils={tree.students.filter(s => s.class_id === room.id)}/>}
     {works.length === 0 && <section className="panel"><p className="muted">{t('Belum ada tugas untuk mata pelajaran ini.', 'No assignments for this subject yet.')}
       {room.staff && ' ' + t('Buat tugas baru, atau pilih mata pelajaran ini di bawah judul tugas yang sudah ada di Tugas dan penilaian.',
         'Create one, or pick this subject under an existing assignment in Assignments and grading.')}</p></section>}
