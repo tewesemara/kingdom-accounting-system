@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import type { Session } from '@supabase/supabase-js'
 import { ChevronDown, Globe, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react'
 import { Auth } from './Auth'
-import { OwnerHome, OwnerLogin, isOwnerRoute, navigateTo, ownerPath } from './OwnerGate'
+import { OwnerHome, OwnerLogin, isOwnerRoute, leaveOwner, navigateTo, ownerPath } from './OwnerGate'
 import { Workspace } from './Workspace'
 import { StaffConsoleHome, consoleName, consolePath, isConsoleRoute, staffConsoleRole, type StaffRole } from './StaffConsole'
 import { captureInviteCode, pendingInviteCode } from './ClassCode'
@@ -73,6 +73,7 @@ function App() {
       <label className="language hud-frame"><Globe size={19}/><select aria-label={t('Bahasa','Language')} value={language} onChange={e => setLanguage(e.target.value as 'id' | 'en')}>
         <option value="id">Indonesia</option><option value="en">English</option>
       </select><ChevronDown className="language-chevron" size={16} aria-hidden="true"/></label>
+      {session && !recovery && (owner || staff) && <button className="secondary owner-button" title={t('Kembali ke ruang kerja','Back to workspace')} onClick={leaveOwner}><LayoutDashboard size={18}/><span className="top-label">{t('Ruang kerja','Workspace')}</span></button>}
       {session && !recovery && admin === false && staffRole && !staff && <a className="secondary owner-button" href={consolePath} title={consoleName(t, staffRole)} onClick={e => { e.preventDefault(); navigateTo(consolePath) }}><LayoutDashboard size={18}/><span className="top-label">{consoleName(t, staffRole)}</span></a>}
       {session && !recovery && admin && !owner && <a className="secondary owner-button" href={ownerPath} title={t('Konsol Owner','Owner console')} onClick={e => { e.preventDefault(); navigateTo(ownerPath) }}><ShieldCheck size={18}/><span className="top-label">{t('Konsol Owner','Owner console')}</span></a>}
       {session && <button className="secondary logout-button" title={t('Keluar','Sign out')} onClick={async () => {
