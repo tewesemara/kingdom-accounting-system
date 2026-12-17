@@ -1079,3 +1079,11 @@ fieldset.question,.report-group{min-width:0}
 .ai-logo-openai{background:#10161f;color:#fff;border-color:#10161f}
 .ai-choice .ai-key-state.missing{color:#8a5a00}
 .ai-note{margin:0;font-size:.85rem}
+
+/* Tanda "SYS.KAS // ONLINE" tidak boleh menutupi tombol di judul halaman.
+   Di judul konsol (ada tombol seperti Muat ulang) tanda ikut berbaris di kanan setelah tombol, bukan melayang di atasnya. */
+:is(.workspace-main,.owner-main) .owner-heading::before{position:static;order:1;align-self:end;margin-bottom:.15rem;white-space:nowrap}
+:is(.workspace-main,.owner-main) .owner-heading>div:first-child{margin-right:auto;min-width:0}
+:is(.workspace-main,.owner-main) .owner-heading>.actions{flex-wrap:wrap;justify-content:flex-end}
+/* Judul ruang kerja: beri ruang di kanan agar judul panjang tidak tertutup tanda. */
+@media(min-width:641px){:is(.workspace-main,.owner-main) .page-heading:not(.owner-heading){padding-right:13.5rem}}
