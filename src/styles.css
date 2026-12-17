@@ -1107,3 +1107,4 @@ fieldset.question,.report-group{min-width:0}
 .amount-calc>input{width:100%;padding-right:2.4rem}
 .amount-calc-button{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:0;width:32px;height:32px;padding:0;display:grid;place-items:center;background:transparent;border:0;color:var(--blue);border-radius:8px}
 .amount-calc-button:hover{background:var(--sky)}
+.shared-trial h3{margin:.4rem 0 0;font-size:1.05rem;font-weight:700;color:var(--navy)}

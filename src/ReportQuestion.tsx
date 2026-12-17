@@ -1,6 +1,6 @@
 // Soal "Susun laporan keuangan": murid mengisi formulir laporan kosong (kertas kerja, laba rugi, perubahan modal, neraca),
 // lalu KAS mengoreksi setiap baris terhadap laporan yang dihitung otomatis dari neraca saldo (milik murid sendiri atau dari guru).
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { supabase, unwrap, type Account } from './data'
 import { cents, formatMoney } from './money'
@@ -104,27 +104,29 @@ function useMoney() {
 
 // Neraca saldo yang menjadi dasar soal (dari guru, atau dari jurnal murid sendiri).
 type TrialRow = { code: string; name: string; debit: string; credit: string }
-function TrialBalance({ rows }: { rows: TrialRow[] }) {
+function TrialBalance({ rows, totals }: { rows: TrialRow[]; totals?: boolean }) {
   const t = useT()
   const money = useMoney()
-  return <DataTable headers={[t('Kode', 'Code'), t('Nama akun', 'Account'), t('Debit', 'Debit'), t('Kredit', 'Credit')]}
-    rows={rows.map(r => ({ key: r.code, cells: [r.code, r.name, Number(r.debit) ? money(r.debit) : '', Number(r.credit) ? money(r.credit) : ''] }))}/>
+  const sum = (pick: (r: TrialRow) => string) => plainAmount(rows.reduce((total, r) => total + safeCents(pick(r)), 0n))
+  const body = rows.map(r => ({ key: r.code, cells: [r.code, r.name, Number(r.debit) ? money(r.debit) : '', Number(r.credit) ? money(r.credit) : ''] as ReactNode[] }))
+  if (totals && rows.length) body.push({ key: '__total', cells: ['', <strong>{t('Jumlah', 'Total')}</strong>, <strong>{money(sum(r => r.debit))}</strong>, <strong>{money(sum(r => r.credit))}</strong>] })
+  return <DataTable headers={[t('Kode', 'Code'), t('Nama akun', 'Account'), t('Debit', 'Debit'), t('Kredit', 'Credit')]} rows={body}/>
 }
 
-export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, answer, setAnswer, readOnly, detail, canSeeKey }: {
-  assignment: string; itemNo: number; spec: ReportSpec; accounts: Account[]; company: string | null
-  answer: ReportAnswer; setAnswer: (a: ReportAnswer) => void; readOnly: boolean; detail: ReportDetail | null; canSeeKey: boolean
-}) {
+// Soal laporan yang menampilkan neraca saldo (dari guru, atau dari buku murid bila show_trial).
+export const showsTrial = (spec: ReportSpec) => spec.type !== 'trial' && (spec.source === 'key' || spec.show_trial)
+export const trialKeyOf = (spec: ReportSpec) => spec.source === 'key' ? 'key:' + JSON.stringify(spec.trial) : `student:${spec.from}:${spec.to}`
+
+function useTrial(spec: ReportSpec | null, company: string | null, accounts: Account[]) {
   const db = supabase!
   const t = useT()
-  const money = useMoney()
   const [trial, setTrial] = useState<TrialRow[] | null>(null)
-  const [key, setKey] = useState<{ rows: ReportRow[]; totals: Record<string, string> } | null>(null)
   const [error, setError] = useState('')
   const nameOf = (code: string) => { const a = accounts.find(x => x.code === code); return a ? t(a.name, a.name_en) : '' }
   useEffect(() => {
     let live = true
-    if (spec.source === 'key') {
+    if (!spec) setTrial(null)
+    else if (spec.source === 'key') {
       setTrial(spec.trial.map(l => ({ code: l.account_code, name: nameOf(l.account_code), debit: l.debit, credit: l.credit })))
     } else if (spec.show_trial && company) {
       void db.rpc('kas_worksheet', { target: company, through_date: spec.to, from_date: spec.from }).then(r => {
@@ -138,6 +140,38 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     }
     return () => { live = false }
   }, [spec, company, accounts.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { trial, error }
+}
+
+// Satu neraca saldo untuk semua soal laporan dalam tugas, lengkap dengan jumlah debit dan kredit.
+export function SharedTrialBalance({ spec, company, accounts }: { spec: ReportSpec; company: string | null; accounts: Account[] }) {
+  const t = useT()
+  const { trial, error } = useTrial(spec, company, accounts)
+  return <section className="stack shared-trial">
+    <h3>{t('Neraca saldo', 'Trial balance')}</h3>
+    {error && <Notice error>{error}</Notice>}
+    <p className="muted">{spec.source === 'key'
+      ? t('Neraca saldo (setelah penyesuaian) dari guru. Gunakan untuk semua soal laporan di bawah.', 'Adjusted trial balance given by the teacher. Use it for every statement question below.')
+      : t(`Neraca saldo setelah penyesuaian dari buku Anda, periode ${spec.from} s.d. ${spec.to}. Gunakan untuk semua soal laporan di bawah.`,
+        `Adjusted trial balance from your books, ${spec.from} to ${spec.to}. Use it for every statement question below.`)}</p>
+    {trial ? <TrialBalance rows={trial} totals/> : !error && <p role="status">{t('Memuat neraca saldo…', 'Loading trial balance…')}</p>}
+  </section>
+}
+
+export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, answer, setAnswer, readOnly, detail, canSeeKey, sharedTrial }: {
+  assignment: string; itemNo: number; spec: ReportSpec; accounts: Account[]; company: string | null
+  answer: ReportAnswer; setAnswer: (a: ReportAnswer) => void; readOnly: boolean; detail: ReportDetail | null; canSeeKey: boolean
+  sharedTrial?: boolean
+}) {
+  const db = supabase!
+  const t = useT()
+  const money = useMoney()
+  const [key, setKey] = useState<{ rows: ReportRow[]; totals: Record<string, string> } | null>(null)
+  const loaded = useTrial(sharedTrial ? null : spec, company, accounts)
+  const trial = loaded.trial
+  const [ownError, setError] = useState('')
+  const error = ownError || loaded.error
+  const nameOf = (code: string) => { const a = accounts.find(x => x.code === code); return a ? t(a.name, a.name_en) : '' }
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
   const update = (index: number, patch: Partial<ReportRow>) => setAnswer({ ...answer, rows: answer.rows.map((r, i) => i === index ? { ...r, ...patch } : r) })
   const add = (section: string) => setAnswer({ ...answer, rows: [...answer.rows, { section, account_code: '', amount: '' }] })
@@ -171,8 +205,9 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   }) // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="stack report-answer">
     {error && <Notice error>{error}</Notice>}
-    {spec.source === 'key' && <p className="muted">{t('Neraca saldo (setelah penyesuaian) dari guru:', 'Adjusted trial balance given by the teacher:')}</p>}
-    {spec.source === 'student' && spec.show_trial && <p className="muted">{t(`Neraca saldo setelah penyesuaian perusahaan latihan Anda, periode ${spec.from} s.d. ${spec.to}:`,
+    {sharedTrial && <p className="muted">{t('Susun dari neraca saldo di atas.', 'Prepare it from the trial balance above.')}</p>}
+    {!sharedTrial && spec.source === 'key' && <p className="muted">{t('Neraca saldo (setelah penyesuaian) dari guru:', 'Adjusted trial balance given by the teacher:')}</p>}
+    {!sharedTrial && spec.source === 'student' && spec.show_trial && <p className="muted">{t(`Neraca saldo setelah penyesuaian perusahaan latihan Anda, periode ${spec.from} s.d. ${spec.to}:`,
       `Adjusted trial balance of your practice company, ${spec.from} to ${spec.to}:`)}</p>}
     {spec.source === 'student' && !spec.show_trial && spec.type === 'trial' && <p className="muted">{t(`Susun dari Buku besar Anda sendiri (periode ${spec.from} s.d. ${spec.to}). Jurnal penyesuaian tidak ikut dihitung di neraca saldo.`,
       `Prepare it from your own General ledger (${spec.from} to ${spec.to}). Adjusting entries are not included in the trial balance.`)}</p>}

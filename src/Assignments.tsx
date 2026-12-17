@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, CircleX, Clock, FileSpreadsheet, Library, Plus, Trash2 } from 'lucide-react'
 import { noSubject } from './subjects'
 import { supabase, unwrap, type Account, type Classroom, type CpElement, type School } from './data'
@@ -7,7 +7,7 @@ import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
 import { NotaImage, QuestionTools, isAccountingSubject } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 import { splitScore } from './scoreSplit'
-import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
+import { ReportAnswerForm, SharedTrialBalance, showsTrial, trialKeyOf, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
 import { AmountInput } from './AmountInput'
 import { StudentLedger, type LedgerEntry } from './StudentLedger'
 
@@ -869,6 +869,10 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
   const journalsIn = Boolean(submission?.journal_posted_at)
   const stageOne = staged && !journalsIn && !done
   const stageTwo = staged && journalsIn && !done
+  // Satu neraca saldo (dengan jumlah) sebelum soal laporan pertama, bukan di setiap soal. Tidak dipakai bila murid sendiri harus menyusun neraca saldo.
+  const trialSpecs = items.filter(i => i.kind === 'report' && i.report && showsTrial(i.report)).map(i => i.report!)
+  const sharedTrial = !items.some(i => i.kind === 'report' && i.report?.type === 'trial') && trialSpecs.length > 0
+    && trialSpecs.every(spec => trialKeyOf(spec) === trialKeyOf(trialSpecs[0])) ? trialSpecs[0] : null
   const ledgerThrough = items.reduce((last, i) => {
     const d = i.report?.source === 'student' ? i.report.to : i.kind === 'case' ? i.tx_date ?? '' : ''
     return d > last ? d : last
@@ -977,11 +981,12 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       : t('Tahap 2: jurnal Anda sudah dikumpulkan dan diposting ke Buku besar. Susun neraca saldo dan laporan dari buku besar di bawah, lalu kumpulkan tugas. Laporan otomatis di menu disembunyikan sampai tugas ini dikumpulkan.',
         'Stage 2: your journals are in and posted to the General ledger. Prepare the trial balance and statements from the ledger below, then submit. Automatic reports in the menu are hidden until you submit.')}</Notice>}
     {loaded && stageTwo && <StudentLedger company={company} through={ledgerThrough || `${new Date().getFullYear()}-12-31`} extra={practiceEntries} accounts={accounts}/>}
-    {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.filter(item => !(stageOne && item.kind === 'report') && !(stageTwo && item.kind === 'case')).map((item, position) => {
+    {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.filter(item => !(stageOne && item.kind === 'report') && !(stageTwo && item.kind === 'case')).map((item, position, shown) => {
+      const firstReport = sharedTrial && item.kind === 'report' && shown.findIndex(i => i.kind === 'report') === position
       const no = String(item.item_no)
       const s = showScores ? scoreOf(item.item_no) : undefined
       const key = keyOf(item.item_no)
-      return <fieldset className="question" key={no}>
+      return <Fragment key={no}>{firstReport && <SharedTrialBalance spec={sharedTrial} company={company} accounts={accounts}/>}<fieldset className="question">
         <legend>{t('Soal', 'Question')} {assignment.shuffle ? position + 1 : no} · {t(...kindNames[item.kind])}{item.cp_element ? ` · ${item.cp_element}` : ''} · {Number(item.points)} {t('poin', 'pts')}
           {s && <> {' '}<span className={s.correct ? 'badge good' : Number(s.earned) > 0 ? 'badge warn' : 'badge danger'}>{Number(s.earned)} / {Number(s.possible)}</span></>}</legend>
         <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}
@@ -1006,9 +1011,9 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
           company={company} readOnly={!open} answer={answers[no]?.report ?? emptyReport()}
           setAnswer={report => setAnswers(a => ({ ...a, [no]: { report } }))}
           detail={s?.detail && 'possible' in s.detail ? s.detail as ReportDetail : null}
-          canSeeKey={done && (assignment.status === 'closed' || assignment.mode === 'practice')}/>}
+          canSeeKey={done && (assignment.status === 'closed' || assignment.mode === 'practice')} sharedTrial={Boolean(sharedTrial)}/>}
         {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
-      </fieldset>
+      </fieldset></Fragment>
     })}
     {loaded && open && <div className="actions">
       <AsyncButton label={t('Simpan jawaban sementara', 'Save draft answers')} done={t('Jawaban disimpan.', 'Answers saved.')} run={async () => {
