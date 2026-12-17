@@ -7,7 +7,7 @@ import { cents, formatMoney } from './money'
 import { DataTable, Language, Notice, errorText, useT } from './ui'
 import { AmountInput } from './AmountInput'
 
-export type ReportType = 'worksheet' | 'income' | 'equity' | 'balance'
+export type ReportType = 'trial' | 'worksheet' | 'income' | 'equity' | 'balance'
 export type KeyLine = { account_code: string; debit: string; credit: string }
 export type ReportSpec =
   | { type: ReportType; source: 'student'; from: string; to: string; show_trial: boolean }
@@ -18,12 +18,14 @@ export type ReportDetail = { ok: number; possible: number; rows: string[]; missi
 type Pair = [string, string]
 
 export const reportNames: Record<ReportType, Pair> = {
+  trial: ['Neraca saldo', 'Trial balance'],
   worksheet: ['Kertas kerja (neraca lajur)', 'Worksheet'],
   income: ['Laporan laba rugi', 'Income statement'],
   equity: ['Laporan perubahan modal', 'Statement of changes in equity'],
   balance: ['Neraca (laporan posisi keuangan)', 'Balance sheet'],
 }
 export const reportPrompts: Record<ReportType, string> = {
+  trial: 'Susunlah neraca saldo dari buku besar Anda: tulis saldo akhir setiap akun di kolom Debit atau Kredit, lalu jumlahkan kedua kolom.',
   worksheet: 'Susunlah kertas kerja: pindahkan saldo setiap akun ke kolom Laba rugi atau Neraca (debit/kredit), lalu hitung laba bersih.',
   income: 'Susunlah laporan laba rugi: kelompokkan akun pendapatan dan beban, lalu hitung laba (rugi) bersih.',
   equity: 'Susunlah laporan perubahan modal: modal awal, laba (rugi) bersih, prive, dan modal akhir.',
@@ -35,23 +37,27 @@ const sectionNames: Record<string, Pair> = {
   asset: ['Aset', 'Assets'], liability: ['Kewajiban', 'Liabilities'],
   lr_d: ['Laba rugi · Debit', 'Income statement · Debit'], lr_k: ['Laba rugi · Kredit', 'Income statement · Credit'],
   nr_d: ['Neraca · Debit', 'Balance sheet · Debit'], nr_k: ['Neraca · Kredit', 'Balance sheet · Credit'],
+  tb_d: ['Debit', 'Debit'], tb_k: ['Kredit', 'Credit'],
 }
 const sections: Record<ReportType, string[]> = {
   income: ['revenue', 'cost_of_sales', 'expense', 'other_income', 'other_expense'],
   balance: ['asset', 'liability'],
   worksheet: ['lr_d', 'lr_k', 'nr_d', 'nr_k'],
+  trial: ['tb_d', 'tb_k'],
   equity: [],
 }
 const totalNames: Record<string, Pair> = {
   net_income: ['Laba (rugi) bersih', 'Net income (loss)'], opening: ['Modal awal', 'Opening capital'], drawing: ['Prive', 'Drawings'],
-  ending: ['Modal akhir', 'Closing capital'], total_assets: ['Total aset', 'Total assets'], total_liabilities: ['Total kewajiban', 'Total liabilities'],
+  ending: ['Modal akhir', 'Closing capital'], total_debit: ['Jumlah debit', 'Total debit'], total_credit: ['Jumlah kredit', 'Total credit'], total_assets: ['Total aset', 'Total assets'], total_liabilities: ['Total kewajiban', 'Total liabilities'],
   ending_equity: ['Modal akhir', 'Closing capital'], total_liabilities_equity: ['Total kewajiban dan modal', 'Total liabilities and equity'],
 }
 const totals: Record<ReportType, string[]> = {
   income: ['net_income'], equity: ['opening', 'net_income', 'drawing', 'ending'],
-  balance: ['total_assets', 'total_liabilities', 'ending_equity', 'total_liabilities_equity'], worksheet: ['net_income'],
+  balance: ['total_assets', 'total_liabilities', 'ending_equity', 'total_liabilities_equity'], worksheet: ['net_income'], trial: ['total_debit', 'total_credit'],
 }
 const hints: Record<ReportType, Pair> = {
+  trial: ['Ambil saldo akhir setiap akun dari Buku besar. Saldo debit ditulis di kolom Debit, saldo kredit di kolom Kredit, dengan angka positif. Akun bersaldo nol tidak perlu ditulis.',
+    'Take each account closing balance from the General ledger. Debit balances go in the Debit column, credit balances in the Credit column, as positive amounts. Skip zero balances.'],
   income: ['Tulis jumlah dengan angka positif. Akun pengurang (mis. retur atau potongan penjualan) ditulis minus, contoh -250000. Rugi ditulis minus.',
     'Enter positive amounts. Contra accounts (e.g. sales returns) are negative, e.g. -250000. A loss is negative.'],
   balance: ['Akun pengurang aset (mis. akumulasi penyusutan) ditulis minus, contoh -500000. Modal akhir diambil dari laporan perubahan modal.',
@@ -153,7 +159,9 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     {spec.source === 'key' && <p className="muted">{t('Neraca saldo (setelah penyesuaian) dari guru:', 'Adjusted trial balance given by the teacher:')}</p>}
     {spec.source === 'student' && spec.show_trial && <p className="muted">{t(`Neraca saldo setelah penyesuaian perusahaan latihan Anda, periode ${spec.from} s.d. ${spec.to}:`,
       `Adjusted trial balance of your practice company, ${spec.from} to ${spec.to}:`)}</p>}
-    {spec.source === 'student' && !spec.show_trial && <p className="muted">{t(`Gunakan jurnal Anda sendiri (periode ${spec.from} s.d. ${spec.to}) untuk menyusun laporan ini.`,
+    {spec.source === 'student' && !spec.show_trial && spec.type === 'trial' && <p className="muted">{t(`Susun dari Buku besar Anda sendiri (periode ${spec.from} s.d. ${spec.to}). Jurnal penyesuaian tidak ikut dihitung di neraca saldo.`,
+      `Prepare it from your own General ledger (${spec.from} to ${spec.to}). Adjusting entries are not included in the trial balance.`)}</p>}
+    {spec.source === 'student' && !spec.show_trial && spec.type !== 'trial' && <p className="muted">{t(`Gunakan jurnal Anda sendiri (periode ${spec.from} s.d. ${spec.to}) untuk menyusun laporan ini.`,
       `Use your own journals (${spec.from} to ${spec.to}) to prepare this statement.`)}</p>}
     {trial && <details open={!readOnly}><summary>{t('Neraca saldo', 'Trial balance')}</summary><TrialBalance rows={trial}/></details>}
     <p className="muted">{t(...hints[spec.type])}</p>

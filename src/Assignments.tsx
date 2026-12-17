@@ -9,6 +9,7 @@ import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from 
 import { splitScore } from './scoreSplit'
 import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
 import { AmountInput } from './AmountInput'
+import { StudentLedger, type LedgerEntry } from './StudentLedger'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
@@ -23,8 +24,9 @@ type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: s
 type Submission = {
   assignment_id: string; status: 'draft' | 'submitted'; answers: Record<string, Answer>; auto_score: string | null; max_score: string | null
   final_earned: string | null; teacher_grade: string | null; teacher_note: string | null; submitted_at: string | null; started_at: string | null
+  journal_posted_at: string | null
 }
-const submissionColumns = 'assignment_id,status,answers,auto_score,max_score,final_earned,teacher_grade,teacher_note,submitted_at,started_at'
+const submissionColumns = 'assignment_id,status,answers,auto_score,max_score,final_earned,teacher_grade,teacher_note,submitted_at,started_at,journal_posted_at'
 type Scored = { item_no: number; earned: string; possible: string; correct: boolean; detail?: ReportDetail | Record<string, unknown> }
 type Result = {
   student_id: string; display_name: string; status: string; auto_score: string | null; max_score: string | null
@@ -51,8 +53,8 @@ const toLines = (lines?: KeyLine[]): Line[] => lines?.length
 const fromLines = (lines: Line[]): KeyLine[] => lines
   .filter(l => l.account_code || l.debit.trim() || l.credit.trim())
   .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
-const newReport = (type: ReportType = 'income', year = new Date().getFullYear()): Draft['report'] =>
-  ({ type, source: 'student', from: `${year}-01-01`, to: `${year}-12-31`, show_trial: true, trial: [newLine(), newLine()] })
+const newReport = (type: ReportType = 'income', year = new Date().getFullYear(), show_trial = type !== 'trial'): Draft['report'] =>
+  ({ type, source: 'student', from: `${year}-01-01`, to: `${year}-12-31`, show_trial, trial: [newLine(), newLine()] })
 const toReport = (spec: ReportSpec | null | undefined): Draft['report'] => !spec ? newReport()
   : spec.source === 'key' ? { ...newReport(spec.type), source: 'key', trial: toLines(spec.trial) }
   : { type: spec.type, source: 'student', from: spec.from, to: spec.to, show_trial: spec.show_trial, trial: [newLine(), newLine()] }
@@ -122,6 +124,7 @@ const percent = (value: string | null) => value === null ? '—' : String(Number
 const statusNames: Record<string, [string, string]> = {
   draft: ['Draf', 'Draft'], published: ['Diterbitkan', 'Published'], closed: ['Ditutup', 'Closed'],
   submitted: ['Dikumpulkan', 'Submitted'], not_started: ['Belum mulai', 'Not started'], working: ['Sedang mengerjakan', 'In progress'],
+  journals: ['Jurnal dikumpulkan, laporan belum', 'Journals in, reports pending'],
 }
 const kindNames: Record<ItemKind, [string, string]> = {
   case: ['Studi kasus (jurnal)', 'Case study (journal)'], choice: ['Pilihan ganda', 'Multiple choice'], short: ['Isian singkat', 'Short answer'],
@@ -411,19 +414,21 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
           <div className="fields">
             <Field label={t('Laporan yang disusun', 'Statement to prepare')}><select value={d.report.type} onChange={e => {
               const type = e.target.value as ReportType
-              change(d.key, { report: { ...d.report, type }, ...(Object.values(reportPrompts).includes(d.prompt.trim()) || !d.prompt.trim() ? { prompt: reportPrompts[type] } : {}) })
+              change(d.key, { report: { ...d.report, type, ...(type === 'trial' ? { source: 'student' as const, show_trial: false } : {}) }, ...(Object.values(reportPrompts).includes(d.prompt.trim()) || !d.prompt.trim() ? { prompt: reportPrompts[type] } : {}) })
             }}>{(Object.keys(reportNames) as ReportType[]).map(k => <option key={k} value={k}>{t(...reportNames[k])}</option>)}</select></Field>
-            <Field label={t('Sumber angka', 'Source of figures')}><select value={d.report.source} onChange={e => change(d.key, { report: { ...d.report, source: e.target.value as 'student' | 'key' } })}>
+            {d.report.type !== 'trial' && <Field label={t('Sumber angka', 'Source of figures')}><select value={d.report.source} onChange={e => change(d.key, { report: { ...d.report, source: e.target.value as 'student' | 'key' } })}>
               <option value="student">{t('Jurnal murid sendiri (bertahap / lengkap)', "Student's own journals (step-by-step / full cycle)")}</option>
-              <option value="key">{t('Neraca saldo dari guru (soal jadi)', 'Trial balance from the teacher (fixed numbers)')}</option></select></Field>
+              <option value="key">{t('Neraca saldo dari guru (soal jadi)', 'Trial balance from the teacher (fixed numbers)')}</option></select></Field>}
             {d.report.source === 'student' && <>
               <Field label={t('Periode dari', 'Period from')}><input type="date" required value={d.report.from} onChange={e => change(d.key, { report: { ...d.report, from: e.target.value } })}/></Field>
               <Field label={t('Sampai', 'Through')}><input type="date" required value={d.report.to} onChange={e => change(d.key, { report: { ...d.report, to: e.target.value } })}/></Field></>}
           </div>
           {d.report.source === 'student' && <>
-            <label className="choice"><input type="checkbox" checked={d.report.show_trial} onChange={e => change(d.key, { report: { ...d.report, show_trial: e.target.checked } })}/>
+            {d.report.type === 'trial' && <p className="muted">{t('Murid menyusun neraca saldo dari Buku besarnya sendiri. Kunci dihitung dari saldo sebelum penyesuaian perusahaan latihan setiap murid.',
+              "Students prepare the trial balance from their own General ledger. The key uses each student's balances before adjustments.")}</p>}
+            {d.report.type !== 'trial' && <label className="choice"><input type="checkbox" checked={d.report.show_trial} onChange={e => change(d.key, { report: { ...d.report, show_trial: e.target.checked } })}/>
               <span>{t('Tampilkan neraca saldo murid di soal (mode bertahap). Matikan untuk mode lengkap: murid menyusun laporan dari jurnalnya sendiri.',
-                'Show the student trial balance in the question (step-by-step). Turn off for the full cycle: students work from their own journals.')}</span></label>
+                'Show the student trial balance in the question (step-by-step). Turn off for the full cycle: students work from their own journals.')}</span></label>}
             <p className="muted">{t('Kunci dihitung otomatis dari neraca saldo setelah penyesuaian perusahaan latihan setiap murid saat mengumpulkan, jadi kesalahan jurnal tidak dihukum dua kali. Bila tugas ini juga berisi soal jurnal, jurnal itu ikut dihitung.',
               "The key is computed automatically from each student's adjusted trial balance when they submit, so journal mistakes are not punished twice. Journal questions in this assignment are included.")}</p></>}
           {d.report.source === 'key' && <>
@@ -457,9 +462,10 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       <div className="actions spread">
         <div className="actions">{(Object.keys(kindNames) as ItemKind[]).map(k => <button key={k} type="button" className="secondary" disabled={drafts.length >= 100}
           onClick={() => setDrafts(list => [...list, newDraft(k, year)])}><Plus size={16}/>{t(...kindNames[k])}</button>)}
-          <button type="button" className="secondary" disabled={drafts.length > 96} title={t('Kertas kerja, laba rugi, perubahan modal, dan neraca dari jurnal murid sendiri', 'Worksheet, income statement, changes in equity and balance sheet from the student own journals')}
-            onClick={() => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...(['worksheet', 'income', 'equity', 'balance'] as ReportType[]).map(type => newDraft('report', year, type))])}>
-            <Plus size={16}/>{t('Paket laporan lengkap (4 laporan)', 'Full statement set (4 reports)')}</button>
+          <button type="button" className="secondary" disabled={drafts.length > 96} title={t('Neraca saldo, kertas kerja, laba rugi, perubahan modal, dan neraca dari buku besar murid sendiri', 'Trial balance, worksheet, income statement, changes in equity and balance sheet from the student own ledger')}
+            onClick={() => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...(['trial', 'worksheet', 'income', 'equity', 'balance'] as ReportType[])
+              .map(type => ({ ...newDraft('report', year, type), report: newReport(type, year, false) }))])}>
+            <Plus size={16}/>{t('Paket siklus lengkap (neraca saldo + 4 laporan)', 'Full cycle set (trial balance + 4 reports)')}</button>
           <button type="button" className="secondary" onClick={() => setPicking(p => !p)}><Library size={16}/>{t('Ambil dari bank soal', 'Add from question bank')}</button></div>
         <span>{t('Total poin', 'Total points')} <strong>{total}</strong>
           {targetNumber > 0 && total !== targetNumber && <> <span className="badge warn">{t(`belum ${targetNumber}`, `not ${targetNumber}`)}</span></>}</span>
@@ -858,6 +864,20 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
   const open = assignment.status === 'published' && !done && (isExam ? started !== null && deadline !== null && now < deadline : !(due !== null && due < now))
   const remaining = deadline === null ? null : Math.max(0, Math.floor((deadline - now) / 1000))
   const showScores = !isExam || assignment.status === 'closed'
+  // Tugas dua tahap: soal jurnal dan soal laporan dalam satu tugas. Tahap 1 jurnal, tahap 2 neraca saldo dan laporan.
+  const staged = items.some(i => i.kind === 'case') && items.some(i => i.kind === 'report')
+  const journalsIn = Boolean(submission?.journal_posted_at)
+  const stageOne = staged && !journalsIn && !done
+  const stageTwo = staged && journalsIn && !done
+  const ledgerThrough = items.reduce((last, i) => {
+    const d = i.report?.source === 'student' ? i.report.to : i.kind === 'case' ? i.tx_date ?? '' : ''
+    return d > last ? d : last
+  }, '')
+  const practiceEntries: LedgerEntry[] = assignment.mode === 'practice' ? items.filter(i => i.kind === 'case' && i.tx_date).flatMap(i => {
+    const ls = submission?.answers?.[i.item_no]?.lines ?? []
+    return ls.length >= 2 ? [{ id: 'soal-' + i.item_no, date: i.tx_date!, memo: t(`Jawaban soal ${i.item_no}`, `Answer to question ${i.item_no}`),
+      kind: i.entry_kind === 'adjusting' ? 'adjusting' : 'general', lines: ls }] : []
+  }) : []
   const collect = (): Record<string, Answer> => {
     const out: Record<string, Answer> = {}
     for (const item of items) {
@@ -949,7 +969,15 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         setVersion(v => v + 1)
         return false
       }}/></div>}
-    {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.map((item, position) => {
+    {loaded && stageOne && <Notice>{t('Tugas ini dua tahap. Tahap 1: kerjakan dan kumpulkan jurnal. Setelah itu jurnal Anda masuk ke Buku besar, lalu bagian neraca saldo dan laporan terbuka.',
+      'This assignment has two stages. Stage 1: answer and submit the journals. They are then posted to your General ledger and the trial balance and statements open.')}</Notice>}
+    {loaded && stageTwo && <Notice>{assignment.mode === 'practice'
+      ? t('Tahap 2: jurnal Anda sudah dikumpulkan dan tidak bisa diubah. Latihan mandiri tidak memposting jurnal, jadi buku besar di bawah dihitung dari jawaban jurnal Anda. Susun neraca saldo dan laporan, lalu kumpulkan tugas.',
+        'Stage 2: your journals are in and locked. Self-practice does not post journals, so the ledger below is built from your journal answers. Prepare the trial balance and statements, then submit.')
+      : t('Tahap 2: jurnal Anda sudah dikumpulkan dan diposting ke Buku besar. Susun neraca saldo dan laporan dari buku besar di bawah, lalu kumpulkan tugas. Laporan otomatis di menu disembunyikan sampai tugas ini dikumpulkan.',
+        'Stage 2: your journals are in and posted to the General ledger. Prepare the trial balance and statements from the ledger below, then submit. Automatic reports in the menu are hidden until you submit.')}</Notice>}
+    {loaded && stageTwo && <StudentLedger company={company} through={ledgerThrough || `${new Date().getFullYear()}-12-31`} extra={practiceEntries} accounts={accounts}/>}
+    {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.filter(item => !(stageOne && item.kind === 'report')).map((item, position) => {
       const no = String(item.item_no)
       const s = showScores ? scoreOf(item.item_no) : undefined
       const key = keyOf(item.item_no)
@@ -959,7 +987,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}
           {item.kind === 'case' && item.entry_kind === 'adjusting' && <span className="badge warn">{t('Jurnal penyesuaian', 'Adjusting entry')}</span>} {item.prompt}</p>
         {item.image_path && <NotaImage path={item.image_path}/>}
-        {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open}
+        {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open || stageTwo}
           setLines={next => setLines(current => ({ ...current, [no]: next }))}/>}
         {item.kind === 'choice' && <div className="stack">{optionOrder(item).map((i, shown) => <label className="choice" key={i}>
           {item.multi
@@ -987,16 +1015,29 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         unwrap(await db.rpc('kas_answer_save', { target: assignment.id, answer_map: collect() }))
         return true
       }}/>
-      <AsyncButton primary label={isExam ? t('Kumpulkan ujian', 'Submit exam') : t('Kumpulkan tugas', 'Submit assignment')} done={t('Tugas dikumpulkan.', 'Assignment submitted.')} run={async () => {
+      {stageOne && <AsyncButton primary label={t('Kumpulkan jurnal (tahap 1)', 'Submit journals (stage 1)')} done={t('Jurnal dikumpulkan.', 'Journals submitted.')} run={async () => {
+        const answerMap = collect()
+        const missing = items.filter(i => i.kind === 'case' && !answerMap[String(i.item_no)]).length
+        if (!window.confirm(missing
+          ? t(`${missing} soal jurnal belum dijawab. Tetap kumpulkan jurnal? Jurnal tidak bisa diubah lagi.`, `${missing} journal questions are unanswered. Submit the journals anyway? They cannot be changed afterwards.`)
+          : t('Kumpulkan jurnal? Jurnal tidak bisa diubah lagi dan akan masuk ke Buku besar. Setelah itu bagian neraca saldo dan laporan terbuka.',
+            'Submit the journals? They cannot be changed afterwards and go to your General ledger. The trial balance and statements then open.'))) return false
+        unwrap(await db.rpc('kas_journal_submit', { target: assignment.id, answer_map: answerMap }))
+        window.dispatchEvent(new Event('kas:stage'))
+        setVersion(v => v + 1)
+        return true
+      }}/>}
+      {!stageOne && <AsyncButton primary label={isExam ? t('Kumpulkan ujian', 'Submit exam') : t('Kumpulkan tugas', 'Submit assignment')} done={t('Tugas dikumpulkan.', 'Assignment submitted.')} run={async () => {
         const answerMap = collect()
         const missing = items.filter(i => !answerMap[String(i.item_no)]).length
         if (!window.confirm(missing
           ? t(`${missing} soal belum dijawab. Tetap kumpulkan? Jawaban tidak bisa diubah lagi.`, `${missing} questions are unanswered. Submit anyway? Answers cannot be changed afterwards.`)
           : t('Kumpulkan tugas? Jawaban tidak bisa diubah lagi dan jurnal akan diposting ke perusahaan latihan.', 'Submit? Answers cannot be changed afterwards and journals will be posted to your practice company.'))) return false
         unwrap(await db.rpc('kas_answer_submit', { target: assignment.id, answer_map: answerMap }))
+        window.dispatchEvent(new Event('kas:stage'))
         setVersion(v => v + 1)
         return true
-      }}/>
+      }}/>}
     </div>}
     {loaded && !open && !done && !(isExam && started === null && assignment.status === 'published') && !timeNote
       && <Notice>{t('Tidak menerima jawaban lagi. Jawaban yang sudah tersimpan dikumpulkan saat guru menutupnya.', 'No longer accepting answers. Saved answers are submitted when the teacher closes it.')}</Notice>}
@@ -1034,7 +1075,7 @@ function StudentView({ user, classes }: { user: string; classes: Classroom[] }) 
     <DataTable headers={[t('Tugas', 'Assignment'), t('Kelas', 'Class'), t('Batas waktu', 'Deadline'), t('Status', 'Status'), t('Nilai', 'Grade'), '']}
       rows={list.map(a => {
         const s = subs.find(x => x.assignment_id === a.id)
-        const status = s?.status === 'submitted' ? 'submitted' : a.status === 'closed' ? 'closed' : s?.started_at ? 'working' : s ? 'draft' : 'not_started'
+        const status = s?.status === 'submitted' ? 'submitted' : a.status === 'closed' ? 'closed' : s?.journal_posted_at ? 'journals' : s?.started_at ? 'working' : s ? 'draft' : 'not_started'
         const hidden = a.mode === 'exam' && a.status !== 'closed'
         const grade = !hidden && s?.status === 'submitted' && s.max_score && Number(s.max_score) > 0
           ? (s.teacher_grade !== null ? Number(s.teacher_grade) : Math.round(Number(s.auto_score) * 10000 / Number(s.max_score)) / 100) : null

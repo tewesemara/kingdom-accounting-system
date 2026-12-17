@@ -285,6 +285,14 @@ export function Workspace({ user }: { user: string }) {
   const [classes, setClasses] = useState<Classroom[]>([])
   const [teachingSchools, setTeachingSchools] = useState<School[]>([])
   const [tree, setTree] = useState<PracticeTree | null>(null)
+  // Buku latihan murid yang sedang di tahap 2 tugas dua tahap: laporan otomatis disembunyikan agar murid menyusunnya sendiri.
+  const [stagedBooks, setStagedBooks] = useState<string[]>([])
+  useEffect(() => {
+    const reload = () => { void db.from('submissions').select('practice_company').eq('student_id', user).eq('status', 'draft').not('journal_posted_at', 'is', null)
+      .then(r => { if (!r.error) setStagedBooks((r.data as { practice_company: string | null }[]).map(x => x.practice_company ?? '').filter(Boolean)) }) }
+    window.addEventListener('kas:stage', reload)
+    return () => window.removeEventListener('kas:stage', reload)
+  }, [db, user])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [version, setVersion] = useState(0)
@@ -332,6 +340,7 @@ export function Workspace({ user }: { user: string }) {
           db.from('organizations').select('id'),
           db.rpc('kas_practice_tree'),
         ])
+        const staged = await db.from('submissions').select('practice_company').eq('student_id', user).eq('status', 'draft').not('journal_posted_at', 'is', null)
         if (!live) return
         const personData = unwrap(person) as Profile
         const membershipData = unwrap(membership)
@@ -356,6 +365,7 @@ export function Workspace({ user }: { user: string }) {
         setTeachingSchools(unwrap(campus).filter(school => !ownedIds.has(school.organization_id)))
         setClasses(unwrap(grade))
         setTree(practice.error ? null : practice.data as PracticeTree)
+        setStagedBooks(staged.error ? [] : (staged.data as { practice_company: string | null }[]).map(r => r.practice_company ?? '').filter(Boolean))
       } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
       finally { if (live) setLoading(false) }
     }
@@ -376,7 +386,10 @@ export function Workspace({ user }: { user: string }) {
   const educator = taughtClasses > 0 || schools.length > 0 || teachingSchools.length > 0
   const staffRole = profile.account_role === 'teacher' || profile.account_role === 'school_admin'
   const canOpenSchool = staffRole && profile.approval === 'approved'
-  const visible = links.filter(link =>
+  const hiddenReports: Section[] = ['trial', 'worksheet', 'income', 'equity', 'balance', 'cashflow']
+  const reportsHidden = role === 'student' && stagedBooks.includes(currentId)
+  const blockedReport = reportsHidden && hiddenReports.includes(section)
+  const visible = links.filter(link => !(reportsHidden && hiddenReports.includes(link[0])) &&
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole) && (link[0] !== 'roster' || classes.length > 0))
   const activeGroup = links.find(link => link[0] === section)?.[4] ?? null
   const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
@@ -479,13 +492,15 @@ export function Workspace({ user }: { user: string }) {
       {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
       {!loading && section === 'roster' && <ClassRoster classes={classes}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} teachingSchools={teachingSchools} classes={classes} refresh={refresh}/>}
-      {cycleSections.includes(section) && current && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
+      {blockedReport && <Notice>{t('Laporan otomatis disembunyikan sementara karena Anda sedang menyusun neraca saldo dan laporan di tugas dua tahap. Laporan ini muncul lagi setelah tugas dikumpulkan. Buku besar tetap bisa dibuka.',
+        'Automatic reports are hidden while you prepare the trial balance and statements in a two-stage assignment. They come back once you submit. The General ledger stays open.')}</Notice>}
+      {cycleSections.includes(section) && current && !blockedReport && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
       {ledgerSections.includes(section) && current && <Ledgers key={currentId + ':' + section} company={currentId} section={section as LedgerSection} canPost={canPost}/>}
       {financeSections.includes(section) && current && <Finance key={currentId + ':' + section} company={currentId} section={section as FinanceSection} canPost={canPost}/>}
       {tahap5Sections.includes(section) && current && <Tahap5 key={currentId + ':' + section} company={currentId} section={section as Tahap5Section} canPost={canPost}/>}
       {section === 'government' && current && <Government key={currentId} company={currentId} template={current.template} canPost={canPost}/>}
       {(cycleSections.includes(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government') && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
-      {accountingSection && (current
+      {accountingSection && !blockedReport && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
         : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat perusahaan baru.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>)}
     </main>
