@@ -65,6 +65,7 @@ export function errorText(t: (id: string, en: string) => string, message: string
     invalid_account: t('Akun tidak ditemukan, merupakan akun induk, atau nonaktif.', 'The account is missing, a header account, or inactive.'),
     invalid_closing: t('Jurnal penutup harus bertanggal 31 Desember.', 'Closing entries must be dated December 31.'),
     invalid_original: t('Jurnal ini tidak dapat dibalik atau sudah pernah dibalik.', 'This entry cannot be reversed or was already reversed.'),
+    opening_after_entries: t('Sudah ada jurnal yang bertanggal sebelum tanggal saldo awal ini. Pilih tahun buku yang lebih awal.', 'A journal is dated before this opening date.'),
     before_opening: t('Tanggal jurnal sebelum saldo awal.', 'The entry date is before the opening balance.'),
     user_has_data: t('Akun ini sudah memiliki data akuntansi atau keanggotaan, jadi tidak dapat dihapus.', 'This account has accounting data or memberships and cannot be deleted.'),
     approval_required: t('Akun Anda belum disetujui untuk membuat sekolah. Tunggu persetujuan owner KAS atau admin sekolah.', 'Your account is not yet approved to create a school. Wait for approval by the KAS owner or a school admin.'),

@@ -23,7 +23,7 @@ const steps: [string, string][] = [['Informasi perusahaan', 'Company information
   ['Daftar akun', 'Accounts list'], ['Konfirmasi', 'Confirmation']]
 
 export function CompanyWizard({ schools, onCreated, onNavigate }: {
-  schools: School[]; onCreated: (id: string) => void; onNavigate: (section: 'accounts' | 'journal' | 'school' | 'companyinfo') => void
+  schools: School[]; onCreated: (id: string) => void; onNavigate: (section: 'accounts' | 'journal' | 'opening' | 'school' | 'companyinfo') => void
 }) {
   const t = useT()
   const [step, setStep] = useState(0)
@@ -61,7 +61,7 @@ export function CompanyWizard({ schools, onCreated, onNavigate }: {
       `The ${template.en[0].toLowerCase()} accounts list is installed and fiscal year ${draft.year} (January–December) is open.`)}</p>
     <ol className="wizard-next">
       <li><button className="link-button" onClick={() => onNavigate('accounts')}>{t('Periksa daftar akun', 'Review the accounts list')}</button> — {t('tambah atau nonaktifkan akun sesuai kebutuhan.', 'add or deactivate accounts as needed.')}</li>
-      <li><button className="link-button" onClick={() => onNavigate('journal')}>{t('Catat saldo awal', 'Record opening balances')}</button> — {t(`pilih jenis jurnal "Saldo awal" bertanggal 1 Januari ${draft.year}.`, `choose the "Opening balance" journal type dated January 1, ${draft.year}.`)}</li>
+      <li><button className="link-button" onClick={() => onNavigate('opening')}>{t('Isi saldo awal', 'Enter opening balances')}</button> — {t(`menu Akuntansi > Saldo awal: neraca saldo awal, piutang per pelanggan, dan utang per pemasok per 1 Januari ${draft.year}.`, `Accounting > Opening balances, as of January 1, ${draft.year}.`)}</li>
       <li><button className="link-button" onClick={() => onNavigate('school')}>{t('Buat kelas dan daftarkan siswa', 'Create classes and enroll students')}</button></li>
     </ol>
     <div><button className="secondary" onClick={() => { setCreated(''); setStep(0); setDraft(d => ({ ...d, name: '', address: '', phone: '', email: '', tax: '' })) }}>{t('Buat perusahaan lain', 'Create another company')}</button></div>

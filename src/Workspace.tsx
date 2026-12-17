@@ -1,7 +1,8 @@
 import { openBookKey } from './ConsoleLayout'
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp, Trash2, Armchair } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp, Trash2, Armchair, Wallet } from 'lucide-react'
 import { Accounting } from './Accounting'
+import { OpeningBalances } from './OpeningBalances'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
 import { Ledgers, type LedgerSection } from './Ledgers'
@@ -28,7 +29,8 @@ const links = [
   ['home','Beranda','Home',LayoutDashboard,'main'],
   ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'], ['guide','Panduan','Guide',CircleHelp,'education'],
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'education'], ['roster','Daftar murid','Students',Armchair,'education'],
-  ['accounts','Daftar akun','Accounts list',List,'accounts'], ['journal','Jurnal','Journal',BookOpen,'accounts'],
+  ['accounts','Daftar akun','Accounts list',List,'accounts'], ['opening','Saldo awal','Opening balances',Wallet,'accounts'],
+  ['journal','Jurnal','Journal',BookOpen,'accounts'],
   ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
   ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'accounts'],
   ['contacts','Buku pembantu','Subsidiary ledgers',Users,'trading'], ['specialjournal','Jurnal khusus','Special journals',BookOpen,'trading'],
@@ -410,7 +412,7 @@ export function Workspace({ user }: { user: string }) {
   const visible = links.filter(link => !(reportsHidden && hiddenReports.includes(link[0])) &&
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole) && (link[0] !== 'roster' || classes.length > 0))
   const activeGroup = links.find(link => link[0] === section)?.[4] ?? null
-  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice','mybooks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
+  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice','mybooks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government' && section !== 'opening'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -519,8 +521,9 @@ export function Workspace({ user }: { user: string }) {
       {ledgerSections.includes(section) && current && <Ledgers key={currentId + ':' + section} company={currentId} section={section as LedgerSection} canPost={canPost}/>}
       {financeSections.includes(section) && current && <Finance key={currentId + ':' + section} company={currentId} section={section as FinanceSection} canPost={canPost}/>}
       {tahap5Sections.includes(section) && current && <Tahap5 key={currentId + ':' + section} company={currentId} section={section as Tahap5Section} canPost={canPost}/>}
+      {section === 'opening' && current && <OpeningBalances key={currentId} company={currentId} canPost={canPost} onNavigate={target => setSection(target)}/>}
       {section === 'government' && current && <Government key={currentId} company={currentId} template={current.template} canPost={canPost}/>}
-      {(cycleSections.includes(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government') && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
+      {(cycleSections.includes(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government' || section === 'opening') && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
       {accountingSection && !blockedReport && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
         : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat perusahaan baru.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>)}

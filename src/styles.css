@@ -1121,3 +1121,22 @@ fieldset.question,.report-group{min-width:0}
 .book-links{display:flex;flex-wrap:wrap;gap:.15rem .7rem;margin-top:.15rem}
 .book-links .link-button{display:inline-flex;align-items:center;gap:.25rem;font-size:.82rem;font-weight:500;text-align:left;padding:0}
 .my-book[data-current] {border-color:#12406b}
+
+/* Menu Saldo awal ala MYOB */
+.opening-head{display:flex;gap:1rem;align-items:flex-end;flex-wrap:wrap}
+.opening-head .field{min-width:12rem}
+.opening-status{display:inline-flex;gap:.4rem;align-items:center;margin:0;color:#8a5a00}
+.opening-status.ok{color:#14532d}
+.opening-table td.num,.opening-table th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.opening-trial td:first-child{width:6.5rem}
+.opening-trial td:nth-child(3),.opening-trial td:nth-child(4){width:11rem}
+.opening-contacts td:first-child{width:auto}
+.opening-contacts td:nth-last-child(2){width:14rem}
+.opening-contacts td:last-child{width:3rem}
+.opening-table tfoot th{border-top:2px solid #cfe3d6;padding:.4rem}
+.opening-ok{color:#14532d;display:inline-flex;gap:.35rem;align-items:center}
+.opening-diff{color:#a12b25;display:inline-flex;gap:.35rem;align-items:center}
+.opening-from{margin-left:.5rem;font-size:.8rem}
+.danger-fill{background:#a12b25;border-color:#a12b25}
+.opening-trial td:first-child{white-space:nowrap}
+@media (max-width:600px){.opening-trial td:first-child{width:auto}.opening-trial td:nth-child(3),.opening-trial td:nth-child(4){width:7.5rem;min-width:7.5rem}.opening-trial td:nth-child(2){font-size:.85rem}}
