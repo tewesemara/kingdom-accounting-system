@@ -462,6 +462,14 @@ textarea{width:100%;max-width:100%;padding:.6rem .7rem;border:1px solid #c9d3e2;
 .kas-fab-text{display:grid;justify-items:start;line-height:1.15}
 .kas-fab-text strong{font-size:.8rem;font-weight:600;letter-spacing:.01em}
 .kas-fab-text small{font-size:.64rem;opacity:.92;font-weight:400}
+/* Versi HP: Asisten KAS jadi tombol bulat yang bisa digeser */
+.kas-fab-wrap.kas-fab-mobile{width:56px;height:56px;transition:left .2s ease,top .2s ease}
+.kas-fab-wrap.kas-fab-mobile.dragging{transition:none}
+.kas-fab-mobile .kas-fab{width:56px;height:56px;padding:0;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.kas-fab-mobile .kas-fab-avatar{width:44px;height:44px}
+.kas-fab-mobile .kas-fab-avatar svg{width:36px;height:36px}
+.kas-fab-mobile .kas-fab-text{display:none}
+.kas-fab-mobile.dragging .kas-fab{transform:scale(1.08);box-shadow:0 0 0 3px #c9eeffcc,0 0 18px 4px #6fd2ffb0,0 10px 22px #0b2a5c77}
 @media print{.assistant-fab,.assistant-panel,.kas-fab-wrap{display:none}}
 
 /* ===== Bilah atas bergaya panel sci-fi (biru tua, garis cahaya, pola heksagon) ===== */
