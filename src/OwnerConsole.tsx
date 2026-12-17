@@ -1,7 +1,8 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
+import { OwnerAiBrain } from './OwnerAiBrain'
 import { OwnerSchoolList } from './SchoolList'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, Ban, BookOpen, FileSpreadsheet, GraduationCap, LayoutDashboard, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, School as SchoolIcon, ShieldCheck, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BrainCircuit, BookOpen, FileSpreadsheet, GraduationCap, LayoutDashboard, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, School as SchoolIcon, ShieldCheck, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
 import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
@@ -39,6 +40,7 @@ const adminActions: Record<string, [string, string]> = {
   user_updated: ['Admin mengubah data pengguna', 'Admin edited a user'], user_blocked: ['Admin menonaktifkan login pengguna', 'Admin blocked a user'],
   user_unblocked: ['Admin mengaktifkan kembali pengguna', 'Admin unblocked a user'], user_deleted: ['Admin menghapus akun', 'Admin deleted an account'],
   email_confirmed: ['Admin mengaktifkan email pengguna', 'Admin confirmed a user\'s email'],
+  ai_changed: ['Admin mengganti otak AI', 'Admin switched the AI'],
 }
 
 function BarChart({ title, data, value, unit }: { title: string; data: Daily[]; value: (row: Daily) => number; unit: string }) {
@@ -215,6 +217,7 @@ export function OwnerConsole({ me }: { me: string }) {
     { key: 'pengguna', label: t('Pengguna aplikasi', 'App users'), icon: Users, count: unconfirmed, countLabel: t('belum konfirmasi email', 'email unconfirmed') },
     { key: 'aktivitas', label: t('Aktivitas', 'Activity'), icon: Activity },
     { key: 'admin', label: t('Admin KAS', 'KAS admins'), icon: ShieldCheck },
+    { key: 'otak-ai', label: t('Otak AI', 'AI brain'), icon: BrainCircuit },
   ]
   const section = shownSection(items, rawSection)
   return <ConsoleLayout icon={ShieldCheck} name={t('Konsol Owner', 'Owner console')} eyebrow={`KAS PLATFORM · ${level === 'super_admin' ? 'Super Admin KAS' : 'Admin KAS'}`}
@@ -251,6 +254,7 @@ export function OwnerConsole({ me }: { me: string }) {
     </section>
     </>}
     {section === 'sekolah' && <OwnerSchoolList/>}
+    {section === 'otak-ai' && <OwnerAiBrain level={level}/>}
     {section === 'persetujuan' && <><OwnerApprovals/><OwnerSchoolAdmins/></>}
     {section === 'pengguna' && <>
     <section className="panel stack">

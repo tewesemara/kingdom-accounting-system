@@ -1,6 +1,7 @@
-// Cadangan AI untuk chat FAQ KAS: bila pertanyaan tidak cocok dengan FAQ, Gemini (tingkat gratis) menjawab
+// Cadangan AI untuk chat FAQ KAS: bila pertanyaan tidak cocok dengan FAQ, Gemini menjawab
 // berdasarkan isi FAQ yang dikirim aplikasi. Kunci disimpan sebagai secret Edge Function GEMINI_API_KEY.
-// Opsional: GEMINI_MODEL (bawaan gemini-3.5-flash-lite) dan GEMINI_MODEL_BACKUP (bawaan gemini-3.6-flash, dipakai bila kuota model utama habis).
+// Opsional: GEMINI_MODEL (bawaan gemini-3.5-flash-lite) dan GEMINI_MODEL_BACKUP (bawaan gemini-3.6-flash, dipakai bila kuota model utama habis), dipakai pada otak "standar".
+// Otak AI (hemat/standar/pintar) dan kunci (gratis/berbayar) dipilih owner di Konsol Owner.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = {
@@ -54,7 +55,12 @@ Deno.serve(async req => {
   const user = userData?.user
   if (!user) return json({ error: 'unauthorized' }, 401)
 
-  const apiKey = Deno.env.get('GEMINI_API_KEY')
+  // Otak AI dipilih owner di Konsol Owner (kas_ai_config). Kunci berbayar: secret GEMINI_API_KEY_PAID.
+  const { data: config } = await db.rpc('kas_ai_config')
+  const brain = (config as { brain?: string } | null)?.brain ?? 'standar'
+  const paidKey = Deno.env.get('GEMINI_API_KEY_PAID')
+  const wantsPaid = (config as { key_tier?: string } | null)?.key_tier === 'berbayar'
+  const apiKey = wantsPaid && paidKey ? paidKey : Deno.env.get('GEMINI_API_KEY')
   if (!apiKey) return json({ error: 'not_configured' }, 503)
 
   let body: { question?: unknown; context?: unknown }
@@ -69,7 +75,9 @@ Deno.serve(async req => {
   recent.set(user.id, [...times, now])
 
   const system = `${SYSTEM}\n\nFAQ KAS:\n${context}`
-  const models = [Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite', Deno.env.get('GEMINI_MODEL_BACKUP') || 'gemini-3.6-flash']
+  const lite = 'gemini-3.5-flash-lite', flash = 'gemini-3.6-flash'
+  const models = brain === 'hemat' ? [lite, flash] : brain === 'pintar' ? [flash, lite]
+    : [Deno.env.get('GEMINI_MODEL') || lite, Deno.env.get('GEMINI_MODEL_BACKUP') || flash]
   let last = { status: 0, text: '', message: '' as string | undefined }
   for (const model of models) {
     try { last = await gemini(apiKey, model, system, question) } catch (error) { console.error(error); continue }

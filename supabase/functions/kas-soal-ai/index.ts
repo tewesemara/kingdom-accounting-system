@@ -10,7 +10,8 @@
 //   image_index menunjuk halamannya dan box_2d [ymin,xmin,ymax,xmax] (0-1000) letak nota agar aplikasi memotong gambarnya.
 // Hasil hanya draf: aplikasi memeriksa (jurnal seimbang, kode akun dikenal) dan guru mengubahnya sebelum disimpan.
 // Hanya guru/admin sekolah yang disetujui, atau owner KAS. Secret: GEMINI_API_KEY (sama dengan kas-faq-ai).
-// Opsional: GEMINI_SOAL_MODEL (bawaan gemini-3.6-flash) dan GEMINI_SOAL_MODEL_BACKUP (bawaan gemini-3.5-flash-lite).
+// Opsional: GEMINI_SOAL_MODEL (bawaan gemini-3.6-flash) dan GEMINI_SOAL_MODEL_BACKUP (bawaan gemini-3.5-flash-lite), dipakai pada otak "standar".
+// Otak AI (hemat/standar/pintar) dan kunci (gratis/berbayar, secret GEMINI_API_KEY_PAID) dipilih owner di Konsol Owner.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = {
@@ -164,11 +165,24 @@ Deno.serve(async req => {
   const staff = (profile?.account_role === 'teacher' || profile?.account_role === 'school_admin') && profile?.approval === 'approved'
   if (!staff && isAdmin !== true) return json({ error: 'forbidden' }, 403)
 
-  const apiKey = Deno.env.get('GEMINI_API_KEY')
-  if (!apiKey) return json({ error: 'not_configured' }, 503)
+  // Otak AI dipilih owner di Konsol Owner (kas_ai_config): model hemat/standar/pintar dan kunci gratis/berbayar.
+  // Kunci berbayar dibaca dari secret GEMINI_API_KEY_PAID; bila belum dipasang, kunci gratis tetap dipakai.
+  const { data: config } = await db.rpc('kas_ai_config')
+  const brain = (config as { brain?: string } | null)?.brain ?? 'standar'
+  const wantsPaid = (config as { key_tier?: string } | null)?.key_tier === 'berbayar'
+  const freeKey = Deno.env.get('GEMINI_API_KEY'), paidKey = Deno.env.get('GEMINI_API_KEY_PAID')
+  const apiKey = wantsPaid && paidKey ? paidKey : freeKey
+  if (wantsPaid && !paidKey) console.error('kunci berbayar dipilih tetapi GEMINI_API_KEY_PAID belum dipasang; memakai kunci gratis')
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
+  // Konsol Owner menanyakan kunci mana yang sudah terpasang (tanpa memperlihatkan isinya).
+  if (body.mode === 'status') {
+    if (isAdmin !== true) return json({ error: 'forbidden' }, 403)
+    return json({ brain, key_tier: wantsPaid ? 'berbayar' : 'gratis', free_key: !!freeKey, paid_key: !!paidKey,
+      using: apiKey ? (apiKey === paidKey ? 'berbayar' : 'gratis') : null })
+  }
+  if (!apiKey) return json({ error: 'not_configured' }, 503)
 
   const accounts = (Array.isArray(body.accounts) ? body.accounts : []).slice(0, 400)
     .map(a => `${clean((a as { code?: unknown })?.code, 20)} ${clean((a as { name?: unknown })?.name, 80)}`.trim()).filter(Boolean)
@@ -267,7 +281,9 @@ Aturan soal nota:
   if (mine.filter(t => now - t < 3600_000).length >= perHour || mine.length >= perDay || all.length >= allPerDay) return json({ error: 'busy' }, 429)
   usage.set(user.id, [...mine, now]); all.push(now)
 
-  const main = Deno.env.get('GEMINI_SOAL_MODEL') || 'gemini-3.6-flash', backup = Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || 'gemini-3.5-flash-lite'
+  const lite = 'gemini-3.5-flash-lite', flash = 'gemini-3.6-flash'
+  const [main, backup] = brain === 'hemat' ? [lite, flash] : brain === 'pintar' ? [flash, lite]
+    : [Deno.env.get('GEMINI_SOAL_MODEL') || flash, Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || lite]
   // Gemini kadang penuh (503) atau lambat. Coba ulang dengan jeda, gantian model utama dan cadangan,
   // tapi berhenti sebelum batas waktu fungsi (sekitar 150 detik) agar guru tetap mendapat pesan yang jelas.
   const attempts = [main, backup, main, backup]
