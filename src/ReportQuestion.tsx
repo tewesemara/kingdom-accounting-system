@@ -152,7 +152,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     </select>
     {worksheet && <select aria-label={t('Kolom', 'Column')} disabled={readOnly} value={row.section} onChange={e => update(index, { section: e.target.value })}>
       {sections.worksheet.map(s => <option key={s} value={s}>{t(...sectionNames[s])}</option>)}</select>}
-    <AmountInput aria-label={t('Jumlah', 'Amount')} signed readOnly={readOnly} value={row.amount} placeholder="0" onChange={v => update(index, { amount: v })}/>
+    <AmountInput calculator aria-label={t('Jumlah', 'Amount')} signed readOnly={readOnly} value={row.amount} placeholder="0" onChange={v => update(index, { amount: v })}/>
     {!readOnly && <button type="button" className="icon-button" aria-label={t('Hapus baris', 'Remove line')} onClick={() => remove(index)}><Trash2 size={17}/></button>}
     {detail && status(detail.rows[index])}
   </div>
@@ -190,7 +190,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       </fieldset>
     })}
     <div className="fields report-totals">{totals[spec.type].map(k => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
-      <AmountInput signed readOnly={readOnly || !!autoTotals} value={(!readOnly && autoTotals ? autoTotals[k as keyof typeof autoTotals] : answer.totals[k]) ?? ''} placeholder="0"
+      <AmountInput calculator signed readOnly={readOnly || !!autoTotals} value={(!readOnly && autoTotals ? autoTotals[k as keyof typeof autoTotals] : answer.totals[k]) ?? ''} placeholder="0"
         onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
       {detail && status(detail.totals[k])}</label>)}</div>
     {autoTotals && !readOnly && <p className="muted">{t('Jumlah debit dan kredit terisi otomatis dari angka yang Anda tulis. Neraca saldo benar bila kedua jumlah sama.',
