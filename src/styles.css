@@ -1087,3 +1087,5 @@ fieldset.question,.report-group{min-width:0}
 :is(.workspace-main,.owner-main) .owner-heading>.actions{flex-wrap:wrap;justify-content:flex-end}
 /* Judul ruang kerja: beri ruang di kanan agar judul panjang tidak tertutup tanda. */
 @media(min-width:641px){:is(.workspace-main,.owner-main) .page-heading:not(.owner-heading){padding-right:13.5rem}}
+.report-sum{margin:0;font-size:.92rem}
+.report-totals .field small{font-size:.8rem}

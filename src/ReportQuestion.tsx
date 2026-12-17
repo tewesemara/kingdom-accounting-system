@@ -10,8 +10,8 @@ import { AmountInput } from './AmountInput'
 export type ReportType = 'worksheet' | 'income' | 'equity' | 'balance'
 export type KeyLine = { account_code: string; debit: string; credit: string }
 export type ReportSpec =
-  | { type: ReportType; source: 'student'; from: string; to: string; show_trial: boolean }
-  | { type: ReportType; source: 'key'; trial: KeyLine[] }
+  | { type: ReportType; source: 'student'; from: string; to: string; show_trial: boolean; auto_totals?: boolean }
+  | { type: ReportType; source: 'key'; trial: KeyLine[]; auto_totals?: boolean }
 export type ReportRow = { section: string; account_code: string; amount: string }
 export type ReportAnswer = { rows: ReportRow[]; totals: Record<string, string> }
 export type ReportDetail = { ok: number; possible: number; rows: string[]; missing: string[]; totals: Record<string, string> }
@@ -51,6 +51,26 @@ const totals: Record<ReportType, string[]> = {
   income: ['net_income'], equity: ['opening', 'net_income', 'drawing', 'ending'],
   balance: ['total_assets', 'total_liabilities', 'ending_equity', 'total_liabilities_equity'], worksheet: ['net_income'],
 }
+// Total yang merupakan hasil penjumlahan isian lain. Dengan "Hitung total otomatis" KAS mengisinya dan tidak menilainya.
+export const derivedTotals: Record<ReportType, string[]> = {
+  income: ['net_income'], worksheet: ['net_income'], equity: ['ending'],
+  balance: ['total_assets', 'total_liabilities', 'total_liabilities_equity'],
+}
+const toCents = (value: string | undefined) => { try { const v = cleanAmount(value ?? ''); return v && amountPattern.test(v) ? cents(v) : 0n } catch { return 0n } }
+// Jumlah per kelompok/kolom dan total turunan, dihitung dari isian murid.
+export function reportSums(type: ReportType, answer: ReportAnswer) {
+  const group: Record<string, bigint> = {}
+  for (const r of answer.rows) if (r.account_code) group[r.section] = (group[r.section] ?? 0n) + toCents(r.amount)
+  const g = (k: string) => group[k] ?? 0n
+  const input = (k: string) => toCents(answer.totals[k])
+  const derived: Record<string, bigint> =
+    type === 'income' ? { net_income: g('revenue') + g('other_income') - g('cost_of_sales') - g('expense') - g('other_expense') }
+    : type === 'worksheet' ? { net_income: g('lr_k') - g('lr_d') }
+    : type === 'equity' ? { ending: input('opening') + input('net_income') - input('drawing') }
+    : { total_assets: g('asset'), total_liabilities: g('liability'), total_liabilities_equity: g('liability') + input('ending_equity') }
+  return { group, derived }
+}
+const plain = (v: bigint) => { const n = v < 0n ? -v : v; const f = n % 100n; return (v < 0n ? '-' : '') + (n / 100n).toString() + (f ? '.' + f.toString().padStart(2, '0') : '') }
 const hints: Record<ReportType, Pair> = {
   income: ['Tulis jumlah dengan angka positif. Akun pengurang (mis. retur atau potongan penjualan) ditulis minus, contoh -250000. Rugi ditulis minus.',
     'Enter positive amounts. Contra accounts (e.g. sales returns) are negative, e.g. -250000. A loss is negative.'],
@@ -77,8 +97,9 @@ export const cleanAmount = (value: string) => {
 export const emptyReport = (): ReportAnswer => ({ rows: [], totals: {} })
 
 // Jawaban yang dikirim: baris kosong dibuang, jumlah dirapikan. Melempar pesan bila ada jumlah yang tidak sah.
-export function collectReport(answer: ReportAnswer | undefined, no: string, t: (id: string, en: string) => string): ReportAnswer | null {
+export function collectReport(answer: ReportAnswer | undefined, no: string, t: (id: string, en: string) => string, spec?: ReportSpec | null): ReportAnswer | null {
   if (!answer) return null
+  if (spec?.auto_totals) answer = { ...answer, totals: Object.fromEntries(Object.entries(answer.totals).filter(([k]) => !derivedTotals[spec.type].includes(k))) }
   const rows = answer.rows.filter(r => r.account_code || r.amount.trim()).map(r => ({ ...r, amount: cleanAmount(r.amount) }))
   const sums = Object.fromEntries(Object.entries(answer.totals).filter(([, v]) => v.trim()).map(([k, v]) => [k, cleanAmount(v)]))
   if ([...rows.map(r => r.amount), ...Object.values(sums)].some(v => !amountPattern.test(v)))
@@ -110,7 +131,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   const t = useT()
   const money = useMoney()
   const [trial, setTrial] = useState<TrialRow[] | null>(null)
-  const [key, setKey] = useState<{ rows: ReportRow[]; totals: Record<string, string> } | null>(null)
+  const [key, setKey] = useState<{ rows: ReportRow[]; totals: Record<string, string>; derived?: Record<string, string> } | null>(null)
   const [error, setError] = useState('')
   const nameOf = (code: string) => { const a = accounts.find(x => x.code === code); return a ? t(a.name, a.name_en) : '' }
   useEffect(() => {
@@ -135,6 +156,8 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   const remove = (index: number) => setAnswer({ ...answer, rows: answer.rows.filter((_, i) => i !== index) })
   const status = (s: string | undefined) => s && rowStatus[s] ? <span className={rowStatus[s][0]}>{t(rowStatus[s][1], rowStatus[s][2])}</span> : null
   const worksheet = spec.type === 'worksheet'
+  const auto = spec.auto_totals === true
+  const sums = reportSums(spec.type, answer)
   const rowEditor = (row: ReportRow, index: number) => <div className="journal-line report-line" key={index}>
     <select aria-label={t('Akun', 'Account')} disabled={readOnly} value={row.account_code} onChange={e => update(index, { account_code: e.target.value })}>
       <option value="">{t('Pilih akun', 'Choose account')}</option>
@@ -162,14 +185,23 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       return <fieldset className="report-group" key={group ?? 'all'}>
         <legend>{group ? t(...sectionNames[group]) : t('Akun dan kolom tujuan', 'Accounts and destination column')}</legend>
         {list.map(([r, i]) => rowEditor(r, i))}
+        {group && list.some(([r]) => r.account_code) && <p className="report-sum muted">{t(`Jumlah ${sectionNames[group][0].toLowerCase()}: `, `Total ${sectionNames[group][1].toLowerCase()}: `)}<b>{money(plain(sums.group[group] ?? 0n))}</b></p>}
         {!readOnly && <button type="button" className="secondary" disabled={answer.rows.length >= 150} onClick={() => add(group ?? 'nr_d')}>
           <Plus size={16}/>{t('Tambah akun', 'Add account')}</button>}
       </fieldset>
     })}
-    <div className="fields report-totals">{totals[spec.type].map(k => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
-      <AmountInput signed readOnly={readOnly} value={answer.totals[k] ?? ''} placeholder="0"
-        onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
-      {detail && status(detail.totals[k])}</label>)}</div>
+    {worksheet && answer.rows.some(r => r.account_code) && <p className="report-sum muted">{sections.worksheet.map(s => `${t(...sectionNames[s])}: ${money(plain(sums.group[s] ?? 0n))}`).join(' · ')}</p>}
+    <div className="fields report-totals">{totals[spec.type].map(k => {
+      const isDerived = derivedTotals[spec.type].includes(k)
+      return <label className="field" key={k}><span>{t(...totalNames[k])}</span>
+        {auto && isDerived
+          ? <AmountInput signed readOnly value={plain(sums.derived[k] ?? 0n)} placeholder="0" onChange={() => undefined}/>
+          : <AmountInput signed readOnly={readOnly} value={answer.totals[k] ?? ''} placeholder="0"
+              onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>}
+        {auto && isDerived && <small className="muted">{t('Dihitung otomatis, tidak dinilai', 'Calculated automatically, not graded')}</small>}
+        {!auto && isDerived && !readOnly && <small className="muted">{t('Bantuan hitung dari isian Anda: ', 'Calculated from your entries: ')}{money(plain(sums.derived[k] ?? 0n))}</small>}
+        {detail && status(detail.totals[k])}</label>
+    })}</div>
     {detail && <Notice>
       {t(`Koreksi: ${detail.ok} dari ${detail.possible} bagian benar.`, `Check: ${detail.ok} of ${detail.possible} parts correct.`)}
       {detail.missing.length > 0 && <> {t('Akun terlewat: ', 'Missing accounts: ')}{detail.missing.map(c => `${c} ${nameOf(c)}`.trim()).join(', ')}.</>}
@@ -187,7 +219,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       {key.rows.length > 0 && <DataTable headers={[t('Kelompok/kolom', 'Group/column'), t('Akun', 'Account'), t('Jumlah', 'Amount')]}
         rows={key.rows.map((r, i) => ({ key: String(i), cells: [t(...(sectionNames[r.section] ?? [r.section, r.section])), `${r.account_code} ${nameOf(r.account_code)}`, money(r.amount)] }))}/>}
       <DataTable headers={[t('Total', 'Total'), t('Jumlah', 'Amount')]}
-        rows={totals[spec.type].map(k => ({ key: k, cells: [t(...totalNames[k]), money(key.totals[k] ?? '0')] }))}/>
+        rows={totals[spec.type].map(k => ({ key: k, cells: [t(...totalNames[k]), money(key.totals[k] ?? key.derived?.[k] ?? '0')] }))}/>
     </details>}
   </div>
 }

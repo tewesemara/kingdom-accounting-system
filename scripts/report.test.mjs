@@ -147,3 +147,38 @@ test('teacher-given trial balance: every student works on the same numbers (self
   const key = await scalar('select kas_report_key($1,1)',[practice])
   assert.equal(key.rows.length, 4)
 })
+
+test('auto totals: derived totals are computed on screen and not graded; other inputs still are', async () => {
+  await acting('teacher')
+  const trial = [line('1-1100','7000000'), line('1-1500','3000000'), line('1-1510','0','500000'), line('2-1100','0','1500000'),
+    line('3-1000','0','8000000'), line('3-2000','200000'), line('4-1000','0','4000000'), line('6-1100','3800000')]
+  const auto = { source: 'key', trial, auto_totals: true }
+  const practice = await scalar("select kas_assignment_save(null,$1,'Total otomatis','',null,0,$2)",[classroom,JSON.stringify([
+    reportItem('balance', auto), reportItem('income', auto), reportItem('equity', auto), reportItem('income', { source: 'key', trial })])])
+  const saved = await rows('select report from assignment_items where assignment_id=$1 order by item_no',[practice])
+  assert.deepEqual(saved.map(r => r.report.auto_totals), [true, true, true, false])
+  await db.query("select kas_assignment_mode($1,'practice',null,false)",[practice])
+  await db.query("select kas_assignment_status($1,'published')",[practice])
+  await acting('budi')
+  const income = { rows: [{ section: 'revenue', account_code: '4-1000', amount: '4000000' }, { section: 'expense', account_code: '6-1100', amount: '3800000' }], totals: {} }
+  await db.query('select kas_answer_submit($1,$2)',[practice,JSON.stringify({
+    1: { report: { rows: [
+      { section: 'asset', account_code: '1-1100', amount: '7000000' }, { section: 'asset', account_code: '1-1500', amount: '3000000' },
+      { section: 'asset', account_code: '1-1510', amount: '-500000' }, { section: 'liability', account_code: '2-1100', amount: '1500000' }],
+      totals: { ending_equity: '8000000', total_assets: '1' } } },
+    2: { report: income },
+    3: { report: { totals: { opening: '8000000', net_income: '200000', drawing: '200000' } } },
+    4: { report: income },
+  })])
+  const items = await rows('select item_no, correct, detail from submission_items where assignment_id=$1 and student_id=$2 order by item_no',[practice,users.budi])
+  assert.equal(items[0].correct, true)
+  assert.deepEqual(items[0].detail.totals, { ending_equity: 'ok' })
+  assert.equal(items[1].correct, true)
+  assert.equal(items[1].detail.possible, 2)
+  assert.equal(items[2].correct, true)
+  assert.equal(items[3].correct, false)                                     // manual: laba bersih wajib diisi
+  assert.deepEqual(items[3].detail.totals, { net_income: 'missing' })
+  const key = await scalar('select kas_report_key($1,1)',[practice])
+  assert.equal(Number(key.derived.total_assets), 9500000)
+  assert.equal(key.totals.total_assets, undefined)
+})

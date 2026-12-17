@@ -38,7 +38,7 @@ type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
   key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
   options: string[]; choice: number; multi: boolean; choices: number[]; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'; image: string
-  report: { type: ReportType; source: 'student' | 'key'; from: string; to: string; show_trial: boolean; trial: Line[] }
+  report: { type: ReportType; source: 'student' | 'key'; from: string; to: string; show_trial: boolean; auto_totals: boolean; trial: Line[] }
 }
 type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
@@ -52,10 +52,10 @@ const fromLines = (lines: Line[]): KeyLine[] => lines
   .filter(l => l.account_code || l.debit.trim() || l.credit.trim())
   .map(l => ({ account_code: l.account_code.trim(), debit: normalize(l.debit), credit: normalize(l.credit) }))
 const newReport = (type: ReportType = 'income', year = new Date().getFullYear()): Draft['report'] =>
-  ({ type, source: 'student', from: `${year}-01-01`, to: `${year}-12-31`, show_trial: true, trial: [newLine(), newLine()] })
+  ({ type, source: 'student', from: `${year}-01-01`, to: `${year}-12-31`, show_trial: true, auto_totals: true, trial: [newLine(), newLine()] })
 const toReport = (spec: ReportSpec | null | undefined): Draft['report'] => !spec ? newReport()
-  : spec.source === 'key' ? { ...newReport(spec.type), source: 'key', trial: toLines(spec.trial) }
-  : { type: spec.type, source: 'student', from: spec.from, to: spec.to, show_trial: spec.show_trial, trial: [newLine(), newLine()] }
+  : spec.source === 'key' ? { ...newReport(spec.type), source: 'key', auto_totals: spec.auto_totals === true, trial: toLines(spec.trial) }
+  : { type: spec.type, source: 'student', from: spec.from, to: spec.to, show_trial: spec.show_trial, auto_totals: spec.auto_totals === true, trial: [newLine(), newLine()] }
 const newDraft = (kind: ItemKind, year?: number, type?: ReportType): Draft => ({
   key: crypto.randomUUID(), kind, prompt: kind === 'report' ? reportPrompts[type ?? 'income'] : '', points: kind === 'case' ? '10' : kind === 'report' ? '20' : '5',
   tx_date: '', lines: [newLine(), newLine()],
@@ -69,8 +69,8 @@ const toPayload = (d: Draft): Payload => ({
   ...(d.kind === 'choice' ? choicePayload(d) : {}),
   ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
   ...(d.kind === 'report' ? { answer: {}, report: d.report.source === 'key'
-    ? { type: d.report.type, source: 'key', trial: fromLines(d.report.trial) }
-    : { type: d.report.type, source: 'student', from: d.report.from, to: d.report.to, show_trial: d.report.show_trial } } : {}),
+    ? { type: d.report.type, source: 'key', auto_totals: d.report.auto_totals, trial: fromLines(d.report.trial) }
+    : { type: d.report.type, source: 'student', from: d.report.from, to: d.report.to, show_trial: d.report.show_trial, auto_totals: d.report.auto_totals } } : {}),
 } as Payload)
 // Pilihan kosong dibuang; indeks kunci dipetakan ulang ke urutan pilihan yang tersisa.
 function choicePayload(d: Draft) {
@@ -420,6 +420,9 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
               <Field label={t('Periode dari', 'Period from')}><input type="date" required value={d.report.from} onChange={e => change(d.key, { report: { ...d.report, from: e.target.value } })}/></Field>
               <Field label={t('Sampai', 'Through')}><input type="date" required value={d.report.to} onChange={e => change(d.key, { report: { ...d.report, to: e.target.value } })}/></Field></>}
           </div>
+          <label className="choice"><input type="checkbox" checked={d.report.auto_totals} onChange={e => change(d.key, { report: { ...d.report, auto_totals: e.target.checked } })}/>
+            <span>{t('Hitung total otomatis (laba bersih, modal akhir, total aset, dan total kewajiban dihitung KAS dan tidak dinilai; murid cukup mengisi akun dan jumlahnya). Matikan agar murid menghitung sendiri totalnya dengan bantuan angka jumlah, dan totalnya ikut dinilai.',
+              'Calculate totals automatically (net income, closing capital and balance sheet totals are computed by KAS and not graded). Turn off to have students compute the totals themselves, with running sums shown, and grade them.')}</span></label>
           {d.report.source === 'student' && <>
             <label className="choice"><input type="checkbox" checked={d.report.show_trial} onChange={e => change(d.key, { report: { ...d.report, show_trial: e.target.checked } })}/>
               <span>{t('Tampilkan neraca saldo murid di soal (mode bertahap). Matikan untuk mode lengkap: murid menyusun laporan dari jurnalnya sendiri.',
@@ -870,7 +873,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       } else if (item.kind === 'choice' && item.multi && answers[no]?.choices?.length) out[no] = { choices: answers[no].choices }
       else if (item.kind === 'choice' && answers[no]?.choice !== undefined) out[no] = { choice: answers[no].choice }
       else if (item.kind === 'short' && answers[no]?.text?.trim()) out[no] = { text: answers[no].text }
-      else if (item.kind === 'report') { const report = collectReport(answers[no]?.report, no, t); if (report) out[no] = { report } }
+      else if (item.kind === 'report') { const report = collectReport(answers[no]?.report, no, t, item.report); if (report) out[no] = { report } }
     }
     return out
   }
