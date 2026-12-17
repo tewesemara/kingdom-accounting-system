@@ -403,7 +403,8 @@ export function Workspace({ user }: { user: string }) {
   const educator = taughtClasses > 0 || schools.length > 0 || teachingSchools.length > 0
   const staffRole = profile.account_role === 'teacher' || profile.account_role === 'school_admin'
   const canOpenSchool = staffRole && profile.approval === 'approved'
-  const hiddenReports: Section[] = ['trial', 'worksheet', 'income', 'equity', 'balance', 'cashflow']
+  // Neraca saldo dibuat otomatis dari buku besar, jadi tetap terbuka. Laporan keuangan terkunci sampai tugas dikumpulkan.
+  const hiddenReports: Section[] = ['worksheet', 'income', 'equity', 'balance', 'cashflow']
   const reportsHidden = role === 'student' && stagedBooks.includes(currentId)
   const blockedReport = reportsHidden && hiddenReports.includes(section)
   const visible = links.filter(link => !(reportsHidden && hiddenReports.includes(link[0])) &&
@@ -506,14 +507,14 @@ export function Workspace({ user }: { user: string }) {
       {!loading && section === 'practice' && tree && practiceView && <SubjectPage key={practiceView.classId + ':' + practiceView.subject} tree={tree} view={practiceView}
         currentId={currentId} gradable={classes.map(room => room.id)} onPick={pickBook}
         onOpenWork={id => { if (id) setSelected(id); setSection('tasks') }} onNewTask={() => setSection('tasks')}/>}
-      {!loading && section === 'mybooks' && tree && booksClass && <MyBooksPage tree={tree} classId={booksClass} currentId={currentId}
+      {!loading && section === 'mybooks' && tree && booksClass && <MyBooksPage tree={tree} classId={booksClass} currentId={currentId} locked={role === 'student' ? stagedBooks : []}
         onOpen={(book, target) => pickBook(book, target)}/>}
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
       {!loading && section === 'roster' && <ClassRoster classes={classes} books={tree?.books}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} teachingSchools={teachingSchools} classes={classes} refresh={refresh}/>}
-      {blockedReport && <Notice>{t('Laporan otomatis disembunyikan sementara karena Anda sedang menyusun neraca saldo dan laporan di tugas dua tahap. Laporan ini muncul lagi setelah tugas dikumpulkan. Buku besar tetap bisa dibuka.',
-        'Automatic reports are hidden while you prepare the trial balance and statements in a two-stage assignment. They come back once you submit. The General ledger stays open.')}</Notice>}
+      {blockedReport && <Notice>{t('Laporan keuangan sedang Anda kerjakan di tugas, jadi laporan otomatis di buku ini dikunci sampai tugas dikumpulkan. Jurnal, buku besar, dan neraca saldo tetap bisa dibuka.',
+        'You are preparing the financial statements in an assignment, so the automatic statements in this book are locked until you submit. Journal, general ledger and trial balance stay open.')}</Notice>}
       {cycleSections.includes(section) && current && !blockedReport && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
       {ledgerSections.includes(section) && current && <Ledgers key={currentId + ':' + section} company={currentId} section={section as LedgerSection} canPost={canPost}/>}
       {financeSections.includes(section) && current && <Finance key={currentId + ':' + section} company={currentId} section={section as FinanceSection} canPost={canPost}/>}

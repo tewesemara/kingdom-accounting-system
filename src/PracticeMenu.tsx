@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookMarked, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Library, PenLine, School, Users } from 'lucide-react'
+import { BookMarked, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Library, Lock, PenLine, School, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { supabase } from './data'
 import { noSubject } from './subjects'
@@ -169,10 +169,11 @@ export function SubjectPage({ tree, view, currentId, gradable, onPick, onOpenWor
 }
 
 // "Buku saya" murid di panel kanan: tiap buku latihannya di kelas itu, dengan tombol ke jurnal, buku besar dan neraca saldo.
-const bookSections = [['journal', 'Jurnal', 'Journal'], ['ledger', 'Buku besar', 'General ledger'], ['trial', 'Neraca saldo', 'Trial balance']] as const
+const bookSections = [['journal', 'Jurnal', 'Journal'], ['ledger', 'Buku besar', 'General ledger'], ['trial', 'Neraca saldo', 'Trial balance'],
+  ['income', 'Laporan keuangan', 'Financial statements']] as const
 export type BookSection = typeof bookSections[number][0]
-export function MyBooksPage({ tree, classId, currentId, onOpen }: {
-  tree: PracticeTree; classId: string; currentId: string; onOpen: (book: TreeBook, section: BookSection) => void
+export function MyBooksPage({ tree, classId, currentId, locked = [], onOpen }: {
+  tree: PracticeTree; classId: string; currentId: string; locked?: string[]; onOpen: (book: TreeBook, section: BookSection) => void
 }) {
   const t = useT()
   const room = tree.classes.find(r => r.id === classId)
@@ -186,8 +187,15 @@ export function MyBooksPage({ tree, classId, currentId, onOpen }: {
     {books.map(book => <section key={book.id} className="panel subject-work my-book" data-current={book.id === currentId || undefined}>
       <div className="subject-work-head"><Library size={18} aria-hidden="true"/><h3>{book.name}</h3>
         {book.id === currentId && <span className="badge good">{t('Sedang dibuka', 'Open now')}</span>}</div>
-      <div className="badges">{bookSections.map(([key, id, en], i) =>
-        <button key={key} className={i === 0 ? 'primary' : 'secondary'} onClick={() => onOpen(book, key)}>{t(id, en)}</button>)}</div>
+      <div className="badges">{bookSections.map(([key, id, en], i) => {
+        // Laporan keuangan terkunci selama tugas yang memakai buku ini masih dikerjakan (tahap 2).
+        const shut = key === 'income' && locked.includes(book.id)
+        return <button key={key} className={i === 0 ? 'primary' : 'secondary'} disabled={shut} onClick={() => onOpen(book, key)}
+          title={shut ? t('Terbuka setelah tugas dikumpulkan', 'Opens after you submit the assignment') : undefined}>
+          {shut && <Lock size={14} aria-hidden="true"/>}{t(id, en)}</button>
+      })}</div>
+      {locked.includes(book.id) && <p className="muted">{t('Laporan keuangan sedang Anda kerjakan di tugas, jadi terkunci sampai tugas dikumpulkan.',
+        'You are preparing the financial statements in an assignment, so they are locked until you submit.')}</p>}
     </section>)}
   </div>
 }
