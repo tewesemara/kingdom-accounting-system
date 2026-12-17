@@ -80,6 +80,9 @@ export const cleanAmount = (value: string) => {
   if (/^\(.*\)$/.test(v)) v = '-' + v.slice(1, -1)
   return v.replace(',', '.')
 }
+const safeCents = (value: string) => { const v = cleanAmount(value); return amountPattern.test(v) ? cents(v.replace(',', '.')) : 0n }
+const plainAmount = (value: bigint) => { const a = value < 0n ? -value : value; const f = a % 100n
+  return (value < 0n ? '-' : '') + String(a / 100n) + (f ? '.' + String(f).padStart(2, '0') : '') }
 export const emptyReport = (): ReportAnswer => ({ rows: [], totals: {} })
 
 // Jawaban yang dikirim: baris kosong dibuang, jumlah dirapikan. Melempar pesan bila ada jumlah yang tidak sah.
@@ -153,7 +156,19 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     {!readOnly && <button type="button" className="icon-button" aria-label={t('Hapus baris', 'Remove line')} onClick={() => remove(index)}><Trash2 size={17}/></button>}
     {detail && status(detail.rows[index])}
   </div>
-  const groups = worksheet ? [null] : sections[spec.type]
+  // Perusahaan jasa tidak punya akun HPP: bagian Harga pokok penjualan tidak ditampilkan (kecuali sudah ada isinya).
+  const noCogs = accounts.length > 0 && !accounts.some(a => a.kind === 'cost_of_sales')
+  const groups = worksheet ? [null] : sections[spec.type].filter(g => !(g === 'cost_of_sales' && noCogs && !answer.rows.some(r => r.section === g)))
+  // Neraca saldo: jumlah debit dan kredit dihitung otomatis dari baris yang diisi.
+  const autoTotals = spec.type === 'trial' ? {
+    total_debit: plainAmount(answer.rows.filter(r => r.section === 'tb_d').reduce((sum, r) => sum + safeCents(r.amount), 0n)),
+    total_credit: plainAmount(answer.rows.filter(r => r.section === 'tb_k').reduce((sum, r) => sum + safeCents(r.amount), 0n)),
+  } : null
+  useEffect(() => {
+    if (!autoTotals || readOnly) return
+    if (answer.totals.total_debit !== autoTotals.total_debit || answer.totals.total_credit !== autoTotals.total_credit)
+      setAnswer({ ...answer, totals: { ...answer.totals, ...autoTotals } })
+  }) // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="stack report-answer">
     {error && <Notice error>{error}</Notice>}
     {spec.source === 'key' && <p className="muted">{t('Neraca saldo (setelah penyesuaian) dari guru:', 'Adjusted trial balance given by the teacher:')}</p>}
@@ -175,9 +190,13 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       </fieldset>
     })}
     <div className="fields report-totals">{totals[spec.type].map(k => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
-      <AmountInput signed readOnly={readOnly} value={answer.totals[k] ?? ''} placeholder="0"
+      <AmountInput signed readOnly={readOnly || !!autoTotals} value={(!readOnly && autoTotals ? autoTotals[k as keyof typeof autoTotals] : answer.totals[k]) ?? ''} placeholder="0"
         onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
       {detail && status(detail.totals[k])}</label>)}</div>
+    {autoTotals && !readOnly && <p className="muted">{t('Jumlah debit dan kredit terisi otomatis dari angka yang Anda tulis. Neraca saldo benar bila kedua jumlah sama.',
+      'Debit and credit totals fill in automatically from your amounts. The trial balance is right when both totals match.')}
+      {' '}{autoTotals.total_debit === autoTotals.total_credit
+        ? <span className="badge good">{t('Seimbang', 'Balanced')}</span> : <span className="badge warn">{t('Belum seimbang', 'Not balanced')}</span>}</p>}
     {detail && <Notice>
       {t(`Koreksi: ${detail.ok} dari ${detail.possible} bagian benar.`, `Check: ${detail.ok} of ${detail.possible} parts correct.`)}
       {detail.missing.length > 0 && <> {t('Akun terlewat: ', 'Missing accounts: ')}{detail.missing.map(c => `${c} ${nameOf(c)}`.trim()).join(', ')}.</>}

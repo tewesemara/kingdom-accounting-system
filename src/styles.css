@@ -1087,3 +1087,12 @@ fieldset.question,.report-group{min-width:0}
 :is(.workspace-main,.owner-main) .owner-heading>.actions{flex-wrap:wrap;justify-content:flex-end}
 /* Judul ruang kerja: beri ruang di kanan agar judul panjang tidak tertutup tanda. */
 @media(min-width:641px){:is(.workspace-main,.owner-main) .page-heading:not(.owner-heading){padding-right:13.5rem}}
+.calc-toggle{position:fixed;right:18px;bottom:18px;z-index:40;box-shadow:0 6px 18px rgba(11,58,120,.18)}
+.calc{position:fixed;right:18px;bottom:18px;z-index:40;width:min(290px,calc(100vw - 36px));background:white;border:1px solid var(--border);border-radius:14px;padding:.8rem;display:grid;gap:.5rem;box-shadow:0 10px 30px rgba(11,58,120,.22)}
+.calc-head{display:flex;justify-content:space-between;align-items:center}
+.calc-entry{text-align:right;font-size:1.05rem}
+.calc-result{margin:0;text-align:right;font-size:1.25rem;font-weight:700;color:var(--navy)}
+.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:.35rem}
+.calc-keys button{min-height:40px;padding:0;font-size:1rem}
+.calc-op{color:var(--blue);font-weight:800}
+.calc-wide{grid-column:span 2}

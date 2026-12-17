@@ -10,6 +10,7 @@ import { splitScore } from './scoreSplit'
 import { ReportAnswerForm, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
 import { AmountInput } from './AmountInput'
 import { StudentLedger, type LedgerEntry } from './StudentLedger'
+import { Calculator } from './Calculator'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
@@ -1010,6 +1011,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
       </fieldset>
     })}
+    {loaded && open && items.some(i => i.kind === 'case' || i.kind === 'report') && <Calculator/>}
     {loaded && open && <div className="actions">
       <AsyncButton label={t('Simpan jawaban sementara', 'Save draft answers')} done={t('Jawaban disimpan.', 'Answers saved.')} run={async () => {
         unwrap(await db.rpc('kas_answer_save', { target: assignment.id, answer_map: collect() }))
