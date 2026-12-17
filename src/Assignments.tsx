@@ -987,7 +987,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       const s = showScores ? scoreOf(item.item_no) : undefined
       const key = keyOf(item.item_no)
       return <Fragment key={no}>{firstReport && <SharedTrialBalance spec={sharedTrial} company={company} accounts={accounts}/>}<fieldset className="question">
-        <legend>{t('Soal', 'Question')} {assignment.shuffle ? position + 1 : no} · {t(...kindNames[item.kind])}{item.cp_element ? ` · ${item.cp_element}` : ''} · {Number(item.points)} {t('poin', 'pts')}
+        <legend>{t('Soal', 'Question')} {assignment.shuffle ? position + 1 : no} · {item.kind === 'report' && item.report ? t(...reportNames[item.report.type]) : t(...kindNames[item.kind])}{item.cp_element ? ` · ${item.cp_element}` : ''} · {Number(item.points)} {t('poin', 'pts')}
           {s && <> {' '}<span className={s.correct ? 'badge good' : Number(s.earned) > 0 ? 'badge warn' : 'badge danger'}>{Number(s.earned)} / {Number(s.possible)}</span></>}</legend>
         <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}
           {item.kind === 'case' && item.entry_kind === 'adjusting' && <span className="badge warn">{t('Jurnal penyesuaian', 'Adjusting entry')}</span>} {item.prompt}</p>
