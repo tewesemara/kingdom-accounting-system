@@ -228,8 +228,9 @@ function BankReconciliation({ company, canPost }: { company: string; canPost: bo
 
 // ------------------------------------------------------------------ Aset tetap
 type Asset = { id: string; code: string; name: string; acquired_on: string; cost: string; residual: string; life_years: number; method: string
-  asset_account: string; accum_account: string; expense_account: string }
-type ScheduleRow = { year: number; amount: string; accumulated: string; book_value: string; entry_id: string | null }
+  asset_account: string; accum_account: string; expense_account: string; opening_year: number | null; opening_accum: string }
+type ScheduleRow = { year: number; amount: string; accumulated: string; book_value: string; entry_id: string | null; opening?: boolean }
+type YearRow = { year: number; total: string; posted: string; pending: string; pending_assets: number }
 const methodNames: Record<string, [string, string]> = {
   straight_line: ['Garis lurus', 'Straight line'], declining: ['Saldo menurun ganda', 'Double declining'], sum_years: ['Jumlah angka tahun', 'Sum of years'],
 }
@@ -241,11 +242,12 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
   const [assets, setAssets] = useState<Asset[]>([])
   const [selected, setSelected] = useState('')
   const [schedule, setSchedule] = useState<ScheduleRow[]>([])
+  const [years, setYears] = useState<YearRow[]>([])
   const [version, setVersion] = useState(0)
   const [error, setError] = useState('')
   useEffect(() => {
     let live = true
-    void db.from('fixed_assets').select('id,code,name,acquired_on,cost::text,residual::text,life_years,method,asset_account,accum_account,expense_account')
+    void db.from('fixed_assets').select('id,code,name,acquired_on,cost::text,residual::text,life_years,method,asset_account,accum_account,expense_account,opening_year,opening_accum::text')
       .eq('company_id', company).order('code').then(r => {
         if (!live) return
         if (r.error) { setError(r.error.message); return }
@@ -260,7 +262,25 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
     void db.rpc('kas_asset_schedule', { target: company, asset: selected }).then(r => { if (live && !r.error) setSchedule((r.data ?? []) as ScheduleRow[]) })
     return () => { live = false }
   }, [db, company, selected, version])
+  useEffect(() => {
+    let live = true
+    void db.rpc('kas_asset_years', { target: company }).then(r => { if (live && !r.error) setYears((r.data ?? []) as YearRow[]) })
+    return () => { live = false }
+  }, [db, company, version])
   const asset = assets.find(a => a.id === selected)
+  const posted = schedule.some(s => s.entry_id)
+  const saveOpening = async (target: string, form: FormData) => {
+    const year = get(form, 'opening_year'), accum = get(form, 'opening_accum')
+    if (!year) return
+    if (accum && !amountPattern.test(accum)) throw new Error(t('Nominal tidak valid.', 'Invalid amount.'))
+    unwrap(await db.rpc('kas_asset_opening', { target: company, asset: target, through_year: Number(year), accum: accum ? toAmount(accum) : null }))
+  }
+  const openingFields = (from?: Asset) => <>
+    <Field label={t('Sudah disusutkan sampai tahun', 'Already depreciated through year')}>
+      <input name="opening_year" type="number" min={1900} max={9999} placeholder={t('kosongkan bila aset baru', 'blank for a new asset')} defaultValue={from?.opening_year ?? ''}/></Field>
+    <Field label={t('Akumulasi penyusutan s.d. 31 Desember tahun itu', 'Accumulated depreciation to December 31 of that year')}>
+      <AmountInput name="opening_accum" placeholder={t('kosongkan = hitung otomatis', 'blank = calculate')} defaultValue={from?.opening_year ? from.opening_accum : undefined}/></Field>
+  </>
   const act = async (call: () => PromiseLike<{ error: { message: string } | null }>) => {
     setError('')
     const r = await call()
@@ -271,13 +291,27 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
     <DataTable headers={[t('Kode', 'Code'), t('Aset', 'Asset'), t('Tgl perolehan', 'Acquired'), t('Harga perolehan', 'Cost'), t('Umur', 'Life'), t('Metode', 'Method'), '']}
       rows={assets.map(a => ({ key: a.id, cells: [a.code, a.name, a.acquired_on, money(cents(a.cost)), `${a.life_years} ${t('th', 'yr')}`, t(...methodNames[a.method]),
         <button className="link-button" onClick={() => setSelected(a.id)}>{t('Jadwal penyusutan', 'Depreciation schedule')}</button>] }))}/>
+    {years.length > 0 && <section className="stack">
+      <h2>{t('Penyusutan semua aset per tahun', 'Depreciation of all assets by year')}</h2>
+      <p className="muted">{t('Beban penyusutan dihitung otomatis dari jadwal tiap aset. Klik "Posting semua" untuk membukukan penyusutan semua aset tahun itu sekaligus dalam satu jurnal penyesuaian 31 Desember.',
+        'Depreciation is calculated from each asset\'s schedule. Click "Post all" to book every asset\'s depreciation for that year in one December 31 adjusting entry.')}</p>
+      <DataTable headers={[t('Tahun', 'Year'), t('Total beban penyusutan', 'Total depreciation'), t('Sudah diposting', 'Posted'), t('Belum diposting', 'Not posted'), t('Jurnal', 'Journal')]}
+        rows={years.map(y => ({ key: String(y.year), cells: [y.year, money(cents(y.total)), money(cents(y.posted)), money(cents(y.pending)),
+          y.pending_assets === 0 ? <span className="badge good">{t('Sudah diposting', 'Posted')}</span>
+            : canPost ? <button className="link-button" onClick={() => {
+              if (window.confirm(t(`Posting penyusutan ${y.pending_assets} aset untuk tahun ${y.year} sebesar ${money(cents(y.pending))} sebagai jurnal penyesuaian 31 Desember ${y.year}?`,
+                `Post ${money(cents(y.pending))} of depreciation for ${y.pending_assets} asset(s) as the December 31, ${y.year} adjusting entry?`)))
+                void act(() => db.rpc('kas_asset_depreciate_year', { target: company, fiscal_year: y.year }))
+            }}>{t(`Posting semua (${y.pending_assets} aset)`, `Post all (${y.pending_assets})`)}</button> : '—'] }))}/>
+    </section>}
     {asset && <section className="stack">
       <h2>{t('Jadwal penyusutan', 'Depreciation schedule')} · {asset.code} {asset.name}</h2>
       <p className="muted">{t(`Harga perolehan ${money(cents(asset.cost))}, nilai sisa ${money(cents(asset.residual))}, umur ${asset.life_years} tahun, metode ${methodNames[asset.method][0].toLowerCase()}. Tahun pertama dihitung sejak bulan perolehan.`,
         `Cost ${money(cents(asset.cost))}, residual ${money(cents(asset.residual))}, ${asset.life_years}-year life, ${methodNames[asset.method][1].toLowerCase()}. The first year counts from the month acquired.`)}</p>
       <DataTable headers={[t('Tahun', 'Year'), t('Beban penyusutan', 'Depreciation'), t('Akumulasi', 'Accumulated'), t('Nilai buku', 'Book value'), t('Jurnal', 'Journal')]}
-        rows={schedule.map(s => ({ key: String(s.year), cells: [s.year, money(cents(s.amount)), money(cents(s.accumulated)), money(cents(s.book_value)),
-          s.entry_id ? <span className="badge good">{t('Sudah diposting', 'Posted')}</span>
+        rows={schedule.map(s => ({ key: String(s.year), cells: [s.opening ? t(`s.d. ${s.year}`, `to ${s.year}`) : s.year, money(cents(s.amount)), money(cents(s.accumulated)), money(cents(s.book_value)),
+          s.opening ? <span className="badge">{t('Saldo awal (sebelum KAS)', 'Opening balance (before KAS)')}</span>
+          : s.entry_id ? <span className="badge good">{t('Sudah diposting', 'Posted')}</span>
             : canPost ? <button className="link-button" onClick={() => {
               if (window.confirm(t(`Posting jurnal penyesuaian 31 Desember ${s.year}: ${asset.expense_account} (D) / ${asset.accum_account} (K) ${money(cents(s.amount))}?`,
                 `Post the December 31, ${s.year} adjusting entry: ${asset.expense_account} (Dr) / ${asset.accum_account} (Cr) ${money(cents(s.amount))}?`)))
@@ -285,7 +319,17 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
             }}>{t('Posting penyusutan', 'Post depreciation')}</button> : '—'] }))}/>
       <p className="muted">{t('Tahun buku harus sudah dibuka (menu Periode) sebelum penyusutan tahun itu diposting. Pencatatan perolehan aset dilakukan lewat menu Jurnal.',
         'The fiscal year must be open (Periods menu) before posting its depreciation. Record the acquisition itself in the Journal menu.')}</p>
-      {canPost && !schedule.some(s => s.entry_id) && <div><button className="secondary" onClick={() => {
+      {asset.opening_year && <p className="muted">{t(`Akumulasi penyusutan sampai 31 Desember ${asset.opening_year} (${money(cents(asset.opening_accum))}) dianggap sudah ada sebelum dicatat di KAS. Saldo awal akun ${asset.accum_account} tetap dicatat sendiri lewat jurnal saldo awal.`,
+        `Depreciation accumulated to December 31, ${asset.opening_year} (${money(cents(asset.opening_accum))}) existed before KAS. Record the opening balance of ${asset.accum_account} yourself with an opening entry.`)}</p>}
+      {canPost && !posted && <details><summary>{t('Aset lama? Isi akumulasi penyusutan awal', 'Older asset? Enter opening accumulated depreciation')}</summary>
+        <ActionForm label={t('Simpan saldo awal', 'Save opening balance')} onSubmit={async form => {
+          if (!get(form, 'opening_year')) unwrap(await db.rpc('kas_asset_opening', { target: company, asset: asset.id, through_year: null, accum: null }))
+          else await saveOpening(asset.id, form)
+          setVersion(v => v + 1)
+        }}><p className="muted">{t('Isi tahun terakhir yang sudah disusutkan sebelum aset dicatat di KAS. Bila akumulasinya dikosongkan, KAS memakai akumulasi menurut jadwal. Sisa nilai dibagi ke tahun-tahun berikutnya. Kosongkan tahun untuk menghapus saldo awal.',
+          'Enter the last year depreciated before the asset was recorded in KAS. Leave the amount blank to use the scheduled amount. The remaining value is spread over later years. Clear the year to remove the opening balance.')}</p>
+          <div className="fields" key={asset.id}>{openingFields(asset)}</div></ActionForm></details>}
+      {canPost && !posted && <div><button className="secondary" onClick={() => {
         if (window.confirm(t('Hapus aset ini?', 'Delete this asset?'))) void act(() => db.rpc('kas_asset_delete', { target: company, asset: asset.id }))
       }}><Trash2 size={15}/> {t('Hapus aset', 'Delete asset')}</button></div>}
     </section>}
@@ -296,7 +340,7 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
         const id = unwrap(await db.rpc('kas_asset_save', { target: company, asset_code: get(form, 'code'), asset_name: get(form, 'name'), acquired: get(form, 'date'),
           asset_cost: toAmount(cost), asset_residual: toAmount(residual), life: Number(get(form, 'life')), asset_method: get(form, 'method'),
           asset_acct: get(form, 'asset'), accum_acct: get(form, 'accum'), expense_acct: get(form, 'expense') })) as string
-        setSelected(id); setVersion(v => v + 1)
+        try { await saveOpening(id, form) } finally { setSelected(id); setVersion(v => v + 1) }
       }}><div className="fields">
         <Field label={t('Kode', 'Code')}><input name="code" required maxLength={20} pattern="[A-Za-z0-9._\-]{1,20}" placeholder="AT-01"/></Field>
         <Field label={t('Nama aset', 'Asset name')}><input name="name" required maxLength={120} placeholder={t('Mesin cuci', 'Washing machine')}/></Field>
@@ -308,6 +352,7 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
         <Field label={t('Akun aset', 'Asset account')}><AccountSelect name="asset" accounts={accounts} filter={a => a.code.startsWith('1-2') && a.normal_balance !== 'credit'} defaultValue="1-2100"/></Field>
         <Field label={t('Akun akumulasi penyusutan', 'Accumulated depreciation account')}><AccountSelect name="accum" accounts={accounts} filter={a => a.code.startsWith('1-2') && a.normal_balance === 'credit'} defaultValue="1-2110"/></Field>
         <Field label={t('Akun beban penyusutan', 'Depreciation expense account')}><AccountSelect name="expense" accounts={accounts} filter={a => a.kind === 'expense'} defaultValue="6-1400"/></Field>
+        {openingFields()}
       </div></ActionForm></details>}
   </section>
 }

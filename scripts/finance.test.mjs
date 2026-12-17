@@ -109,3 +109,40 @@ test('posting depreciation creates one adjusting entry per year', async () => {
   await assert.rejects(db.query('select kas_asset_depreciate($1,$2,2027)',[company, asset]), /not_allowed/)
   assert.equal((await rows('select * from fixed_assets')).length, 0)
 })
+
+test('opening accumulated depreciation for an older asset spreads the remaining value over later years', async () => {
+  await acting('ani')
+  const old = await scalar("select kas_asset_save($1,'AT-05','Kendaraan lama','2022-01-01',10000000,0,5,'straight_line','1-2100','1-2110','6-1400')",[company])
+  const plan = async () => (await rows('select year, amount, accumulated, opening from kas_asset_schedule($1,$2)',[company, old]))
+    .map(r => [r.year, r.amount, r.opening])
+  await db.query('select kas_asset_opening($1,$2,2024,null)',[company, old])
+  assert.deepEqual(await plan(), [[2024,'6000000.00',true],[2025,'2000000.00',false],[2026,'2000000.00',false]])
+  await db.query('select kas_asset_opening($1,$2,2024,7000000)',[company, old])
+  assert.deepEqual(await plan(), [[2024,'7000000.00',true],[2025,'1500000.00',false],[2026,'1500000.00',false]])
+  await assert.rejects(db.query('select kas_asset_opening($1,$2,2021,0)',[company, old]), /invalid_input/)
+  await assert.rejects(db.query('select kas_asset_opening($1,$2,2024,10000001)',[company, old]), /invalid_input/)
+  await assert.rejects(db.query('select kas_asset_depreciate($1,$2,2024)',[company, old]), /nothing_to_post/)
+  await db.query('select kas_asset_opening($1,$2,null,null)',[company, old])
+  assert.equal((await plan()).length, 5)
+  await db.query('select kas_asset_opening($1,$2,2024,7000000)',[company, old])
+})
+
+test('posting one year for all assets makes a single adjusting entry grouped by account', async () => {
+  await acting('ani')
+  const before = await scalar('select pending from kas_asset_years($1) where year=2026',[company])
+  assert.equal(before, '10500000.00')
+  const entry = await scalar('select kas_asset_depreciate_year($1,2026)',[company])
+  const head = (await rows('select entry_date::text, kind, memo from journal_entries where id=$1',[entry]))[0]
+  assert.deepEqual(head, { entry_date: '2026-12-31', kind: 'adjusting', memo: 'Penyusutan aset tetap tahun 2026' })
+  assert.deepEqual((await rows('select account_code, debit::text, credit::text from journal_lines where entry_id=$1 order by line_no',[entry])),
+    [{ account_code: '6-1400', debit: '10500000.00', credit: '0.00' }, { account_code: '1-2110', debit: '0.00', credit: '10500000.00' }])
+  assert.equal(await balance('1-2110'), '-12750000.00')
+  const year = (await rows('select total, posted, pending, pending_assets from kas_asset_years($1) where year=2026',[company]))[0]
+  assert.deepEqual(year, { total: '12750000.00', posted: '12750000.00', pending: '0.00', pending_assets: 0 })
+  assert.equal(await scalar('select count(*)::int from fixed_asset_postings where entry_id=$1',[entry]), 3)
+  await assert.rejects(db.query('select kas_asset_depreciate_year($1,2026)',[company]), /nothing_to_post/)
+  const old = await scalar("select id from fixed_assets where company_id=$1 and code='AT-05'",[company])
+  await assert.rejects(db.query('select kas_asset_opening($1,$2,2023,null)',[company, old]), /already_posted/)
+  await acting('budi')
+  await assert.rejects(db.query('select kas_asset_depreciate_year($1,2026)',[company]), /not_allowed/)
+})
