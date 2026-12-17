@@ -25,6 +25,17 @@ export const booksOf = (books: TreeBook[], classId: string, studentId: string) =
   books.filter(b => b.class_id === classId && b.student_id === studentId)
     .sort((a, b) => Number(a.material_id !== null) - Number(b.material_id !== null) || a.name.localeCompare(b.name))
 
+// Buku materi yang semua tugasnya masih draf disembunyikan juga di daftar guru/admin/owner, sampai tugasnya diterbitkan
+// (murid sudah tidak melihatnya, kas_042). Materi yang belum dipakai tugas apa pun tetap tampil.
+export function shownBooks(tree: Pick<PracticeTree, 'books' | 'assignments'> | null | undefined): TreeBook[] {
+  if (!tree) return []
+  return tree.books.filter(book => {
+    if (book.material_id === null) return true
+    const works = tree.assignments.filter(w => w.material_id === book.material_id)
+    return works.length === 0 || works.some(w => w.status !== 'draft')
+  })
+}
+
 export function usePracticeBooks(given?: TreeBook[]): TreeBook[] {
   const [books, setBooks] = useState<TreeBook[]>(given ?? [])
   useEffect(() => {
@@ -32,7 +43,7 @@ export function usePracticeBooks(given?: TreeBook[]): TreeBook[] {
     const db = supabase
     if (!db) return
     let live = true
-    void db.rpc('kas_practice_tree').then(r => { if (live && !r.error) setBooks(((r.data as PracticeTree | null)?.books) ?? []) })
+    void db.rpc('kas_practice_tree').then(r => { if (live && !r.error) setBooks(shownBooks(r.data as PracticeTree | null)) })
     return () => { live = false }
   }, [given])
   return books

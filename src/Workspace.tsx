@@ -15,7 +15,7 @@ import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { ClassMaterials } from './ClassMaterials'
 import { ClassRoster } from './ClassRoster'
 import { MyBooksPage, PracticeMenu, SubjectPage, subjectLabel, type BookSection, type PracticeTree, type PracticeView, type TreeBook } from './PracticeMenu'
-import { openBookEvent } from './StudentBooks'
+import { openBookEvent, shownBooks } from './StudentBooks'
 // Asisten chat Claude (src/AssistantChat.tsx) dinonaktifkan sementara; diganti FAQ gratis.
 import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
@@ -511,7 +511,7 @@ export function Workspace({ user }: { user: string }) {
         onOpen={(book, target) => pickBook(book, target)}/>}
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
-      {!loading && section === 'roster' && <ClassRoster classes={classes} books={tree?.books}/>}
+      {!loading && section === 'roster' && <ClassRoster classes={classes} books={shownBooks(tree)}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} teachingSchools={teachingSchools} classes={classes} refresh={refresh}/>}
       {blockedReport && <Notice>{t('Laporan keuangan sedang Anda kerjakan di tugas, jadi laporan otomatis di buku ini dikunci sampai tugas dikumpulkan. Jurnal, buku besar, dan neraca saldo tetap bisa dibuka.',
         'You are preparing the financial statements in an assignment, so the automatic statements in this book are locked until you submit. Journal, general ledger and trial balance stay open.')}</Notice>}
