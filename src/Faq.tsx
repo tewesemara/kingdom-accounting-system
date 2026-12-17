@@ -38,6 +38,85 @@ function Answer({ text }: { text: string }) {
   })}</>
 }
 
+
+// Versi HP: tombol Asisten KAS bulat yang bisa digeser, lalu menempel ke tepi kiri atau kanan. Letaknya diingat di perangkat ini.
+const mobileQuery = '(max-width: 780px)'
+const posKey = 'kas-asisten-pos'
+const fabSize = 56, edge = 10
+
+type FabPos = { side: 'left' | 'right'; y: number }
+
+function readPos(): FabPos | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(posKey) ?? 'null') as FabPos | null
+    return v && (v.side === 'left' || v.side === 'right') && typeof v.y === 'number' ? v : null
+  } catch { return null }
+}
+
+function useMobile() {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(mobileQuery).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(mobileQuery)
+    const on = () => setMobile(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return mobile
+}
+
+function useDraggableFab(enabled: boolean, onTap: () => void) {
+  const [pos, setPos] = useState<FabPos | null>(() => readPos())
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
+  const start = useRef<{ px: number; py: number; x: number; y: number; moved: boolean } | null>(null)
+  const [, force] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    const on = () => force(n => n + 1)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [enabled])
+  const clampY = (y: number) => Math.min(Math.max(y, edge + 60), window.innerHeight - fabSize - edge)
+  const rest = () => {
+    const p = pos ?? { side: 'right' as const, y: 1 }
+    const y = clampY(p.y * window.innerHeight)
+    return { x: p.side === 'left' ? edge : window.innerWidth - fabSize - edge, y }
+  }
+  if (!enabled) return { style: undefined, handlers: { onClick: onTap }, dragging: false }
+  const at = drag ?? rest()
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      const r = rest()
+      start.current = { px: e.clientX, py: e.clientY, x: r.x, y: r.y, moved: false }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+      const s = start.current
+      if (!s) return
+      const dx = e.clientX - s.px, dy = e.clientY - s.py
+      if (!s.moved && Math.hypot(dx, dy) < 8) return
+      s.moved = true
+      setDrag({
+        x: Math.min(Math.max(s.x + dx, edge), window.innerWidth - fabSize - edge),
+        y: Math.min(Math.max(s.y + dy, edge), window.innerHeight - fabSize - edge),
+      })
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      const s = start.current
+      start.current = null
+      if (!s?.moved) { onTap(); return }
+      const x = drag?.x ?? s.x, y = drag?.y ?? s.y
+      const next: FabPos = { side: x + fabSize / 2 < window.innerWidth / 2 ? 'left' : 'right', y: clampY(y) / window.innerHeight }
+      setPos(next)
+      setDrag(null)
+      try { localStorage.setItem(posKey, JSON.stringify(next)) } catch { /* biarkan */ }
+      e.preventDefault()
+    },
+    onPointerCancel: () => { start.current = null; setDrag(null) },
+    onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap() } },
+  }
+  return { style: { left: at.x, top: at.y, right: 'auto', bottom: 'auto' } as React.CSSProperties, handlers, dragging: !!drag }
+}
+
 type Msg =
   | { role: 'user'; text: string }
   | { role: 'faq'; item: FaqItem; related: FaqItem[]; question?: string }
@@ -56,6 +135,8 @@ export function FaqPanel({ staff }: { staff: boolean }) {
   const items = useMemo(() => faq.filter(item => staff || item.who !== 'teacher'), [staff])
   const categories = faqCategories.filter(cat => items.some(item => item.cat === cat))
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs, busy, open])
+  const mobile = useMobile()
+  const fab = useDraggableFab(mobile, () => setOpen(true))
 
   const showItem = (item: FaqItem) => {
     const related = rankFaq(items.filter(i => i !== item), `${item.q} ${item.tags ?? ''}`).slice(0, 2).map(r => r.item)
@@ -98,8 +179,9 @@ export function FaqPanel({ staff }: { staff: boolean }) {
     void askAi(question, ranked.slice(0, 3).map(r => r.item))
   }
 
-  if (!open) return <div className="kas-fab-wrap">
-    <button className="kas-fab" onClick={() => setOpen(true)} aria-label={t('Buka Asisten KAS', 'Open KAS Assistant')}>
+  if (!open) return <div className={`kas-fab-wrap${mobile ? ' kas-fab-mobile' : ''}${fab.dragging ? ' dragging' : ''}`} style={fab.style}>
+    <button className="kas-fab" {...fab.handlers} aria-label={t('Buka Asisten KAS', 'Open KAS Assistant')}
+      title={mobile ? t('Ketuk untuk membuka, tahan dan geser untuk memindahkan', 'Tap to open, hold and drag to move') : undefined}>
       <span className="kas-fab-avatar"><RobotIcon/></span>
       <span className="kas-fab-text"><strong>Asisten KAS</strong><small>Tanya Pak Tewe</small></span>
     </button>
