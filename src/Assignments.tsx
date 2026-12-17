@@ -977,7 +977,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       : t('Tahap 2: jurnal Anda sudah dikumpulkan dan diposting ke Buku besar. Susun neraca saldo dan laporan dari buku besar di bawah, lalu kumpulkan tugas. Laporan otomatis di menu disembunyikan sampai tugas ini dikumpulkan.',
         'Stage 2: your journals are in and posted to the General ledger. Prepare the trial balance and statements from the ledger below, then submit. Automatic reports in the menu are hidden until you submit.')}</Notice>}
     {loaded && stageTwo && <StudentLedger company={company} through={ledgerThrough || `${new Date().getFullYear()}-12-31`} extra={practiceEntries} accounts={accounts}/>}
-    {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.filter(item => !(stageOne && item.kind === 'report')).map((item, position) => {
+    {!loaded ? <p role="status">{t('Memuat soal…', 'Loading questions…')}</p> : (isExam && started === null && !done && assignment.status === 'published') ? null : order.filter(item => !(stageOne && item.kind === 'report') && !(stageTwo && item.kind === 'case')).map((item, position) => {
       const no = String(item.item_no)
       const s = showScores ? scoreOf(item.item_no) : undefined
       const key = keyOf(item.item_no)
