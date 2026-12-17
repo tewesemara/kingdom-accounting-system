@@ -1057,3 +1057,18 @@ fieldset.question,.report-group{min-width:0}
 .convert-item .choice input[type=text],.convert-item .choice input:not([type]){flex:1}
 .convert-actions{border-top:1px solid #cfe3d6;padding-top:.8rem}
 .convert-review .link-button{display:inline-flex;gap:.25rem;align-items:center}
+
+/* Konsol Owner › Otak AI: kartu pilihan model dan kunci, radio di kolom sendiri agar teks tidak bertumpuk */
+.ai-brain h2,.ai-group h3{display:flex;align-items:center;gap:.5rem;margin:0}
+.ai-brain h2 svg,.ai-group h3 svg{flex:none}
+.ai-group{display:grid;gap:.6rem;min-width:0}
+.ai-group h3{font-size:1rem;font-weight:720;color:#0a2444}
+.ai-current{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .5rem;min-width:0;overflow-wrap:anywhere}
+.ai-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:.8rem;min-width:0}
+.ai-choice{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.7rem;row-gap:.35rem;align-content:start;align-items:start;min-width:0;padding:.95rem 1rem;border:1px solid var(--border);border-radius:12px;background:#fff;cursor:pointer}
+.ai-choice input[type=radio]{grid-column:1;grid-row:1 / span 3;width:1.05rem;height:1.05rem;margin:.15rem 0 0;padding:0;accent-color:#1f74d0}
+.ai-choice strong,.ai-choice small{grid-column:2;min-width:0;overflow-wrap:anywhere}
+.ai-choice small{color:#5a6b85;line-height:1.45}
+.ai-choice .ai-key-state{font-weight:650;color:#0b3a78}
+.ai-choice.selected{border-color:#2bb3f0;background:#f2faff;box-shadow:0 0 0 2px #2bb3f033}
+.ai-choice.off{cursor:default}

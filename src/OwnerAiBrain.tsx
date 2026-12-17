@@ -60,42 +60,45 @@ export function OwnerAiBrain({ level }: { level: string | null }) {
 
   const changed = settings && (settings.brain !== brain || settings.key_tier !== tier)
   const paidMissing = tier === 'berbayar' && keys && !keys.paid_key
-  return <section className="panel stack">
-    <h2><BrainCircuit size={19}/> {t('Otak AI', 'AI brain')}</h2>
+  const off = !canEdit || busy
+  const choice = (name: string, value: string, current: string, pick: (v: string) => void, title: string, text: string, extra?: string) =>
+    <label key={value} className={'ai-choice' + (current === value ? ' selected' : '') + (off ? ' off' : '')}>
+      <input type="radio" name={name} value={value} checked={current === value} disabled={off} onChange={() => pick(value)}/>
+      <strong>{title}</strong>
+      <small>{text}</small>
+      {extra && <small className="ai-key-state">{extra}</small>}
+    </label>
+  return <section className="panel stack ai-brain">
+    <h2><BrainCircuit size={19} aria-hidden="true"/><span>{t('Otak AI', 'AI brain')}</span></h2>
     <p className="muted">{t('Pilih model AI Google Gemini dan kunci yang dipakai untuk Buat soal, Impor soal, dan chat FAQ. Perubahan berlaku untuk semua sekolah.',
       'Choose the Google Gemini model and key used for question generation, question import and FAQ chat. Changes apply to every school.')}</p>
     {error && <Notice error>{error}</Notice>}
-    {settings && <p>{t('Sedang dipakai: ', 'In use: ')}<strong>{nameOf(settings.brain)}</strong>
-      {' · '}{t('kunci ', 'key ')}<strong>{settings.key_tier === 'berbayar' ? t('berbayar', 'paid') : t('gratis', 'free')}</strong>
-      {settings.updated_by_name && <span className="muted"> · {t('diubah oleh ', 'changed by ')}{settings.updated_by_name}{settings.updated_at ? ', ' + new Date(settings.updated_at).toLocaleString() : ''}</span>}</p>}
+    {settings && <div className="ai-current">
+      <span>{t('Sedang dipakai:', 'In use:')}</span>
+      <strong>{nameOf(settings.brain)}</strong>
+      <span>{t('kunci', 'key')} <strong>{settings.key_tier === 'berbayar' ? t('berbayar', 'paid') : t('gratis', 'free')}</strong></span>
+      {settings.updated_by_name && <span className="muted">{t('diubah oleh ', 'changed by ')}{settings.updated_by_name}{settings.updated_at ? ', ' + new Date(settings.updated_at).toLocaleString() : ''}</span>}
+    </div>}
     {!canEdit && <p className="notice">{t('Hanya Super Admin KAS yang bisa mengganti otak AI.', 'Only a KAS Super Admin can change the AI.')}</p>}
-    <fieldset className="stack" disabled={!canEdit || busy} style={{ border: 0, padding: 0, margin: 0 }}>
-      <legend><strong>{t('Model', 'Model')}</strong></legend>
-      <div className="template-choices" role="radiogroup">
-        {brains.map(b => <label key={b.key} className={'template-choice' + (brain === b.key ? ' selected' : '')}>
-          <input type="radio" name="ai-brain" value={b.key} checked={brain === b.key} onChange={() => setBrain(b.key)}/>
-          <strong>{t(b.id[0], b.en[0])}</strong>
-          <small>{t(b.id[1], b.en[1])}</small>
-        </label>)}
+    <div className="ai-group">
+      <h3>{t('Model', 'Model')}</h3>
+      <div className="ai-choices" role="radiogroup" aria-label={t('Model', 'Model')}>
+        {brains.map(b => choice('ai-brain', b.key, brain, setBrain, t(b.id[0], b.en[0]), t(b.id[1], b.en[1])))}
       </div>
-      <p><strong><KeyRound size={15}/> {t('Kunci Gemini', 'Gemini key')}</strong></p>
-      <div className="template-choices" role="radiogroup">
-        <label className={'template-choice' + (tier === 'gratis' ? ' selected' : '')}>
-          <input type="radio" name="ai-key" value="gratis" checked={tier === 'gratis'} onChange={() => setTier('gratis')}/>
-          <strong>{t('Gratis', 'Free')}</strong>
-          <small>{t('Tanpa biaya, kuota terbatas dan sering penuh. Menurut syarat Google, isi permintaan bisa dipakai Google untuk memperbaiki produknya, jadi jangan untuk data pribadi.',
-            'No cost, limited quota that often runs out. Under Google\'s terms, requests may be used to improve Google products, so not for personal data.')}</small>
-          {keys && <small>{keys.free_key ? t('Kunci terpasang.', 'Key installed.') : t('Kunci belum terpasang.', 'Key not installed.')}</small>}
-        </label>
-        <label className={'template-choice' + (tier === 'berbayar' ? ' selected' : '')}>
-          <input type="radio" name="ai-key" value="berbayar" checked={tier === 'berbayar'} onChange={() => setTier('berbayar')}/>
-          <strong>{t('Berbayar', 'Paid')}</strong>
-          <small>{t('Ditagih Google per pemakaian ke kartu Anda. Kuota lebih besar, dan isi permintaan tidak dipakai untuk memperbaiki produk Google.',
-            'Billed by Google per use to your card. Larger quota, and requests are not used to improve Google products.')}</small>
-          {keys && <small>{keys.paid_key ? t('Kunci terpasang.', 'Key installed.') : t('Kunci belum terpasang (secret GEMINI_API_KEY_PAID).', 'Key not installed (secret GEMINI_API_KEY_PAID).')}</small>}
-        </label>
+    </div>
+    <div className="ai-group">
+      <h3><KeyRound size={16} aria-hidden="true"/><span>{t('Kunci Gemini', 'Gemini key')}</span></h3>
+      <div className="ai-choices" role="radiogroup" aria-label={t('Kunci Gemini', 'Gemini key')}>
+        {choice('ai-key', 'gratis', tier, setTier, t('Gratis', 'Free'),
+          t('Tanpa biaya, kuota terbatas dan sering penuh. Menurut syarat Google, isi permintaan bisa dipakai Google untuk memperbaiki produknya, jadi jangan untuk data pribadi.',
+            'No cost, limited quota that often runs out. Under Google\'s terms, requests may be used to improve Google products, so not for personal data.'),
+          keys ? (keys.free_key ? t('Kunci terpasang.', 'Key installed.') : t('Kunci belum terpasang.', 'Key not installed.')) : undefined)}
+        {choice('ai-key', 'berbayar', tier, setTier, t('Berbayar', 'Paid'),
+          t('Ditagih Google per pemakaian ke kartu Anda. Kuota lebih besar, dan isi permintaan tidak dipakai untuk memperbaiki produk Google.',
+            'Billed by Google per use to your card. Larger quota, and requests are not used to improve Google products.'),
+          keys ? (keys.paid_key ? t('Kunci terpasang.', 'Key installed.') : t('Kunci belum terpasang (secret GEMINI_API_KEY_PAID).', 'Key not installed (secret GEMINI_API_KEY_PAID).')) : undefined)}
       </div>
-    </fieldset>
+    </div>
     {paidMissing && <Notice error>{t('Kunci berbayar belum terpasang. Bila tetap dipilih, KAS memakai kunci gratis sampai kunci berbayar dipasang.',
       'The paid key is not installed yet. If chosen anyway, KAS keeps using the free key until the paid key is installed.')}</Notice>}
     {saved && <Notice>{saved}</Notice>}
