@@ -35,7 +35,7 @@ after(async () => db.close())
 
 test('bawaan: otak standar dengan kunci gratis, terbaca oleh guru', async () => {
   await acting(guru)
-  assert.deepEqual((await rows('select kas_ai_config() as c'))[0].c, { brain: 'standar', key_tier: 'gratis' })
+  assert.deepEqual((await rows('select kas_ai_config() as c'))[0].c, { provider: 'gemini', brain: 'standar', key_tier: 'gratis' })
   await assert.rejects(db.query('select * from kas_private.ai_settings'), /permission denied/)
 })
 
@@ -57,8 +57,22 @@ test('Super Admin mengganti otak AI, tercatat di aktivitas', async () => {
   const [row] = await rows('select * from kas_admin_ai_settings()')
   assert.equal(row.brain, 'hemat'); assert.equal(row.key_tier, 'berbayar'); assert.equal(row.updated_by_name, 'Owner')
   await acting(guru)
-  assert.deepEqual((await rows('select kas_ai_config() as c'))[0].c, { brain: 'hemat', key_tier: 'berbayar' })
+  assert.deepEqual((await rows('select kas_ai_config() as c'))[0].c, { provider: 'gemini', brain: 'hemat', key_tier: 'berbayar' })
   await db.exec('reset role')
   const [log] = await rows("select detail from public.activity_logs where event = 'admin_action' order by occurred_at desc limit 1")
   assert.equal(log.detail.action, 'ai_changed'); assert.equal(log.detail.from_brain, 'standar'); assert.equal(log.detail.brain, 'hemat')
+})
+
+test('Super Admin memilih penyedia ChatGPT atau Claude; penyedia lain ditolak', async () => {
+  await acting(owner)
+  await assert.rejects(db.query("select kas_admin_set_ai('standar','gratis','grok')"), /invalid_input/)
+  await db.query("select kas_admin_set_ai('pintar','gratis','claude')")
+  assert.equal((await rows('select * from kas_admin_ai_settings()'))[0].provider, 'claude')
+  await acting(guru)
+  assert.deepEqual((await rows('select kas_ai_config() as c'))[0].c, { provider: 'claude', brain: 'pintar', key_tier: 'gratis' })
+  await acting(owner)
+  await db.query("select kas_admin_set_ai('hemat','gratis','openai')")
+  await db.exec('reset role')
+  const [log] = await rows("select detail from public.activity_logs where event = 'admin_action' order by occurred_at desc limit 1")
+  assert.equal(log.detail.provider, 'openai'); assert.equal(log.detail.from_provider, 'claude')
 })

@@ -1072,3 +1072,10 @@ fieldset.question,.report-group{min-width:0}
 .ai-choice .ai-key-state{font-weight:650;color:#0b3a78}
 .ai-choice.selected{border-color:#2bb3f0;background:#f2faff;box-shadow:0 0 0 2px #2bb3f033}
 .ai-choice.off{cursor:default}
+.ai-provider-head{grid-column:2;display:flex;align-items:center;gap:.6rem;min-width:0}
+.ai-provider-head>span:last-child{display:grid;gap:.05rem;min-width:0}
+.ai-provider-head small{color:#5a6b85}
+.ai-logo{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:#f3f6fa;border:1px solid var(--border)}
+.ai-logo-openai{background:#10161f;color:#fff;border-color:#10161f}
+.ai-choice .ai-key-state.missing{color:#8a5a00}
+.ai-note{margin:0;font-size:.85rem}

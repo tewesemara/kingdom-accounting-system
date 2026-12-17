@@ -1,4 +1,4 @@
-// Soal otomatis dan impor soal untuk guru KAS dengan Gemini (tingkat gratis).
+// Soal otomatis dan impor soal untuk guru KAS dengan AI pilihan owner (Gemini, ChatGPT, atau Claude; lihat ai.ts).
 // - mode "generate": buat soal + kunci jawaban sesuai jenis perusahaan, jenis soal, jumlah, dan tingkat kesulitan.
 // - mode "extract": baca soal dari foto, halaman PDF hasil scan (Gemini vision), atau teks Word/PDF, lalu susun ulang jadi soal + kunci.
 //   Naskah lengkap (mis. paket UKK) dibaca beserta jenis perusahaan dan ketentuannya; bagian lanjutan menerima "context" dari bagian awal.
@@ -11,8 +11,10 @@
 // Hasil hanya draf: aplikasi memeriksa (jurnal seimbang, kode akun dikenal) dan guru mengubahnya sebelum disimpan.
 // Hanya guru/admin sekolah yang disetujui, atau owner KAS. Secret: GEMINI_API_KEY (sama dengan kas-faq-ai).
 // Opsional: GEMINI_SOAL_MODEL (bawaan gemini-3.6-flash) dan GEMINI_SOAL_MODEL_BACKUP (bawaan gemini-3.5-flash-lite), dipakai pada otak "standar".
-// Otak AI (hemat/standar/pintar) dan kunci (gratis/berbayar, secret GEMINI_API_KEY_PAID) dipilih owner di Konsol Owner.
+// Otak AI (penyedia, hemat/standar/pintar, kunci Gemini gratis/berbayar) dipilih owner di Konsol Owner.
+// Membaca nota (mode "receipt") tetap memakai Gemini karena hanya Gemini yang menandai letak nota di gambar (box_2d).
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { ask, plan, readConfig, readKeys, type Part } from './ai.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -122,25 +124,6 @@ const schema = {
   required: ['title', 'instructions', 'items'],
 }
 
-type Part = { text: string } | { inline_data: { mime_type: string; data: string } }
-
-async function gemini(apiKey: string, model: string, parts: Part[], rules: string, maxTokens = 16384, timeoutMs = 120_000) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: rules }] },
-      contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: maxTokens, responseMimeType: 'application/json', responseSchema: schema },
-    }),
-  })
-  const body = await res.json().catch(() => ({}))
-  const text = (body?.candidates?.[0]?.content?.parts ?? [])
-    .map((p: { text?: string; thought?: boolean }) => (p.thought ? '' : p.text ?? '')).join('').trim()
-  return { status: res.status, text, message: body?.error?.message as string | undefined }
-}
-
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max) : ''
 const kindNames: Record<string, string> = { case: 'jurnal (studi kasus transaksi)', choice: 'pilihan ganda', short: 'isian singkat', multi: 'pilihan ganda kompleks (2-3 jawaban benar)' }
 const generalLevels: Record<string, string> = { mudah: 'mudah (mengingat dan memahami)', sedang: 'sedang (memahami dan menerapkan)', sulit: 'sulit (menerapkan dan menganalisis)', hots: 'HOTS (menganalisis, mengevaluasi, studi kasus)' }
@@ -165,24 +148,22 @@ Deno.serve(async req => {
   const staff = (profile?.account_role === 'teacher' || profile?.account_role === 'school_admin') && profile?.approval === 'approved'
   if (!staff && isAdmin !== true) return json({ error: 'forbidden' }, 403)
 
-  // Otak AI dipilih owner di Konsol Owner (kas_ai_config): model hemat/standar/pintar dan kunci gratis/berbayar.
-  // Kunci berbayar dibaca dari secret GEMINI_API_KEY_PAID; bila belum dipasang, kunci gratis tetap dipakai.
-  const { data: config } = await db.rpc('kas_ai_config')
-  const brain = (config as { brain?: string } | null)?.brain ?? 'standar'
-  const wantsPaid = (config as { key_tier?: string } | null)?.key_tier === 'berbayar'
-  const freeKey = Deno.env.get('GEMINI_API_KEY'), paidKey = Deno.env.get('GEMINI_API_KEY_PAID')
-  const apiKey = wantsPaid && paidKey ? paidKey : freeKey
-  if (wantsPaid && !paidKey) console.error('kunci berbayar dipilih tetapi GEMINI_API_KEY_PAID belum dipasang; memakai kunci gratis')
+  // Otak AI dipilih owner di Konsol Owner (kas_ai_config): penyedia, tingkat otak, dan kunci Gemini.
+  const { data: rawConfig } = await db.rpc('kas_ai_config')
+  const config = readConfig(rawConfig)
+  const keys = readKeys(name => Deno.env.get(name))
+  if (config.wantsPaid && !keys.geminiPaid) console.error('kunci Gemini berbayar dipilih tetapi GEMINI_API_KEY_PAID belum dipasang; memakai kunci gratis')
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
   // Konsol Owner menanyakan kunci mana yang sudah terpasang (tanpa memperlihatkan isinya).
   if (body.mode === 'status') {
     if (isAdmin !== true) return json({ error: 'forbidden' }, 403)
-    return json({ brain, key_tier: wantsPaid ? 'berbayar' : 'gratis', free_key: !!freeKey, paid_key: !!paidKey,
-      using: apiKey ? (apiKey === paidKey ? 'berbayar' : 'gratis') : null })
+    const first = plan(config, keys, ['x', 'x'])[0]
+    return json({ provider: config.provider, brain: config.brain, key_tier: config.wantsPaid ? 'berbayar' : 'gratis',
+      free_key: !!keys.gemini, paid_key: !!keys.geminiPaid, openai_key: !!keys.openai, claude_key: !!keys.claude,
+      using: first ? first.provider : null })
   }
-  if (!apiKey) return json({ error: 'not_configured' }, 503)
 
   const accounts = (Array.isArray(body.accounts) ? body.accounts : []).slice(0, 400)
     .map(a => `${clean((a as { code?: unknown })?.code, 20)} ${clean((a as { name?: unknown })?.name, 80)}`.trim()).filter(Boolean)
@@ -282,20 +263,25 @@ Aturan soal nota:
   usage.set(user.id, [...mine, now]); all.push(now)
 
   const lite = 'gemini-3.5-flash-lite', flash = 'gemini-3.6-flash'
-  const [main, backup] = brain === 'hemat' ? [lite, flash] : brain === 'pintar' ? [flash, lite]
+  const geminiPair: [string, string] = config.brain === 'hemat' ? [lite, flash] : config.brain === 'pintar' ? [flash, lite]
     : [Deno.env.get('GEMINI_SOAL_MODEL') || flash, Deno.env.get('GEMINI_SOAL_MODEL_BACKUP') || lite]
-  // Gemini kadang penuh (503) atau lambat. Coba ulang dengan jeda, gantian model utama dan cadangan,
+  // Nota foto: hanya Gemini (letak nota di gambar). Selain itu penyedia pilihan owner, dengan Gemini sebagai cadangan.
+  const attempts = plan(body.mode === 'receipt' ? { ...config, provider: 'gemini' } : config, keys, geminiPair)
+  if (!attempts.length) return json({ error: 'not_configured' }, 503)
+  // AI kadang penuh (503) atau lambat. Coba ulang dengan jeda, gantian model utama dan cadangan,
   // tapi berhenti sebelum batas waktu fungsi (sekitar 150 detik) agar guru tetap mendapat pesan yang jelas.
-  const attempts = [main, backup, main, backup]
   const deadline = now + 135_000
+  const refused = new Set<string>()
   let last = { status: 0, text: '', message: '' as string | undefined }
-  for (const [i, model] of attempts.entries()) {
+  for (const [i, route] of attempts.entries()) {
+    if (refused.has(route.provider)) continue
     const left = deadline - Date.now()
     if (left < 15_000) break
     if (i > 0 && (last.status === 503 || last.status === 500 || last.status === 0)) await new Promise(r => setTimeout(r, Math.min(3000 * i, left - 12_000)))
-    try { last = await gemini(apiKey, model, parts, rules, body.mode === 'extract' ? 32768 : 16384, deadline - Date.now()) }
-    catch (error) { console.error('gemini', model, 'gagal/timeout', String(error)); last = { status: 0, text: '', message: String(error) }; continue }
-    if (last.status !== 200) console.error('gemini', model, last.status, last.message)
+    const label = `${route.provider} ${route.model}`
+    try { last = await ask(route, { system: rules, parts, schema, maxTokens: body.mode === 'extract' ? 32768 : 16384, timeoutMs: deadline - Date.now() }, config.brain) }
+    catch (error) { console.error(label, 'gagal/timeout', String(error)); last = { status: 0, text: '', message: String(error) }; continue }
+    if (last.status !== 200) console.error(label, last.status, last.message)
     if (last.status === 200 && last.text) {
       try {
         const parsed = JSON.parse(last.text)
@@ -304,15 +290,16 @@ Aturan soal nota:
           doc_accounts: Array.isArray(parsed.doc_accounts) ? parsed.doc_accounts.slice(0, 300) : [],
           opening: parsed.opening && typeof parsed.opening === 'object' && Array.isArray(parsed.opening.lines) ? { date: clean(parsed.opening.date, 10), label: clean(parsed.opening.label, 120), lines: parsed.opening.lines.slice(0, 300) } : null,
           account_map: Array.isArray(parsed.account_map) ? parsed.account_map.slice(0, 300) : [] })
-      } catch { console.error('json', model, last.text.slice(0, 200)) }
+      } catch { console.error('json', label, last.text.slice(0, 200)) }
       continue
     }
-    if (last.status === 401 || last.status === 403 || last.status === 400) break
+    // Kunci salah atau permintaan ditolak penyedia ini: lewati penyedia ini, lanjut ke cadangan.
+    if (last.status === 401 || last.status === 403 || last.status === 400 || last.status === 404) refused.add(route.provider)
   }
-  console.error('gemini akhir', last.status, last.message)
+  console.error('AI akhir', last.status, last.message)
   if (last.status === 429) return json({ error: 'busy' }, 429)
   if (last.status === 401 || last.status === 403) return json({ error: 'not_configured' }, 503)
-  // Gemini penuh atau terlalu lama: percobaan ini tidak dihitung ke batas pemakaian guru, dan peramban mencoba lagi sendiri.
+  // AI penuh atau terlalu lama: percobaan ini tidak dihitung ke batas pemakaian guru, dan peramban mencoba lagi sendiri.
   usage.set(user.id, (usage.get(user.id) ?? []).filter(t => t !== now)); const k = all.lastIndexOf(now); if (k >= 0) all.splice(k, 1)
   if (last.status === 503 || last.status === 500 || last.status === 0) return json({ error: 'overloaded' }, 503)
   return json({ error: 'upstream' }, 502)

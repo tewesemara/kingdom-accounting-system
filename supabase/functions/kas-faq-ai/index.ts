@@ -1,8 +1,9 @@
-// Cadangan AI untuk chat FAQ KAS: bila pertanyaan tidak cocok dengan FAQ, Gemini menjawab
+// Cadangan AI untuk chat FAQ KAS: bila pertanyaan tidak cocok dengan FAQ, AI pilihan owner (Gemini, ChatGPT, atau Claude) menjawab
 // berdasarkan isi FAQ yang dikirim aplikasi. Kunci disimpan sebagai secret Edge Function GEMINI_API_KEY.
 // Opsional: GEMINI_MODEL (bawaan gemini-3.5-flash-lite) dan GEMINI_MODEL_BACKUP (bawaan gemini-3.6-flash, dipakai bila kuota model utama habis), dipakai pada otak "standar".
-// Otak AI (hemat/standar/pintar) dan kunci (gratis/berbayar) dipilih owner di Konsol Owner.
+// Otak AI (penyedia, hemat/standar/pintar, kunci Gemini gratis/berbayar) dipilih owner di Konsol Owner; lihat ai.ts.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { ask, plan, readConfig, readKeys } from './ai.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -27,22 +28,6 @@ Aturan penting:
 const recent = new Map<string, number[]>()
 const perHour = 30
 
-async function gemini(apiKey: string, model: string, system: string, question: string) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: question }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
-    }),
-  })
-  const body = await res.json().catch(() => ({}))
-  const text = (body?.candidates?.[0]?.content?.parts ?? [])
-    .map((p: { text?: string; thought?: boolean }) => (p.thought ? '' : p.text ?? '')).join('').trim()
-  return { status: res.status, text, message: body?.error?.message as string | undefined }
-}
-
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
@@ -55,13 +40,10 @@ Deno.serve(async req => {
   const user = userData?.user
   if (!user) return json({ error: 'unauthorized' }, 401)
 
-  // Otak AI dipilih owner di Konsol Owner (kas_ai_config). Kunci berbayar: secret GEMINI_API_KEY_PAID.
-  const { data: config } = await db.rpc('kas_ai_config')
-  const brain = (config as { brain?: string } | null)?.brain ?? 'standar'
-  const paidKey = Deno.env.get('GEMINI_API_KEY_PAID')
-  const wantsPaid = (config as { key_tier?: string } | null)?.key_tier === 'berbayar'
-  const apiKey = wantsPaid && paidKey ? paidKey : Deno.env.get('GEMINI_API_KEY')
-  if (!apiKey) return json({ error: 'not_configured' }, 503)
+  // Otak AI dipilih owner di Konsol Owner (kas_ai_config).
+  const { data: rawConfig } = await db.rpc('kas_ai_config')
+  const config = readConfig(rawConfig)
+  const keys = readKeys(name => Deno.env.get(name))
 
   let body: { question?: unknown; context?: unknown }
   try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
@@ -76,16 +58,21 @@ Deno.serve(async req => {
 
   const system = `${SYSTEM}\n\nFAQ KAS:\n${context}`
   const lite = 'gemini-3.5-flash-lite', flash = 'gemini-3.6-flash'
-  const models = brain === 'hemat' ? [lite, flash] : brain === 'pintar' ? [flash, lite]
+  const geminiPair: [string, string] = config.brain === 'hemat' ? [lite, flash] : config.brain === 'pintar' ? [flash, lite]
     : [Deno.env.get('GEMINI_MODEL') || lite, Deno.env.get('GEMINI_MODEL_BACKUP') || flash]
+  const attempts = plan(config, keys, geminiPair)
+  if (!attempts.length) return json({ error: 'not_configured' }, 503)
+  const refused = new Set<string>()
   let last = { status: 0, text: '', message: '' as string | undefined }
-  for (const model of models) {
-    try { last = await gemini(apiKey, model, system, question) } catch (error) { console.error(error); continue }
+  for (const route of attempts.slice(0, 4)) {
+    if (refused.has(route.provider)) continue
+    try { last = await ask(route, { system, parts: [{ text: question }], maxTokens: 4096, timeoutMs: 60_000, temperature: 0.3 }, config.brain) }
+    catch (error) { console.error(route.provider, route.model, error); continue }
     if (last.status === 200 && last.text) return json({ reply: last.text })
-    if (last.status === 400 || last.status === 401 || last.status === 403) break
+    console.error(route.provider, route.model, last.status, last.message)
+    if (last.status === 400 || last.status === 401 || last.status === 403 || last.status === 404) refused.add(route.provider)
   }
-  console.error('gemini', last.status, last.message)
   if (last.status === 429) return json({ error: 'busy' }, 429)
-  if (last.status === 400 || last.status === 401 || last.status === 403) return json({ error: 'not_configured' }, 503)
+  if (last.status === 401 || last.status === 403) return json({ error: 'not_configured' }, 503)
   return json({ error: 'upstream' }, 502)
 })
