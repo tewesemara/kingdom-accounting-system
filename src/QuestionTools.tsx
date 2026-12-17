@@ -121,7 +121,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const [level, setLevel] = useState('sedang')
   const [topic, setTopic] = useState('')
   const [fillAll, setFillAll] = useState(true)
-  const [busy, setBusy] = useState('')
+  const [busy, setBusyState] = useState('')
+  const busyLabel = useRef('')
+  const setBusy = (label: string) => { busyLabel.current = label; setBusyState(label) }
   const [error, setError] = useState('')
   const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean; note?: string } | null>(null)
   const [review, setReview] = useState<Review | null>(null)
@@ -142,14 +144,29 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     setReport({ added: kept.length, problems, filled: !!meta, note })
   }
 
+  // AI Google kadang penuh. Bila server melapor penuh atau terlalu lama, peramban menunggu lalu mencoba lagi sendiri (3 kali percobaan);
+  // percobaan yang gagal karena penuh tidak dihitung ke batas pemakaian guru.
   async function callAi(body: Record<string, unknown>) {
-    const { data, error: failure } = await supabase!.functions.invoke('kas-soal-ai', {
-      body: { ...body, year, company, assignment_mode: mode, minutes, subject: subject ?? '', accounting, accounts: accounting ? postable.map(a => ({ code: a.code, name: a.name })) : [] },
-    })
-    let code = (data as { error?: string } | null)?.error ?? ''
-    if (failure && 'context' in failure && failure.context instanceof Response) {
-      try { code = ((await failure.context.json()) as { error?: string }).error ?? code } catch { /* biarkan */ }
+    const label = busyLabel.current
+    let data: unknown = null, code = ''
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (attempt > 1) {
+        setBusy(t(`AI Google sedang penuh. Mencoba lagi (${attempt} dari 3)…`, `The AI is busy. Retrying (${attempt} of 3)…`))
+        await new Promise(r => setTimeout(r, attempt === 2 ? 15000 : 40000))
+      }
+      const result = await supabase!.functions.invoke('kas-soal-ai', {
+        body: { ...body, year, company, assignment_mode: mode, minutes, subject: subject ?? '', accounting, accounts: accounting ? postable.map(a => ({ code: a.code, name: a.name })) : [] },
+      })
+      data = result.data; code = (data as { error?: string } | null)?.error ?? ''
+      let status = 0
+      if (result.error && 'context' in result.error && result.error.context instanceof Response) {
+        status = result.error.context.status
+        try { code = ((await result.error.context.json()) as { error?: string }).error ?? code } catch { /* biarkan */ }
+      }
+      const retry = code === 'overloaded' || code === 'upstream' || (!!result.error && !code && (status === 0 || status >= 500))
+      if (!retry) break
     }
+    if (label) setBusy(label)
     const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string; company_name?: string
       doc_accounts?: unknown[]; opening?: unknown; account_map?: unknown[] } | null
     if (reply?.items) return { items: reply.items, companyType: reply.company_type ?? '', companyName: reply.company_name ?? '',
@@ -158,6 +175,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
       : code === 'too_large' ? t('Foto atau materi terlalu besar. Pakai lebih sedikit halaman.', 'The photo or material is too large. Use fewer pages.')
+      : code === 'overloaded' ? t('AI Google sedang penuh. KAS sudah mencoba 3 kali; coba lagi beberapa menit lagi. Percobaan ini tidak mengurangi batas pemakaian Bapak/Ibu.', 'The AI is overloaded. Try again in a few minutes; this did not count toward your limit.')
       : t('AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.', 'The AI could not be reached. Try again shortly.'))
   }
 

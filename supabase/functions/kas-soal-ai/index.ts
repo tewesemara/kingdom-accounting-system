@@ -296,5 +296,8 @@ Aturan soal nota:
   console.error('gemini akhir', last.status, last.message)
   if (last.status === 429) return json({ error: 'busy' }, 429)
   if (last.status === 401 || last.status === 403) return json({ error: 'not_configured' }, 503)
+  // Gemini penuh atau terlalu lama: percobaan ini tidak dihitung ke batas pemakaian guru, dan peramban mencoba lagi sendiri.
+  usage.set(user.id, (usage.get(user.id) ?? []).filter(t => t !== now)); const k = all.lastIndexOf(now); if (k >= 0) all.splice(k, 1)
+  if (last.status === 503 || last.status === 500 || last.status === 0) return json({ error: 'overloaded' }, 503)
   return json({ error: 'upstream' }, 502)
 })
