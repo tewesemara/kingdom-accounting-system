@@ -6,6 +6,9 @@
 -- 2. Posting penyusutan semua aset untuk satu tahun dengan satu klik: satu jurnal penyesuaian 31 Desember,
 --    baris digabung per akun beban dan per akun akumulasi.
 -- 3. Ringkasan penyusutan semua aset per tahun.
+-- 4. Aset dari jurnal: jurnal umum atau saldo awal yang mendebit akun aset tetap (kode 1-2..., saldo normal debit)
+--    muncul sebagai usulan aset baru. Tanggal, harga perolehan dan akun terisi dari jurnal; umur, nilai sisa dan metode
+--    tetap diisi pengguna. Usulan bisa diabaikan (misalnya tanah). Jurnalnya tetap ditulis manual.
 
 alter table public.fixed_assets
   add column opening_year integer,
@@ -157,3 +160,76 @@ grant execute on function kas_private.asset_plan(numeric,numeric,integer,text,da
   kas_private.set_asset_opening(uuid,uuid,integer,numeric), kas_private.depreciate_year(uuid,integer),
   public.kas_asset_schedule(uuid,uuid), public.kas_asset_years(uuid), public.kas_asset_opening(uuid,uuid,integer,numeric),
   public.kas_asset_depreciate_year(uuid,integer) to authenticated;
+
+-- 4. Aset dari jurnal ----------------------------------------------------------------------------
+alter table public.fixed_assets
+  add column source_entry uuid,
+  add column source_line integer,
+  add constraint fixed_assets_source_check check ((source_entry is null) = (source_line is null)),
+  add constraint fixed_assets_source_unique unique (company_id, source_entry, source_line),
+  add constraint fixed_assets_source_fk foreign key (company_id, source_entry, source_line)
+    references public.journal_lines(company_id, entry_id, line_no) on delete set null (source_entry, source_line);
+create table public.fixed_asset_skips (
+  company_id uuid not null,
+  entry_id uuid not null,
+  line_no integer not null,
+  primary key (company_id, entry_id, line_no),
+  foreign key (company_id, entry_id, line_no) references public.journal_lines(company_id, entry_id, line_no) on delete cascade
+);
+alter table public.fixed_asset_skips enable row level security;
+revoke all on public.fixed_asset_skips from public, anon, authenticated;
+grant select on public.fixed_asset_skips to authenticated;
+create policy tenant_read on public.fixed_asset_skips for select to authenticated using (kas_private.can_company(company_id,'read'));
+
+create function public.kas_asset_candidates(target uuid)
+returns table(entry_id uuid, line_no integer, entry_date date, memo text, kind text, account_code text, account_name text, amount text)
+language sql stable set search_path='' as $$
+ select l.entry_id, l.line_no, j.entry_date, j.memo, j.kind, l.account_code, c.name, l.debit::text
+ from public.journal_lines l
+ join public.journal_entries j on j.company_id=l.company_id and j.id=l.entry_id
+ join public.chart_of_accounts c on c.company_id=l.company_id and c.code=l.account_code
+ where l.company_id=target and l.debit > 0 and j.kind in ('general','opening')
+   and c.code like '1-2%' and c.normal_balance='debit' and not c.is_header
+   and not exists (select 1 from public.journal_entries r where r.company_id=j.company_id and r.reverses=j.id)
+   and not exists (select 1 from public.fixed_assets a where a.company_id=l.company_id and a.source_entry=l.entry_id and a.source_line=l.line_no)
+   and not exists (select 1 from public.fixed_asset_skips k where k.company_id=l.company_id and k.entry_id=l.entry_id and k.line_no=l.line_no)
+   -- aset yang sudah didaftarkan sebelum fitur ini (akun, tanggal dan harga sama) tidak diusulkan lagi
+   and not exists (select 1 from public.fixed_assets a where a.company_id=l.company_id and a.source_entry is null
+                   and a.asset_account=l.account_code and a.acquired_on=j.entry_date and a.cost=l.debit)
+ order by j.entry_date, l.entry_id, l.line_no
+$$;
+
+create function kas_private.link_asset(target uuid, asset uuid, entry uuid, line integer)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if not kas_private.can_company(target,'post') then raise exception 'not_allowed'; end if;
+ if not exists (select 1 from public.journal_lines l join public.fixed_assets a on a.company_id=l.company_id and a.asset_account=l.account_code
+                where l.company_id=target and l.entry_id=entry and l.line_no=line and l.debit > 0 and a.id=asset) then
+   raise exception 'invalid_input';
+ end if;
+ update public.fixed_assets set source_entry=entry, source_line=line where id=asset and company_id=target;
+end $$;
+
+create function kas_private.skip_asset_line(target uuid, entry uuid, line integer, skip boolean)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if not kas_private.can_company(target,'post') then raise exception 'not_allowed'; end if;
+ if skip then
+   if not exists (select 1 from public.journal_lines where company_id=target and entry_id=entry and line_no=line) then raise exception 'invalid_input'; end if;
+   insert into public.fixed_asset_skips values (target, entry, line) on conflict do nothing;
+ else
+   delete from public.fixed_asset_skips where company_id=target and entry_id=entry and line_no=line;
+ end if;
+end $$;
+
+create function public.kas_asset_link(target uuid, asset uuid, entry uuid, line integer)
+returns void language sql set search_path='' as $$ select kas_private.link_asset(target,asset,entry,line) $$;
+create function public.kas_asset_skip(target uuid, entry uuid, line integer, skip boolean)
+returns void language sql set search_path='' as $$ select kas_private.skip_asset_line(target,entry,line,skip) $$;
+
+revoke all on function public.kas_asset_candidates(uuid), kas_private.link_asset(uuid,uuid,uuid,integer),
+  kas_private.skip_asset_line(uuid,uuid,integer,boolean), public.kas_asset_link(uuid,uuid,uuid,integer),
+  public.kas_asset_skip(uuid,uuid,integer,boolean) from public, anon, authenticated;
+grant execute on function public.kas_asset_candidates(uuid), kas_private.link_asset(uuid,uuid,uuid,integer),
+  kas_private.skip_asset_line(uuid,uuid,integer,boolean), public.kas_asset_link(uuid,uuid,uuid,integer),
+  public.kas_asset_skip(uuid,uuid,integer,boolean) to authenticated;

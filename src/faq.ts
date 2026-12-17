@@ -178,7 +178,7 @@ export const faq: FaqItem[] = [
   { cat: 'Aset dan utang', q: 'Bagaimana rumus metode penyusutan?', tags: 'rumus penyusutan garis lurus saldo menurun jumlah angka tahun',
     a: '- Garis lurus: (harga perolehan - nilai sisa) / umur ekonomis per tahun.\n- Saldo menurun ganda: nilai buku awal tahun x (2 / umur).\n- Jumlah angka tahun: (harga perolehan - nilai sisa) x sisa umur / jumlah angka tahun.\n\nDi KAS, tahun pertama dihitung sejak bulan perolehan, jadi aset yang dibeli bulan April hanya disusutkan 9 bulan di tahun pertama.' },
   { cat: 'Aset dan utang', q: 'Bagaimana mencatat pembelian aset tetap?', tags: 'beli aset tetap peralatan kendaraan',
-    a: 'Catat di Jurnal: Peralatan 1-2100 atau Kendaraan 1-2200 (D) / Kas, Bank, atau Utang (K). Lalu daftarkan asetnya di Kas dan bank, Aset tetap agar jadwal penyusutan terbentuk.' },
+    a: 'Catat di Jurnal: Peralatan 1-2100 atau Kendaraan 1-2200 (D) / Kas, Bank, atau Utang (K). Setelah jurnal diposting, aset itu muncul di Kas dan bank, Aset tetap pada bagian "Aset baru dari jurnal". Klik Daftarkan: tanggal, harga, dan akun sudah terisi, tinggal isi umur, nilai sisa, dan metode agar jadwal penyusutan terbentuk. Klik Abaikan untuk aset yang tidak disusutkan, misalnya tanah.' },
 
   // ---------- Tambahan: manufaktur ----------
   { cat: 'Manufaktur', q: 'Bagaimana menghitung tarif BOP?', tags: 'tarif bop dianggarkan btkl jam kerja selisih',
