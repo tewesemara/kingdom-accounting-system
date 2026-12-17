@@ -14,7 +14,8 @@ import { CompanyInfo, CompanyWizard } from './CompanyWizard'
 import { ClassCodes, JoinClass, pendingInviteCode } from './ClassCode'
 import { ClassMaterials } from './ClassMaterials'
 import { ClassRoster } from './ClassRoster'
-import { PracticeMenu, SubjectPage, subjectLabel, type PracticeTree, type PracticeView, type TreeBook } from './PracticeMenu'
+import { MyBooksPage, PracticeMenu, SubjectPage, subjectLabel, type BookSection, type PracticeTree, type PracticeView, type TreeBook } from './PracticeMenu'
+import { openBookEvent } from './StudentBooks'
 // Asisten chat Claude (src/AssistantChat.tsx) dinonaktifkan sementara; diganti FAQ gratis.
 import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
@@ -47,7 +48,7 @@ const groups: Record<string, [string, string, LucideIcon]> = {
   trading: ['Dagang', 'Trading', Package], cash: ['Kas dan bank', 'Cash and bank', Banknote], special: ['Akuntansi khusus', 'Specialised', Factory],
   reports: ['Laporan', 'Reports', FileChartColumn], settings: ['Pengaturan', 'Settings', Settings],
 }
-type Section = typeof links[number][0] | 'practice'
+type Section = typeof links[number][0] | 'practice' | 'mybooks'
 type Company = { id: string; name: string; organization_id: string; template: string; practice_class: string | null; practice_student: string | null; practice_material: string | null }
 type Membership = { company_id: string; role_id: string }
 type Profile = { display_name: string; student_number: string | null; account_role: 'teacher' | 'student' | 'school_admin' | null; approval: 'pending' | 'approved' | 'rejected' | null }
@@ -274,6 +275,8 @@ export function Workspace({ user }: { user: string }) {
   const [opened] = useState(takeOpenBook)
   const [section, setSection] = useState<Section>(opened ? 'journal' : 'home')
   const [practiceView, setPracticeView] = useState<PracticeView | null>(null)
+  // Kelas yang "Buku saya"-nya sedang dibuka di panel kanan (murid).
+  const [booksClass, setBooksClass] = useState<string | null>(null)
   // Isi mata pelajaran dibaca ulang setiap kali dibuka, agar tugas yang baru dipindah mata pelajarannya langsung terlihat.
   const reloadTree = async () => { const r = await db.rpc('kas_practice_tree'); if (!r.error) setTree(r.data as PracticeTree) }
   const [openGroup, setOpenGroup] = useState<string | null>(null)
@@ -309,13 +312,22 @@ export function Workspace({ user }: { user: string }) {
   // Ruang praktik: sekolah > kelas > mata pelajaran > tugas > murid (kas_practice_tree, sudah disaring sesuai peran).
   const showTree = Boolean(tree && tree.classes.length > 0)
   // Owner membuka buku murid sekolah mana pun: buku itu ditambahkan ke daftar perusahaan (hanya lihat, tanpa peran).
-  const pickBook = (book: TreeBook | string) => {
+  const pickBook = (book: TreeBook | string, target?: BookSection) => {
     if (typeof book !== 'string' && !availableCompanies.some(company => company.id === book.id))
       setAvailableCompanies(list => [...list, { id: book.id, name: book.name, organization_id: book.organization_id, template: book.template,
         practice_class: book.class_id, practice_student: book.student_id, practice_material: book.material_id }])
     setSelected(typeof book === 'string' ? book : book.id)
-    if (section === 'home' || section === 'practice') setSection('journal')
+    if (target) setSection(target)
+    else if (section === 'home' || section === 'practice' || section === 'mybooks') setSection('journal')
   }
+  // Buku murid yang diklik di bawah nama murid (Sekolah dan kelas, Daftar murid) dibuka di ruang kerja ini.
+  const pickRef = useRef(pickBook)
+  pickRef.current = pickBook
+  useEffect(() => {
+    const open = (event: Event) => { const book = (event as CustomEvent<TreeBook>).detail; if (book) pickRef.current(book, 'journal') }
+    window.addEventListener(openBookEvent, open)
+    return () => window.removeEventListener(openBookEvent, open)
+  }, [])
   const logged = useRef('')
   const log = (event: string, target: string | null = null, info: Record<string, string> = {}) => {
     void db.rpc('kas_log_activity', { event_name: event, target, info }).then(() => undefined, () => undefined)
@@ -345,6 +357,11 @@ export function Workspace({ user }: { user: string }) {
         const personData = unwrap(person) as Profile
         const membershipData = unwrap(membership)
         const availableData = (unwrap(available) as Company[]).filter(c => membershipData.some(m => m.company_id === c.id))
+        // Buku murid yang dibuka dari konsol (owner tidak jadi anggota perusahaan itu): ambil dari Ruang praktik.
+        const treeData = practice.error ? null : practice.data as PracticeTree
+        const fromConsole = opened && !availableData.some(c => c.id === opened) ? treeData?.books.find(b => b.id === opened) : undefined
+        if (fromConsole) availableData.push({ id: fromConsole.id, name: fromConsole.name, organization_id: fromConsole.organization_id, template: fromConsole.template,
+          practice_class: fromConsole.class_id, practice_student: fromConsole.student_id, practice_material: fromConsole.material_id } as Company)
         // Akun tanpa peran (daftar lewat Google): pakai peran yang dipilih di halaman Buat akun bila ada.
         const stored = localStorage.getItem(roleKey)
         if (!personData.account_role && (stored === 'teacher' || stored === 'student' || stored === 'school_admin')) {
@@ -373,7 +390,7 @@ export function Workspace({ user }: { user: string }) {
     return () => { live = false }
   }, [db, user, version])
   const title = links.find(link => link[0] === section)
-  const heading = section === 'practice' ? (practiceView ? subjectLabel(practiceView.subject, t) : t('Ruang praktik', 'Practice rooms')) : title ? t(title[1], title[2]) : ''
+  const heading = section === 'mybooks' ? t('Buku saya', 'My books') : section === 'practice' ? (practiceView ? subjectLabel(practiceView.subject, t) : t('Ruang praktik', 'Practice rooms')) : title ? t(title[1], title[2]) : ''
   const browserTitle = profile ? `${heading} · KAS Education` : 'KAS Education'
   useEffect(() => {
     document.title = browserTitle
@@ -392,7 +409,7 @@ export function Workspace({ user }: { user: string }) {
   const visible = links.filter(link => !(reportsHidden && hiddenReports.includes(link[0])) &&
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole) && (link[0] !== 'roster' || classes.length > 0))
   const activeGroup = links.find(link => link[0] === section)?.[4] ?? null
-  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
+  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice','mybooks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && section !== 'government'
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -405,8 +422,9 @@ export function Workspace({ user }: { user: string }) {
         {/* Beranda selalu paling atas, di atas Ruang praktik. */}
         <button className="nav-core" aria-current={section === 'home' ? 'page' : undefined}
           onClick={() => setSection('home')}><LayoutDashboard size={18}/>{t('Beranda', 'Home')}</button>
-        {showTree && tree && <PracticeMenu tree={tree} currentId={currentId} view={section === 'practice' ? practiceView : null}
-          onPick={pickBook} onOpenSubject={next => { setPracticeView(next); setSection('practice'); void reloadTree() }}/>}
+        {showTree && tree && <PracticeMenu tree={tree} view={section === 'practice' ? practiceView : null} booksClass={section === 'mybooks' ? booksClass : null}
+          onOpenSubject={next => { setPracticeView(next); setSection('practice'); void reloadTree() }}
+          onOpenBooks={room => { setBooksClass(room); setSection('mybooks') }}/>}
         {Object.keys(groups).map(group => {
           const items = visible.filter(link => link[4] === group)
           if (!items.length) return null
@@ -488,9 +506,11 @@ export function Workspace({ user }: { user: string }) {
       {!loading && section === 'practice' && tree && practiceView && <SubjectPage key={practiceView.classId + ':' + practiceView.subject} tree={tree} view={practiceView}
         currentId={currentId} gradable={classes.map(room => room.id)} onPick={pickBook}
         onOpenWork={id => { if (id) setSelected(id); setSection('tasks') }} onNewTask={() => setSection('tasks')}/>}
+      {!loading && section === 'mybooks' && tree && booksClass && <MyBooksPage tree={tree} classId={booksClass} currentId={currentId}
+        onOpen={(book, target) => pickBook(book, target)}/>}
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
-      {!loading && section === 'roster' && <ClassRoster classes={classes}/>}
+      {!loading && section === 'roster' && <ClassRoster classes={classes} books={tree?.books}/>}
       {!loading && section === 'school' && <SchoolTools user={user} schools={schools} teachingSchools={teachingSchools} classes={classes} refresh={refresh}/>}
       {blockedReport && <Notice>{t('Laporan otomatis disembunyikan sementara karena Anda sedang menyusun neraca saldo dan laporan di tugas dua tahap. Laporan ini muncul lagi setelah tugas dikumpulkan. Buku besar tetap bisa dibuka.',
         'Automatic reports are hidden while you prepare the trial balance and statements in a two-stage assignment. They come back once you submit. The General ledger stays open.')}</Notice>}

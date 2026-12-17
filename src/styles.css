@@ -1117,3 +1117,7 @@ fieldset.question,.report-group{min-width:0}
 .balance-total .field span{font-weight:700}
 .balance-total input{text-align:right;font-weight:700}
 @media (max-width:780px){.balance-form{grid-template-columns:1fr}}
+/* Buku latihan murid di bawah nama murid. */
+.book-links{display:flex;flex-wrap:wrap;gap:.15rem .7rem;margin-top:.15rem}
+.book-links .link-button{display:inline-flex;align-items:center;gap:.25rem;font-size:.82rem;font-weight:500;text-align:left;padding:0}
+.my-book[data-current] {border-color:#12406b}

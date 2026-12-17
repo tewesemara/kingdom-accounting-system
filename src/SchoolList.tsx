@@ -3,6 +3,7 @@ import { Ban, Building2, ChevronDown, ChevronRight, RotateCcw, Search, Trash2, U
 import { supabase } from './data'
 import { staffChanged } from './Approvals'
 import { Notice, errorText, useT } from './ui'
+import { BookLinks, usePracticeBooks } from './StudentBooks'
 
 type Teacher = { user_id: string; name: string; email: string | null; status: 'pending' | 'approved'; blocked: boolean; classes: number }
 type SchoolRow = {
@@ -147,6 +148,8 @@ export function SchoolPeople({ schoolId, schoolName, showTeachers, canDeleteScho
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
   const [query, setQuery] = useState('')
+  // Buku latihan murid, ditampilkan di bawah nama murid (owner semua sekolah, admin hanya sekolahnya).
+  const books = usePracticeBooks()
   useEffect(() => {
     let live = true
     void db.rpc('kas_school_people', { school: schoolId }).then(r => {
@@ -228,7 +231,8 @@ export function SchoolPeople({ schoolId, schoolName, showTeachers, canDeleteScho
           <summary><strong>{room.name}</strong> <span className="muted">· {room.grade ?? '—'} · {room.academic_year ?? '—'} · {t('Guru', 'Teacher')}: {room.teacher_name ?? '—'} · {room.students.length} {t('murid', 'students')}</span></summary>
           {list.length === 0 ? <p className="muted">{t('Belum ada murid.', 'No students yet.')}</p>
             : <ul className="people">{list.map(s => <li key={s.user_id} className="person-row">
-              <span className="user-cell"><strong>{s.name}</strong><small>{s.nis ? 'NIS ' + s.nis + ' · ' : ''}{s.email ?? '—'}</small></span>
+              <span className="user-cell"><strong>{s.name}</strong><small>{s.nis ? 'NIS ' + s.nis + ' · ' : ''}{s.email ?? '—'}</small>
+                <BookLinks books={books} classId={room.class_id} studentId={s.user_id} name={s.name}/></span>
               {state(s.blocked)}
               {actions(room.class_id + s.user_id, s.blocked, () => void block(s.user_id, s.name, !s.blocked), t('Keluarkan', 'Remove'), () => void removeStudent(room, s))}
             </li>)}</ul>}

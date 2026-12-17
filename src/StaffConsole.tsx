@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, BookOpenCheck, LayoutDashboard, School as SchoolIcon, ShieldCheck, UserCheck, Users } from 'lucide-react'
-import { ConsoleLayout, openBookKey, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
+import { BookOpen, LayoutDashboard, School as SchoolIcon, ShieldCheck, UserCheck, Users } from 'lucide-react'
+import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { SchoolTeachers } from './Approvals'
 import { SchoolStaffPanel } from './SchoolList'
 import { leaveOwner } from './OwnerGate'
 import { supabase } from './data'
+import { BookLinks, usePracticeBooks } from './StudentBooks'
 import { DataTable, Field, Notice, useT } from './ui'
 
 // Konsol per peran (keputusan Tewe, 16 Des 2026): admin sekolah mendapat Konsol Admin Sekolah untuk sekolahnya sendiri,
@@ -137,30 +138,12 @@ function TeacherConsole() {
 }
 
 // Daftar kelas yang diajar dan muridnya, hanya untuk dilihat. Dipakai Konsol Guru dan Konsol Admin Sekolah.
-function TaughtClasses({ classes, title, note }: { classes: TeacherClass[]; title: string; note?: string }) {
-  const db = supabase!
+export function TaughtClasses({ classes, title, note }: { classes: TeacherClass[]; title: string; note?: string }) {
   const t = useT()
   const [query, setQuery] = useState('')
-  const [books, setBooks] = useState<Record<string, string>>({})
   const needle = query.trim().toLowerCase()
-  const classIds = classes.map(c => c.class_id).join(',')
-  // Buku latihan tiap murid (perusahaan latihan kelas itu). Yang tanpa judul materi didahulukan sebagai buku utama.
-  useEffect(() => {
-    let live = true
-    if (!classIds) { setBooks({}); return }
-    void db.from('companies').select('id,name,practice_class,practice_student').in('practice_class', classIds.split(',')).order('name').then(r => {
-      if (!live || r.error) return
-      const found: Record<string, string> = {}
-      const rows = (r.data ?? []) as { id: string; name: string; practice_class: string; practice_student: string }[]
-      for (const row of [...rows].sort((a, b) => Number(a.name.includes(' – ')) - Number(b.name.includes(' – ')))) {
-        const key = row.practice_class + ':' + row.practice_student
-        if (!found[key]) found[key] = row.id
-      }
-      setBooks(found)
-    })
-    return () => { live = false }
-  }, [db, classIds])
-  const openBook = (id: string) => { sessionStorage.setItem(openBookKey, id); leaveOwner() }
+  // Buku latihan tiap murid tampil di bawah namanya (sudah disaring sesuai peran oleh kas_practice_tree).
+  const books = usePracticeBooks()
   return <section className="panel stack school-people">
       <div className="actions spread"><h2><BookOpen size={20} aria-hidden="true"/> {title}</h2>
         <Field label={t('Cari murid', 'Search students')}><input type="search" value={query} onChange={e => setQuery(e.target.value)}/></Field></div>
@@ -171,13 +154,9 @@ function TaughtClasses({ classes, title, note }: { classes: TeacherClass[]; titl
           return <details key={c.class_id} className="class-block" open={classes.length <= 3 || Boolean(needle)}>
             <summary><strong>{c.name}</strong> · {c.school_name}{c.academic_year ? ` · ${c.academic_year}` : ''} · {c.students.length} {t('murid', 'students')}</summary>
             {shown.length === 0 ? <p className="muted">{needle ? t('Tidak ada murid yang cocok.', 'No matching students.') : t('Belum ada murid.', 'No students yet.')}</p>
-              : <DataTable headers={[t('Nama', 'Name'), 'NIS', 'Email', '']}
-                rows={shown.map(s => {
-                  const book = books[c.class_id + ':' + s.user_id]
-                  return { key: s.user_id, cells: [s.name, s.nis ?? '—', s.email ?? '—',
-                    book ? <button className="link-button" onClick={() => openBook(book)}
-                      aria-label={t('Buka buku latihan ', 'Open practice book of ') + s.name}><BookOpenCheck size={15}/> {t('Buka buku', 'Open book')}</button> : '—'] }
-                })}/>}
+              : <DataTable headers={[t('Nama', 'Name'), 'NIS', 'Email']}
+                rows={shown.map(s => ({ key: s.user_id, cells: [<span className="user-cell"><strong>{s.name}</strong>
+                  <BookLinks books={books} classId={c.class_id} studentId={s.user_id} name={s.name}/></span>, s.nis ?? '—', s.email ?? '—'] }))}/>}
           </details>
         })}
     </section>

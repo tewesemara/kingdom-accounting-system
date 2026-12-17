@@ -39,17 +39,15 @@ const bookFor = (tree: PracticeTree, room: string, student: string, material: st
   return mine.find(book => book.material_id === material) ?? mine.find(book => book.material_id === null) ?? mine[0]
 }
 
-export function PracticeMenu({ tree, currentId, view, onPick, onOpenSubject }: {
-  tree: PracticeTree; currentId: string; view: PracticeView | null
-  onPick: (book: TreeBook | string) => void; onOpenSubject: (view: PracticeView) => void
+export function PracticeMenu({ tree, view, booksClass, onOpenSubject, onOpenBooks }: {
+  tree: PracticeTree; view: PracticeView | null; booksClass: string | null
+  onOpenSubject: (view: PracticeView) => void; onOpenBooks: (classId: string) => void
 }) {
   const t = useT()
   const [open, setOpen] = useState(true)
   const [openSchool, setOpenSchool] = useState<string | null>(null)
   const [openClass, setOpenClass] = useState<string | null>(null)
-  const [openBooks, setOpenBooks] = useState('')
-  const current = tree.books.find(book => book.id === currentId)
-  const currentClass = tree.classes.find(room => room.id === (view?.classId ?? current?.class_id))
+  const currentClass = tree.classes.find(room => room.id === (view?.classId ?? booksClass))
   const shownSchool = openSchool ?? currentClass?.school_id ?? (tree.schools.length === 1 ? tree.schools[0].id : '')
   const shownClass = openClass ?? currentClass?.id ?? ''
   const narrow = () => window.matchMedia('(max-width: 760px)').matches
@@ -73,9 +71,8 @@ export function PracticeMenu({ tree, currentId, view, onPick, onOpenSubject }: {
             const classOpen = shownClass === room.id
             const pupils = tree.students.filter(s => s.class_id === room.id)
             const subjects = classSubjects(tree, room.id)
-            // Murid tetap bisa membuka bukunya sendiri dari sini; daftar buku murid untuk guru tidak ditampilkan lagi.
+            // Murid membuka bukunya sendiri lewat "Buku saya"; isinya tampil di panel kanan.
             const mine = room.staff ? [] : tree.books.filter(book => book.class_id === room.id)
-            const booksOpen = openBooks === room.id
             return <div key={room.id} className="practice-class">
               {toggle('class', classOpen, <Users size={14}/>, room.name, () => { setOpenSchool(school.id); setOpenClass(classOpen ? '' : room.id) },
                 room.staff ? pupils.length : undefined)}
@@ -93,12 +90,11 @@ export function PracticeMenu({ tree, currentId, view, onPick, onOpenSubject }: {
                     <span className="practice-name">{subjectLabel(subject, t)}</span>
                     <span className="practice-count">{count}</span></button>
                 })}
-                {mine.length > 0 && <div className="practice-subject">
-                  {toggle('books', booksOpen, <Library size={14}/>, t('Buku saya', 'My books'), () => setOpenBooks(booksOpen ? '' : room.id), mine.length)}
-                  {booksOpen && <div className="practice-panel"><div className="practice-students">{mine.map(book =>
-                    <button key={book.id} aria-current={book.id === currentId ? 'page' : undefined} onClick={() => { onPick(book); if (narrow()) setOpen(false) }}>
-                      <span className="practice-name">{book.name}</span></button>)}</div></div>}
-                </div>}
+                {mine.length > 0 && <button className="practice-toggle practice-leaf" data-level="subject" aria-current={booksClass === room.id ? 'page' : undefined}
+                  onClick={() => { onOpenBooks(room.id); if (narrow()) setOpen(false) }}>
+                  <span className="practice-icon"><Library size={14}/></span>
+                  <span className="practice-name">{t('Buku saya', 'My books')}</span>
+                  <span className="practice-count">{mine.length}</span></button>}
               </div>}
             </div>
           })}</div>}
@@ -169,5 +165,29 @@ export function SubjectPage({ tree, view, currentId, gradable, onPick, onOpenWor
         })}</div>}
       </section>
     })}
+  </div>
+}
+
+// "Buku saya" murid di panel kanan: tiap buku latihannya di kelas itu, dengan tombol ke jurnal, buku besar dan neraca saldo.
+const bookSections = [['journal', 'Jurnal', 'Journal'], ['ledger', 'Buku besar', 'General ledger'], ['trial', 'Neraca saldo', 'Trial balance']] as const
+export type BookSection = typeof bookSections[number][0]
+export function MyBooksPage({ tree, classId, currentId, onOpen }: {
+  tree: PracticeTree; classId: string; currentId: string; onOpen: (book: TreeBook, section: BookSection) => void
+}) {
+  const t = useT()
+  const room = tree.classes.find(r => r.id === classId)
+  const school = tree.schools.find(s => s.id === room?.school_id)
+  const books = tree.books.filter(book => book.class_id === classId)
+    .sort((a, b) => Number(a.material_id !== null) - Number(b.material_id !== null) || a.name.localeCompare(b.name))
+  return <div className="stack subject-page">
+    <section className="panel subject-head"><div><p className="muted">{school?.name}{room ? ` · ${room.name}` : ''}</p>
+      <p className="muted">{books.length} {t('buku latihan', books.length === 1 ? 'practice book' : 'practice books')}</p></div></section>
+    {books.length === 0 && <section className="panel"><p className="muted">{t('Belum ada buku latihan di kelas ini.', 'No practice books in this class yet.')}</p></section>}
+    {books.map(book => <section key={book.id} className="panel subject-work my-book" data-current={book.id === currentId || undefined}>
+      <div className="subject-work-head"><Library size={18} aria-hidden="true"/><h3>{book.name}</h3>
+        {book.id === currentId && <span className="badge good">{t('Sedang dibuka', 'Open now')}</span>}</div>
+      <div className="badges">{bookSections.map(([key, id, en], i) =>
+        <button key={key} className={i === 0 ? 'primary' : 'secondary'} onClick={() => onOpen(book, key)}>{t(id, en)}</button>)}</div>
+    </section>)}
   </div>
 }

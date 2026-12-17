@@ -3,6 +3,8 @@ import { Download, Printer, Shuffle, ArrowDownAZ, Eraser, Save } from 'lucide-re
 import { supabase, type Classroom } from './data'
 import { workbook, download } from './excel'
 import { Field, Notice, errorText, useT } from './ui'
+import { BookLinks } from './StudentBooks'
+import type { TreeBook } from './PracticeMenu'
 
 // Halaman Daftar murid: pemantauan per kelas + denah meja (guru mengatur, murid hanya melihat).
 type Student = {
@@ -39,7 +41,7 @@ function ago(iso: string | null, t: (id: string, en: string) => string) {
   return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function ClassRoster({ classes }: { classes: Classroom[] }) {
+export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; books?: TreeBook[] }) {
   const t = useT()
   const db = supabase!
   const [classId, setClassId] = useState(classes[0]?.id ?? '')
@@ -195,7 +197,7 @@ export function ClassRoster({ classes }: { classes: Classroom[] }) {
         <tbody>{shown.map((s, i) => { const p = seatOf.get(s.user_id)
           const avg = s.average === null ? null : Number(s.average)
           return <tr key={s.user_id}>
-            <td>{i + 1}</td><td><strong>{s.name}</strong></td><td>{s.nis ?? '—'}</td><td className="muted">{s.email ?? '—'}</td>
+            <td>{i + 1}</td><td><span className="user-cell"><strong>{s.name}</strong><BookLinks books={books} classId={classId} studentId={s.user_id} name={s.name}/></span></td><td>{s.nis ?? '—'}</td><td className="muted">{s.email ?? '—'}</td>
             <td><button className="link-button" onClick={() => setTab('seats')}>{p ? seatLabel(p[0], p[1]) : t('belum', 'none')}</button></td>
             <td>{s.submitted ?? 0}/{data.assignments ?? 0}</td>
             <td><span className="score-pill" data-level={avg === null ? undefined : avg >= 75 ? 'good' : avg >= 60 ? 'mid' : 'low'}>{avg ?? '—'}</span></td>
