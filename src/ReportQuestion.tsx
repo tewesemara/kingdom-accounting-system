@@ -48,8 +48,8 @@ const sections: Record<ReportType, string[]> = {
 }
 const totalNames: Record<string, Pair> = {
   net_income: ['Laba (rugi) bersih', 'Net income (loss)'], opening: ['Modal awal', 'Opening capital'], drawing: ['Prive', 'Drawings'],
-  ending: ['Modal akhir', 'Closing capital'], total_debit: ['Jumlah debit', 'Total debit'], total_credit: ['Jumlah kredit', 'Total credit'], total_assets: ['Total aset', 'Total assets'], total_liabilities: ['Total kewajiban', 'Total liabilities'],
-  ending_equity: ['Modal akhir', 'Closing capital'], total_liabilities_equity: ['Total kewajiban dan modal', 'Total liabilities and equity'],
+  ending: ['Modal akhir', 'Closing capital'], total_debit: ['Jumlah debit', 'Total debit'], total_credit: ['Jumlah kredit', 'Total credit'], total_assets: ['Total aset (aktiva)', 'Total assets'], total_liabilities: ['Total kewajiban', 'Total liabilities'],
+  ending_equity: ['Modal akhir', 'Closing capital'], total_liabilities_equity: ['Total pasiva (kewajiban + modal)', 'Total liabilities and equity'],
 }
 const totals: Record<ReportType, string[]> = {
   income: ['net_income'], equity: ['opening', 'net_income', 'drawing', 'ending'],
@@ -194,15 +194,37 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   const noCogs = accounts.length > 0 && !accounts.some(a => a.kind === 'cost_of_sales')
   const groups = worksheet ? [null] : sections[spec.type].filter(g => !(g === 'cost_of_sales' && noCogs && !answer.rows.some(r => r.section === g)))
   // Neraca saldo: jumlah debit dan kredit dihitung otomatis dari baris yang diisi.
-  const autoTotals = spec.type === 'trial' ? {
-    total_debit: plainAmount(answer.rows.filter(r => r.section === 'tb_d').reduce((sum, r) => sum + safeCents(r.amount), 0n)),
-    total_credit: plainAmount(answer.rows.filter(r => r.section === 'tb_k').reduce((sum, r) => sum + safeCents(r.amount), 0n)),
+  // Neraca: total aset, total kewajiban, dan total pasiva (kewajiban + modal akhir) juga dihitung otomatis.
+  const sumOf = (section: string) => answer.rows.filter(r => r.section === section).reduce((sum, r) => sum + safeCents(r.amount), 0n)
+  const autoTotals: Record<string, string> | null = spec.type === 'trial' ? {
+    total_debit: plainAmount(sumOf('tb_d')),
+    total_credit: plainAmount(sumOf('tb_k')),
+  } : spec.type === 'balance' ? {
+    total_assets: plainAmount(sumOf('asset')),
+    total_liabilities: plainAmount(sumOf('liability')),
+    total_liabilities_equity: plainAmount(sumOf('liability') + safeCents(answer.totals.ending_equity ?? '')),
   } : null
   useEffect(() => {
     if (!autoTotals || readOnly) return
-    if (answer.totals.total_debit !== autoTotals.total_debit || answer.totals.total_credit !== autoTotals.total_credit)
+    if (Object.entries(autoTotals).some(([k, v]) => answer.totals[k] !== v))
       setAnswer({ ...answer, totals: { ...answer.totals, ...autoTotals } })
   }) // eslint-disable-line react-hooks/exhaustive-deps
+  const isAuto = (k: string) => !!autoTotals && k in autoTotals
+  const totalField = (k: string) => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
+    <AmountInput calculator signed readOnly={readOnly || isAuto(k)} value={(!readOnly && isAuto(k) ? autoTotals![k] : answer.totals[k]) ?? ''} placeholder="0"
+      onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
+    {detail && status(detail.totals[k])}</label>
+  const groupBox = (group: string | null) => {
+    const list = answer.rows.map((r, i) => [r, i] as const).filter(([r]) => group === null || r.section === group)
+    return <fieldset className="report-group" key={group ?? 'all'}>
+      <legend>{group ? t(...sectionNames[group]) : t('Akun dan kolom tujuan', 'Accounts and destination column')}</legend>
+      {list.map(([r, i]) => rowEditor(r, i))}
+      {!readOnly && <button type="button" className="secondary" disabled={answer.rows.length >= 150} onClick={() => add(group ?? 'nr_d')}>
+        <Plus size={16}/>{t('Tambah akun', 'Add account')}</button>}
+    </fieldset>
+  }
+  const balanced = autoTotals && (spec.type === 'trial'
+    ? autoTotals.total_debit === autoTotals.total_credit : autoTotals.total_assets === autoTotals.total_liabilities_equity)
   return <div className="stack report-answer">
     {error && <Notice error>{error}</Notice>}
     {sharedTrial && <p className="muted">{t('Susun dari neraca saldo di atas.', 'Prepare it from the trial balance above.')}</p>}
@@ -215,22 +237,28 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       `Use your own journals (${spec.from} to ${spec.to}) to prepare this statement.`)}</p>}
     {trial && <details open={!readOnly}><summary>{t('Neraca saldo', 'Trial balance')}</summary><TrialBalance rows={trial}/></details>}
     <p className="muted">{t(...hints[spec.type])}</p>
-    {groups.map(group => {
-      const list = answer.rows.map((r, i) => [r, i] as const).filter(([r]) => group === null || r.section === group)
-      return <fieldset className="report-group" key={group ?? 'all'}>
-        <legend>{group ? t(...sectionNames[group]) : t('Akun dan kolom tujuan', 'Accounts and destination column')}</legend>
-        {list.map(([r, i]) => rowEditor(r, i))}
-        {!readOnly && <button type="button" className="secondary" disabled={answer.rows.length >= 150} onClick={() => add(group ?? 'nr_d')}>
-          <Plus size={16}/>{t('Tambah akun', 'Add account')}</button>}
-      </fieldset>
-    })}
-    <div className="fields report-totals">{totals[spec.type].map(k => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
-      <AmountInput calculator signed readOnly={readOnly || !!autoTotals} value={(!readOnly && autoTotals ? autoTotals[k as keyof typeof autoTotals] : answer.totals[k]) ?? ''} placeholder="0"
-        onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
-      {detail && status(detail.totals[k])}</label>)}</div>
-    {autoTotals && !readOnly && <p className="muted">{t('Jumlah debit dan kredit terisi otomatis dari angka yang Anda tulis. Neraca saldo benar bila kedua jumlah sama.',
-      'Debit and credit totals fill in automatically from your amounts. The trial balance is right when both totals match.')}
-      {' '}{autoTotals.total_debit === autoTotals.total_credit
+    {spec.type === 'balance'
+      ? <div className="balance-form">
+          <div className="balance-side">
+            <h4>{t('Aktiva', 'Assets')}</h4>
+            {groupBox('asset')}
+            <div className="balance-total">{totalField('total_assets')}</div>
+          </div>
+          <div className="balance-side">
+            <h4>{t('Pasiva', 'Liabilities and equity')}</h4>
+            {groupBox('liability')}
+            <div className="fields report-totals">{totalField('total_liabilities')}{totalField('ending_equity')}</div>
+            <div className="balance-total">{totalField('total_liabilities_equity')}</div>
+          </div>
+        </div>
+      : <>{groups.map(group => groupBox(group))}
+        <div className="fields report-totals">{totals[spec.type].map(k => totalField(k))}</div></>}
+    {autoTotals && !readOnly && <p className="muted">{spec.type === 'trial'
+      ? t('Jumlah debit dan kredit terisi otomatis dari angka yang Anda tulis. Neraca saldo benar bila kedua jumlah sama.',
+        'Debit and credit totals fill in automatically from your amounts. The trial balance is right when both totals match.')
+      : t('Total aset dan total pasiva terisi otomatis dari angka yang Anda tulis. Neraca benar bila keduanya sama.',
+        'Total assets and total liabilities and equity fill in automatically. The balance sheet balances when both match.')}
+      {' '}{balanced
         ? <span className="badge good">{t('Seimbang', 'Balanced')}</span> : <span className="badge warn">{t('Belum seimbang', 'Not balanced')}</span>}</p>}
     {detail && <Notice>
       {t(`Koreksi: ${detail.ok} dari ${detail.possible} bagian benar.`, `Check: ${detail.ok} of ${detail.possible} parts correct.`)}

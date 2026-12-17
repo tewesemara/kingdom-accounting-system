@@ -158,7 +158,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
         <p className="muted">{`Setiap murid mendapat perusahaan latihan dengan ${draft.accounts.length} akun naskah${draft.opening ? ' dan saldo awalnya' : ''}. Tugas ini memakai materi tersebut.`}</p>
         <div className="fields"><Field label="Nama materi"><input maxLength={80} value={title} onChange={e => setTitle(e.target.value)}/></Field></div>
         <label className="choice"><input type="checkbox" checked={addName} onChange={e => setAddName(e.target.checked)}/>Tambahkan nama murid di belakang nama perusahaan</label>
-        {draft.opening && <label className="choice"><input type="checkbox" checked={withReport} onChange={e => setWithReport(e.target.checked)}/>Tambah soal kertas kerja (neraca saldo akhir periode)</label>}
+        {draft.opening && <label className="choice"><input type="checkbox" checked={withReport} onChange={e => setWithReport(e.target.checked)}/>Tambah soal laporan keuangan (laba rugi, perubahan modal, neraca)</label>}
         <div className="actions"><button type="button" className="primary" disabled={busy || !canMaterial || issues.length > 0 || !title.trim()}
           onClick={() => onMaterial({ title: title.trim(), addName, withReport: withReport && !!draft.opening })}>Buat materi dan masukkan soal</button>
           {issues.length > 0 && <span className="muted">Betulkan catatan di atas dulu.</span>}

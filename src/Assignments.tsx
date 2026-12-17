@@ -415,7 +415,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
             <Field label={t('Laporan yang disusun', 'Statement to prepare')}><select value={d.report.type} onChange={e => {
               const type = e.target.value as ReportType
               change(d.key, { report: { ...d.report, type, ...(type === 'trial' ? { source: 'student' as const, show_trial: false } : {}) }, ...(Object.values(reportPrompts).includes(d.prompt.trim()) || !d.prompt.trim() ? { prompt: reportPrompts[type] } : {}) })
-            }}>{(Object.keys(reportNames) as ReportType[]).map(k => <option key={k} value={k}>{t(...reportNames[k])}</option>)}</select></Field>
+            }}>{(Object.keys(reportNames) as ReportType[]).filter(k => k !== 'worksheet' || d.report.type === 'worksheet').map(k => <option key={k} value={k}>{t(...reportNames[k])}</option>)}</select></Field>
             {d.report.type !== 'trial' && <Field label={t('Sumber angka', 'Source of figures')}><select value={d.report.source} onChange={e => change(d.key, { report: { ...d.report, source: e.target.value as 'student' | 'key' } })}>
               <option value="student">{t('Jurnal murid sendiri (bertahap / lengkap)', "Student's own journals (step-by-step / full cycle)")}</option>
               <option value="key">{t('Neraca saldo dari guru (soal jadi)', 'Trial balance from the teacher (fixed numbers)')}</option></select></Field>}
@@ -462,10 +462,10 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       <div className="actions spread">
         <div className="actions">{(Object.keys(kindNames) as ItemKind[]).map(k => <button key={k} type="button" className="secondary" disabled={drafts.length >= 100}
           onClick={() => setDrafts(list => [...list, newDraft(k, year)])}><Plus size={16}/>{t(...kindNames[k])}</button>)}
-          <button type="button" className="secondary" disabled={drafts.length > 96} title={t('Neraca saldo, kertas kerja, laba rugi, perubahan modal, dan neraca dari buku besar murid sendiri', 'Trial balance, worksheet, income statement, changes in equity and balance sheet from the student own ledger')}
-            onClick={() => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...(['trial', 'worksheet', 'income', 'equity', 'balance'] as ReportType[])
+          <button type="button" className="secondary" disabled={drafts.length > 96} title={t('Neraca saldo, laba rugi, perubahan modal, dan neraca dari buku besar murid sendiri', 'Trial balance, income statement, changes in equity and balance sheet from the student own ledger')}
+            onClick={() => setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...(['trial', 'income', 'equity', 'balance'] as ReportType[])
               .map(type => ({ ...newDraft('report', year, type), report: newReport(type, year, false) }))])}>
-            <Plus size={16}/>{t('Paket siklus lengkap (neraca saldo + 4 laporan)', 'Full cycle set (trial balance + 4 reports)')}</button>
+            <Plus size={16}/>{t('Paket siklus lengkap (neraca saldo + 3 laporan)', 'Full cycle set (trial balance + 3 statements)')}</button>
           <button type="button" className="secondary" onClick={() => setPicking(p => !p)}><Library size={16}/>{t('Ambil dari bank soal', 'Add from question bank')}</button></div>
         <span>{t('Total poin', 'Total points')} <strong>{total}</strong>
           {targetNumber > 0 && total !== targetNumber && <> <span className="badge warn">{t(`belum ${targetNumber}`, `not ${targetNumber}`)}</span></>}</span>

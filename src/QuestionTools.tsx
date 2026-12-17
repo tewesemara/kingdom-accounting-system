@@ -292,8 +292,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     onMaterial({ id: data as string, title: choice.title, accounts: list, year })
     const dates = draft.items.map(i => i.tx_date).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
     const last = dates[dates.length - 1] ?? opening?.date ?? `${year}-12-31`
-    const extra: PackageItem[] = choice.withReport ? [{ kind: 'report', prompt: reportPrompts.worksheet, points: '20', cp_element: 'F2', answer: {},
-      report: { type: 'worksheet', source: 'student', from: `${year}-01-01`, to: monthEnd(last), show_trial: true } }] : []
+    // Neraca lajur sementara tidak dipakai (nanti jadi tugas tersendiri); soal laporan: laba rugi, perubahan modal, neraca.
+    const extra: PackageItem[] = choice.withReport ? (['income', 'equity', 'balance'] as const).map(type => ({ kind: 'report' as const, prompt: reportPrompts[type], points: '10', cp_element: 'F2', answer: {},
+      report: { type, source: 'student' as const, from: `${year}-01-01`, to: monthEnd(last), show_trial: true } })) : []
     const extraNote = opening
       ? t(`Materi "${choice.title}" dibuat: ${draft.accounts.length} akun naskah dan saldo awal ${opening.label || opening.date} sudah ada di perusahaan latihan setiap murid. Tugas ini memakai materi tersebut.`,
         `Material created with ${draft.accounts.length} accounts and the opening balance.`)
