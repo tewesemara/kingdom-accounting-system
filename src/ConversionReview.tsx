@@ -6,9 +6,9 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileDown, Plus, Trash2, X } from 'lucide-react'
 import { AmountInput } from './AmountInput'
 import { Field } from './ui'
-import { controlLine, draftIssues, kindLabels, matchCurrent, methodLabels, rupiah, sum, type AssetMethod, type Draft, type DraftAsset, type DraftContact, type DraftItem, type DraftLine, type Issue } from './conversion'
+import { accountStub, controlLine, draftIssues, kindLabels, matchCurrent, methodLabels, missingCodes, rupiah, stockLines, stockMethodLabels, stockValue, sum, type AssetMethod, type Draft, type DraftAsset, type DraftContact, type DraftItem, type DraftLine, type DraftStock, type Issue, type StockMethod } from './conversion'
 
-type Tab = 'summary' | 'accounts' | 'opening' | 'items'
+type Tab = Issue['section'] | 'summary'
 export type MaterialChoice = { title: string; addName: boolean; withReport: boolean }
 const debitKinds = new Set(['asset', 'cost_of_sales', 'expense', 'other_expense'])
 const emptyLine = (): DraftLine => ({ account_code: '', debit: '0', credit: '0' })
@@ -30,13 +30,23 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
   const cases = draft.items.filter(i => i.kind === 'case').length
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch })
   const setItem = (i: number, patch: Partial<DraftItem>) => set({ items: draft.items.map((x, n) => n === i ? { ...x, ...patch } : x) })
-  const accountIssues = count('accounts') + count('opening')
+  const accountIssues = count('accounts') + count('opening') + count('contacts') + count('stock') + count('assets')
   const unmatched = draft.accounts.filter(a => !map.has(a.code)).length
 
   const tabs: [Tab, string, number][] = [
     ['summary', 'Ringkasan', 0], ['accounts', `Daftar akun (${draft.accounts.length})`, count('accounts')],
-    ['opening', 'Saldo awal', count('opening')], ['items', `Soal (${draft.items.length})`, count('items')],
+    ['opening', 'Saldo awal', count('opening')],
+    ['contacts', `Piutang & utang (${(draft.contacts ?? []).length})`, count('contacts')],
+    ['stock', `Persediaan awal (${(draft.stock ?? []).length})`, count('stock')],
+    ['assets', `Aset tetap (${(draft.assets ?? []).length})`, count('assets')],
+    ['items', `Soal (${draft.items.length})`, count('items')],
   ]
+  const missing = missingCodes(draft)
+  // Tombol cepat: akun yang dipakai kunci/saldo awal tetapi belum ada di daftar akun ditambahkan, guru tinggal mengisi namanya.
+  const addMissing = missing.length > 0 && <div className="notice">
+    <p>{`Akun ${missing.join(', ')} dipakai di kunci atau saldo awal tetapi belum ada di daftar akun naskah.`}</p>
+    <div className="actions"><button type="button" className="secondary" onClick={() => { set({ accounts: [...draft.accounts, ...missing.map(accountStub)] }); setTab('accounts') }}>
+      <Plus size={16}/>Tambahkan ke daftar akun lalu isi namanya</button></div></div>
 
   const lineTable = (lines: DraftLine[], change: (lines: DraftLine[]) => void, label: string) => {
     const d = sum(lines, 'debit'), c = sum(lines, 'credit')
@@ -113,6 +123,36 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
       <Plus size={14}/>Tambah aset tetap</button></div>
   </div>
 
+  const stock = draft.stock ?? []
+  const setStock = (st: DraftStock, patch: Partial<DraftStock>) => set({ stock: stock.map(x => x === st ? { ...x, ...patch } : x) })
+  const qtyText = (v: string) => v.replace(',', '.').replace(/[^\d.]/g, '').slice(0, 14)
+  const stockTable = () => {
+    const lines = stockLines(draft)
+    const book = lines.reduce((t, l) => t + BigInt(Math.round(Number(l.debit || '0') * 100)) - BigInt(Math.round(Number(l.credit || '0') * 100)), 0n)
+    const total = stock.reduce((t, st) => t + stockValue(st), 0n)
+    return <div className="stack">
+      <p className="muted">{`Barang ini dipasang di Kartu persediaan setiap murid sebagai saldo awal (barang masuk pada tanggal saldo awal).${lines.length ? ` Totalnya harus sama dengan saldo akun persediaan ${lines.map(l => l.account_code).join(', ')} (${rupiah(book)}).` : ''}`}</p>
+      {stock.length > 0 && <div className="convert-scroll"><table className="convert-lines convert-stock">
+        <thead><tr><th>Kode</th><th>Nama barang</th><th>Satuan</th><th>Metode</th><th>Jumlah</th><th>Harga per unit</th><th>Nilai</th><th/></tr></thead>
+        <tbody>{stock.map((st, i) => <tr key={i}>
+          <td><input aria-label={`Kode barang ${i + 1}`} maxLength={20} value={st.code} onChange={e => setStock(st, { code: e.target.value.replace(/\s/g, '') })}/></td>
+          <td><input aria-label={`Nama barang ${i + 1}`} maxLength={120} value={st.name} onChange={e => setStock(st, { name: e.target.value })}/></td>
+          <td><input aria-label={`Satuan barang ${i + 1}`} maxLength={20} value={st.unit} onChange={e => setStock(st, { unit: e.target.value })}/></td>
+          <td><select aria-label={`Metode barang ${i + 1}`} value={st.method} onChange={e => setStock(st, { method: e.target.value as StockMethod })}>
+            {Object.entries(stockMethodLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+          <td><input aria-label={`Jumlah barang ${i + 1}`} inputMode="decimal" value={st.qty === '0' ? '' : st.qty} onChange={e => setStock(st, { qty: qtyText(e.target.value) || '0' })}/></td>
+          <td><AmountInput aria-label={`Harga per unit barang ${i + 1}`} value={st.unit_cost === '0' ? '' : st.unit_cost} onChange={v => setStock(st, { unit_cost: v || '0' })}/></td>
+          <td>{rupiah(stockValue(st))}</td>
+          <td><button type="button" className="icon-button" aria-label={`Hapus barang ${i + 1}`} onClick={() => set({ stock: stock.filter(x => x !== st) })}><X size={14}/></button></td>
+        </tr>)}</tbody>
+        <tfoot><tr className={!lines.length || total === book ? 'ok' : 'bad'}><td/><td>Total</td><td/><td/><td/><td/><td>{rupiah(total)}</td><td/></tr></tfoot>
+      </table></div>}
+      {!stock.length && <p className="muted">Naskah ini tidak memuat kartu atau daftar persediaan awal. Tambahkan bila perlu.</p>}
+      <div className="actions"><button type="button" className="link-button" onClick={() => set({ stock: [...stock, { code: 'BRG-' + String(stock.length + 1).padStart(2, '0'), name: '', unit: 'unit', method: 'fifo', qty: '0', unit_cost: '0' }] })}>
+        <Plus size={14}/>Tambah barang</button></div>
+    </div>
+  }
+
   const issueList = (section?: Issue['section']) => {
     const shown = section ? issues.filter(i => i.section === section) : issues
     if (!shown.length) return null
@@ -124,7 +164,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
   return <div className="convert-review stack">
     <div className="convert-head">
       <div><strong>Periksa hasil konversi ke format KAS</strong>
-        <p className="muted">{`${draft.company || 'Perusahaan tanpa nama'} · ${draft.accounts.length} akun · saldo awal ${draft.opening ? draft.opening.lines.length + ' baris' : 'tidak ada'}${contacts.length ? ` · ${contacts.length} pelanggan/pemasok` : ''}${assets.length ? ` · ${assets.length} aset tetap` : ''} · ${cases} soal jurnal, ${draft.items.length - cases} soal lain`}</p></div>
+        <p className="muted">{`${draft.company || 'Perusahaan tanpa nama'} · ${draft.accounts.length} akun · saldo awal ${draft.opening ? draft.opening.lines.length + ' baris' : 'tidak ada'}${contacts.length ? ` · ${contacts.length} pelanggan/pemasok` : ''}${stock.length ? ` · ${stock.length} barang persediaan` : ''}${assets.length ? ` · ${assets.length} aset tetap` : ''} · ${cases} soal jurnal, ${draft.items.length - cases} soal lain`}</p></div>
       <button type="button" className="icon-button" aria-label="Tutup tanpa memasukkan soal" disabled={busy} onClick={onCancel}><X size={16}/></button>
     </div>
     <p className={issues.length ? 'convert-status warn' : 'convert-status ok'}>
@@ -164,6 +204,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
     </div>}
 
     {tab === 'opening' && <div className="stack">
+      {addMissing}
       {issueList('opening')}
       {draft.opening ? <>
         <div className="fields">
@@ -172,17 +213,32 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
         </div>
         <p className="muted">Saldo awal ini menjadi jurnal pembuka di perusahaan latihan setiap murid bila Bapak/Ibu membuat materi baru dari naskah.</p>
         <div className="convert-scroll">{lineTable(draft.opening.lines, lines => set({ opening: { ...draft.opening!, lines } }), 'Saldo awal')}</div>
-        <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: null, contacts: [], assets: [] })}><Trash2 size={16}/>Tanpa saldo awal</button></div>
-        {contactTable('customer')}
-        {contactTable('supplier')}
-        {assetTable()}
+        <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: null, contacts: [], assets: [], stock: [] })}><Trash2 size={16}/>Tanpa saldo awal</button></div>
+        <p className="muted">Rincian piutang/utang per nama, persediaan awal, dan aset tetap ada di tab masing-masing.</p>
       </> : <>
         <p className="muted">Naskah ini tidak punya neraca saldo yang terbaca. Murid mulai dari saldo nol.</p>
         <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: { date: `${year}-01-01`, label: 'Neraca saldo awal', lines: [emptyLine(), emptyLine()] } })}><Plus size={16}/>Isi saldo awal</button></div>
       </>}
     </div>}
 
+    {tab === 'contacts' && <div className="stack">
+      {issueList('contacts')}
+      {contactTable('customer')}
+      {contactTable('supplier')}
+    </div>}
+
+    {tab === 'stock' && <div className="stack">
+      {issueList('stock')}
+      {stockTable()}
+    </div>}
+
+    {tab === 'assets' && <div className="stack">
+      {issueList('assets')}
+      {assetTable()}
+    </div>}
+
     {tab === 'items' && <div className="stack">
+      {addMissing}
       {issueList('items')}
       {draft.items.map((item, i) => <div key={i} className={issues.some(x => x.section === 'items' && x.index === i) ? 'convert-item bad' : 'convert-item'}>
         <div className="convert-item-head"><strong>{`Soal ${i + 1}`}</strong><span className="muted">{typeLabels[item.kind]}</span>
@@ -214,7 +270,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
       </div>
       {draft.accounts.length > 0 && <div className="doc-choice stack">
         <strong>Buat materi baru dari naskah (disarankan untuk UKK)</strong>
-        <p className="muted">{`Setiap murid mendapat perusahaan latihan dengan ${draft.accounts.length} akun${draft.opening ? ', saldo awal' : ''}${contacts.length ? ', pelanggan/pemasok' : ''}${assets.length ? ', aset tetap' : ''}. Tugas ini memakai materi tersebut.`}</p>
+        <p className="muted">{`Setiap murid mendapat perusahaan latihan dengan ${draft.accounts.length} akun${draft.opening ? ', saldo awal' : ''}${contacts.length ? ', pelanggan/pemasok' : ''}${stock.length ? ', persediaan awal' : ''}${assets.length ? ', aset tetap' : ''}. Tugas ini memakai materi tersebut.`}</p>
         <div className="fields"><Field label="Nama materi"><input maxLength={80} value={title} onChange={e => setTitle(e.target.value)}/></Field></div>
         <label className="choice"><input type="checkbox" checked={addName} onChange={e => setAddName(e.target.checked)}/>Tambahkan nama murid di belakang nama perusahaan</label>
         {draft.opening && <label className="choice"><input type="checkbox" checked={withReport} onChange={e => setWithReport(e.target.checked)}/>Tambah soal laporan keuangan (laba rugi, perubahan modal, neraca)</label>}

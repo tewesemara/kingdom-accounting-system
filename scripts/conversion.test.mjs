@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanAssets, cleanContacts, draftIssues, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
+import { accountStub, cleanAssets, cleanContacts, cleanStock, draftIssues, missingCodes, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
 import { checkItems } from '../src/questionImport.ts'
 
 const sample = () => ({
@@ -44,7 +44,7 @@ test('masalah draf terdeteksi: kode ganda, saldo awal tidak seimbang, kunci tida
 test('templat Excel KAS: draf → lembar → draf sama persis', () => {
   const d = sample()
   const sheets = draftToSheets(d, 2026)
-  assert.deepEqual(sheets.map(s => s.name), ['Naskah KAS', 'Daftar akun', 'Saldo awal', 'Pelanggan pemasok', 'Aset tetap', 'Soal'])
+  assert.deepEqual(sheets.map(s => s.name), ['Naskah KAS', 'Daftar akun', 'Saldo awal', 'Pelanggan pemasok', 'Aset tetap', 'Persediaan awal', 'Soal'])
   const asText = Object.fromEntries(sheets.map(s => [s.name, [s.header, ...s.rows].map(r => r.map(c => c == null ? '' : String(c)))]))
   const back = sheetsToDraft(asText, 2020)
   assert.equal(back.year, 2026)
@@ -118,4 +118,30 @@ test('templat Excel membawa pelanggan, pemasok, dan aset tetap', () => {
   const back = sheetsToDraft(asText, 2026).draft
   assert.deepEqual(back.contacts, d.contacts)
   assert.deepEqual(back.assets, d.assets)
+})
+
+test('persediaan awal dibersihkan, dicek terhadap akun persediaan, dan ikut templat Excel', () => {
+  const d = sample()
+  d.accounts.push({ code: '1-1700', name: 'Persediaan Barang Dagang', kind: 'asset', normal: 'debit' })
+  d.opening.lines = [{ account_code: '1-1110', debit: '4000000', credit: '0' }, { account_code: '1-1700', debit: '1000000', credit: '0' },
+    { account_code: '3-1000', debit: '0', credit: '5000000' }]
+  d.stock = cleanStock([{ name: 'Buku tulis', unit: 'pak', method: 'rata-rata', qty: 100, unit_cost: 6000 }, { code: 'X 1', name: 'Pulpen', qty: '20', unit_cost: '20.000' }, { name: '' }])
+  assert.deepEqual(d.stock, [{ code: 'BRG-01', name: 'Buku tulis', unit: 'pak', method: 'average', qty: '100', unit_cost: '6000' },
+    { code: 'X1', name: 'Pulpen', unit: 'unit', method: 'fifo', qty: '20', unit_cost: '20000' }])
+  assert.deepEqual(draftIssues(d, 2026), [])
+  d.stock[1].qty = '10'
+  assert.ok(draftIssues(d, 2026).some(i => i.section === 'stock' && i.text.includes('belum sama')))
+  const sheets = draftToSheets(d, 2026)
+  const asText = Object.fromEntries(sheets.map(s => [s.name, [s.header, ...s.rows].map(r => r.map(c => c == null ? '' : String(c)))]))
+  assert.deepEqual(sheetsToDraft(asText, 2026).draft.stock, d.stock)
+})
+
+test('akun yang dipakai kunci tetapi tidak ada di daftar akun bisa ditambahkan cepat', () => {
+  const d = sample()
+  d.items[0].lines.push({ account_code: '6-1000', debit: '1', credit: '0' }, { account_code: '2-1110', debit: '0', credit: '1' })
+  assert.deepEqual(missingCodes(d), ['2-1110', '6-1000'])
+  assert.deepEqual(accountStub('6-1000'), { code: '6-1000', name: '', kind: 'expense', normal: 'debit' })
+  assert.deepEqual(accountStub('2-1110'), { code: '2-1110', name: '', kind: 'liability', normal: 'credit' })
+  d.accounts.push(...missingCodes(d).map(accountStub))
+  assert.deepEqual(missingCodes(d), [])
 })

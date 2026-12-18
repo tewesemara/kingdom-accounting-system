@@ -147,3 +147,22 @@ test('a material can carry customers, suppliers and fixed assets; a January 1 ba
   await db.query("select kas_opening_save($1,'2026-01-01','Saldo awal',$2)", [company, JSON.stringify([
     { account_code: '1-2100', debit: '1000', credit: '0' }, { account_code: cap, debit: '0', credit: '1000' }])])
 })
+
+test('a material can carry opening stock; every student gets the stock cards with the opening quantity', async () => {
+  await acting(guru)
+  const acc = [...accounts, { code: '1-1700', name: 'Persediaan Barang Dagang', kind: 'asset', normal: 'debit' }]
+  const open = { date: '2026-01-01', label: 'Neraca saldo awal', lines: [line('1-1700', '500'), line('3-1100', '0', '500')] }
+  const stock = [{ code: 'BRG-01', name: 'Buku tulis', unit: 'pak', method: 'fifo', qty: '10', unit_cost: '30' },
+    { code: 'BRG-02', name: 'Pulpen', unit: 'dus', method: 'average', qty: '4', unit_cost: '50' }]
+  const call = s => db.query('select kas_material_from_document($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) id',
+    [classroom, 'Dagang dengan persediaan', 'trading', 2026, 'UD Stok', true, JSON.stringify(acc), JSON.stringify(open), null, null, JSON.stringify(s)])
+  await assert.rejects(call([{ ...stock[0], qty: '0' }]), /invalid_stock/)
+  await assert.rejects(call([stock[0], { ...stock[1], code: 'brg-01' }]), /invalid_stock/)
+  const material = (await call(stock)).rows[0].id
+  await acting(rina)
+  const company = await scalar('select id from companies where practice_material=$1', [material])
+  assert.deepEqual(await rows(`select i.code, i.method, m.move_date::text, m.kind, m.qty::text, m.unit_cost::text, m.memo from inventory_items i
+    join inventory_moves m on m.item_id = i.id and m.company_id = i.company_id where i.company_id=$1 order by i.code`, [company]), [
+    { code: 'BRG-01', method: 'fifo', move_date: '2026-01-01', kind: 'in', qty: '10.00', unit_cost: '30.00', memo: 'Saldo awal' },
+    { code: 'BRG-02', method: 'average', move_date: '2026-01-01', kind: 'in', qty: '4.00', unit_cost: '50.00', memo: 'Saldo awal' }])
+})

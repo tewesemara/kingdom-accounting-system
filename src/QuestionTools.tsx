@@ -98,6 +98,7 @@ const materialErrors: Record<string, [string, string]> = {
   invalid_accounts: ['Daftar akun naskah tidak bisa dipakai.', 'The chart of accounts could not be used.'],
   invalid_contacts: ['Daftar pelanggan/pemasok tidak bisa dipakai (kode ganda atau tidak cocok dengan akun piutang/utang).', 'The customer/supplier list could not be used.'],
   invalid_assets: ['Daftar aset tetap tidak bisa dipakai (periksa tanggal, harga, umur, dan akunnya).', 'The fixed asset list could not be used.'],
+  invalid_stock: ['Persediaan awal tidak bisa dipakai (periksa kode, jumlah, dan harga per unit).', 'The opening stock list could not be used.'],
   not_allowed: ['Hanya guru kelas ini yang bisa menambah materi.', 'Only this class teacher can add materials.'],
 }
 
@@ -176,10 +177,10 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     }
     if (label) setBusy(label)
     const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string; company_name?: string
-      doc_accounts?: unknown[]; opening?: unknown; account_map?: unknown[]; contacts?: unknown[]; assets?: unknown[] } | null
+      doc_accounts?: unknown[]; opening?: unknown; account_map?: unknown[]; contacts?: unknown[]; assets?: unknown[]; stock?: unknown[] } | null
     if (reply?.items) return { items: reply.items, companyType: reply.company_type ?? '', companyName: reply.company_name ?? '',
       docAccounts: reply.doc_accounts ?? [], opening: reply.opening ?? null, accountMap: reply.account_map ?? [],
-      contacts: reply.contacts ?? [], assets: reply.assets ?? [], meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
+      contacts: reply.contacts ?? [], assets: reply.assets ?? [], stock: reply.stock ?? [], meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
     throw new Error(code === 'busy' ? t('Batas pemakaian AI gratis tercapai (10 kali per jam, 30 kali per hari per guru). Coba lagi nanti.', 'Free AI limit reached (10 per hour, 30 per day per teacher). Try again later.')
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
@@ -206,9 +207,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     // Daftar akun perusahaan tujuan dipakai sebagai daftar akun materi baru; guru memeriksa saldo awal di tabel konversi.
     const list = cleanDocAccounts(postable.map(a => ({ code: a.code, name: a.name, kind: a.kind, normal: a.normal_balance })))
     const draft = draftFromExtract({ items: result.items, companyType: company, companyName: '', title: result.meta.title, instructions: result.meta.instructions,
-      accounts: list, opening: cleanOpening(result.opening, list, year), contacts: result.contacts, assets: result.assets }, year)
+      accounts: list, opening: cleanOpening(result.opening, list, year), contacts: result.contacts, assets: result.assets, stock: result.stock }, year)
     if (!draft.items.length) throw new Error(t('Tidak ada soal yang terbuat. Coba lagi.', 'No questions were generated. Try again.'))
-    setReview({ draft, notes: [draft.opening ? t('Saldo awal, pelanggan/pemasok, dan aset tetap buatan AI ada di tab Saldo awal. Periksa dulu, lalu pilih "Buat materi dan masukkan soal" agar terpasang di buku setiap murid.',
+    setReview({ draft, notes: [draft.opening ? t('Saldo awal buatan AI ada di tab Saldo awal, Piutang & utang, Persediaan awal, dan Aset tetap. Periksa dulu, lalu pilih "Buat materi dan masukkan soal" agar terpasang di buku setiap murid.',
       'Check the AI-made opening balance, then create a material.') : t('AI tidak menyusun neraca saldo awal. Coba lagi atau isi saldo awal sendiri di tab Saldo awal.', 'The AI did not produce an opening balance.')],
       meta: result.meta, aiMap: new Map() })
   })
@@ -249,7 +250,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   async function extractParts(parts: ({ text: string } | { pages: [number, number] })[], scanned: boolean, total = 0, file?: File) {
     const collected: unknown[] = [], notes: string[] = [], mapping: unknown[] = []
     let meta: AssignmentMeta | undefined, companyType = '', companyName = '', context = '', docAccounts: unknown[] = [], opening: unknown = null
-    const contacts: unknown[] = [], assets: unknown[] = []
+    const contacts: unknown[] = [], assets: unknown[] = [], stock: unknown[] = []
     for (let n = 0; n < parts.length; n++) {
       const part = parts[n]
       if (parts.length > 1) setBusy('pages' in part
@@ -270,6 +271,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         if (!opening && result.opening) opening = result.opening
         if (!contacts.length) contacts.push(...result.contacts)
         if (!assets.length) assets.push(...result.assets)
+        if (!stock.length) stock.push(...result.stock)
         if (!companyName) companyName = result.companyName
         if (n === 0) {
           meta = result.meta; companyType = result.companyType
@@ -291,7 +293,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     const accountsFound = list.length >= 5 ? list : []
     const draft = draftFromExtract({ items: collected, companyType, companyName, title: meta?.title ?? '', instructions: meta?.instructions ?? '',
       accounts: accountsFound, opening: accountsFound.length ? cleanOpening(opening, accountsFound, year) : null,
-      contacts: accountsFound.length ? contacts : [], assets: accountsFound.length ? assets : [] }, year)
+      contacts: accountsFound.length ? contacts : [], assets: accountsFound.length ? assets : [], stock: accountsFound.length ? stock : [] }, year)
     if (!draft.items.length) throw new Error(t('Tidak ada soal yang terbaca. Periksa berkas atau coba lagi.', 'No questions found. Check the file or try again.'))
     setReview({ draft, notes: note ? [note, ...notes] : notes, meta, aiMap: cleanAccountMap(mapping, codes) })
   }
@@ -307,7 +309,8 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       classroom, material_title: choice.title.slice(0, 80), account_template: draft.template,
       fiscal_year: year, company_name: draft.company.trim(), add_student_name: choice.addName, accounts: draft.accounts, opening,
       contacts: draft.contacts?.length ? draft.contacts : null,
-      assets: draft.assets?.length ? draft.assets.map(a => ({ ...a, life_years: Number(a.life_years) })) : null })
+      assets: draft.assets?.length ? draft.assets.map(a => ({ ...a, life_years: Number(a.life_years) })) : null,
+      stock: draft.stock?.length ? draft.stock : null })
     if (failure) {
       const known = Object.keys(materialErrors).find(k => failure.message.includes(k))
       throw new Error(known ? t(...materialErrors[known]) : failure.message)
@@ -487,7 +490,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       <label className="choice"><input type="checkbox" checked={fillAll} onChange={e => setFillAll(e.target.checked)}/>
         {t('Isi juga judul tugas dan petunjuk pengerjaan untuk siswa (menimpa isian yang ada)', 'Also fill in the title and student instructions (replaces current text)')}</label>
       {accounting && !material && <label className="choice"><input type="checkbox" checked={withOpening} disabled={!postable.length} onChange={e => setWithOpening(e.target.checked)}/>
-        {t('Dengan saldo awal: AI juga menyusun neraca saldo awal 1 Januari, daftar piutang per pelanggan, utang per pemasok, dan aset tetap. Semuanya dipasang di buku setiap murid lewat materi baru.',
+        {t('Dengan saldo awal: AI juga menyusun neraca saldo awal 1 Januari, daftar piutang per pelanggan, utang per pemasok, persediaan awal, dan aset tetap. Semuanya dipasang di buku setiap murid lewat materi baru.',
           'With opening balances: the AI also builds the opening trial balance, customers, suppliers and fixed assets, installed in every student’s book as a new material.')}</label>}
       {accounting && !postable.length && <p className="muted">{t('Daftar akun perusahaan tujuan belum tersedia, jadi kode akun buatan AI perlu diperiksa manual.', 'No target chart of accounts yet; check account codes manually.')}</p>}
       <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void generate()}><Sparkles size={16}/>{busy || (material ? t('Buat soal dari materi', 'Generate from material') : t('Buat soal', 'Generate'))}</button>
