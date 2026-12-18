@@ -487,14 +487,14 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       <label className="choice"><input type="checkbox" checked={fillAll} onChange={e => setFillAll(e.target.checked)}/>
         {t('Isi juga judul tugas dan petunjuk pengerjaan untuk siswa (menimpa isian yang ada)', 'Also fill in the title and student instructions (replaces current text)')}</label>
       {accounting && !material && <label className="choice"><input type="checkbox" checked={withOpening} disabled={!postable.length} onChange={e => setWithOpening(e.target.checked)}/>
-        {t('Dengan saldo awal (seperti MYOB): AI juga menyusun neraca saldo awal 1 Januari, daftar piutang per pelanggan, utang per pemasok, dan aset tetap. Semuanya dipasang di buku setiap murid lewat materi baru.',
+        {t('Dengan saldo awal: AI juga menyusun neraca saldo awal 1 Januari, daftar piutang per pelanggan, utang per pemasok, dan aset tetap. Semuanya dipasang di buku setiap murid lewat materi baru.',
           'With opening balances: the AI also builds the opening trial balance, customers, suppliers and fixed assets, installed in every student’s book as a new material.')}</label>}
       {accounting && !postable.length && <p className="muted">{t('Daftar akun perusahaan tujuan belum tersedia, jadi kode akun buatan AI perlu diperiksa manual.', 'No target chart of accounts yet; check account codes manually.')}</p>}
       <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void generate()}><Sparkles size={16}/>{busy || (material ? t('Buat soal dari materi', 'Generate from material') : t('Buat soal', 'Generate'))}</button>
         <span className="muted">{t('Memakai Gemini gratis. Soal dan kunci tetap wajib diperiksa guru sebelum diterbitkan.', 'Uses free Gemini. Always review questions and keys before publishing.')}</span></div>
     </div>}
     {open === 'file' && <div className="stack">
-      <p className="muted">{t('Foto soal (JPG/PNG), PDF, dan Word (.docx) dibaca dengan AI. PDF dibaca seluruhnya; PDF hasil scan dibaca 10 halaman per kali. Naskah akuntansi (mis. soal UKK untuk MYOB) diterjemahkan dulu ke format KAS dan ditampilkan untuk diperiksa; hasilnya bisa disimpan sebagai templat Excel KAS. Excel (.xlsx) atau CSV dibaca langsung tanpa AI bila memakai template.',
+      <p className="muted">{t('Foto soal (JPG/PNG), PDF, dan Word (.docx) dibaca dengan AI. PDF dibaca seluruhnya; PDF hasil scan dibaca 10 halaman per kali. Naskah akuntansi (mis. soal UKK) diterjemahkan dulu ke format KAS dan ditampilkan untuk diperiksa; hasilnya bisa disimpan sebagai templat Excel KAS. Excel (.xlsx) atau CSV dibaca langsung tanpa AI bila memakai template.',
         'Photos, PDF and Word files are read with AI (whole PDF; scanned pages 10 at a time). Excel/CSV in the template format is read directly without AI.')}</p>
       <div className="actions">
         <button type="button" className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}><Upload size={16}/>{busy || t('Pilih berkas', 'Choose file')}</button>
@@ -502,7 +502,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         <input ref={fileInput} type="file" hidden accept=".xlsx,.csv,.docx,.pdf,application/pdf,image/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }}/>
       </div>
       {accounting && <div className="nota-import stack">
-        <strong>{t('Foto nota / bukti transaksi (gaya MYOB)', 'Receipt / source document photos (MYOB style)')}</strong>
+        <strong>{t('Foto nota / bukti transaksi', 'Receipt / source document photos')}</strong>
         <p className="muted">{t('Pilih foto nota atau PDF hasil scan (satu halaman boleh berisi beberapa nota; KAS memisahkannya per nota). AI memisahkan setiap nota (dari batas kertas, nomor, dan tanggalnya), membuat satu soal jurnal per nota beserta kuncinya, dan potongan gambar nota tampil di soal murid. Diproses 10 halaman/foto per kali agar mudah diperiksa.',
           'Collect receipts with the phone camera, photos, or a scanned PDF (one receipt per page). The AI writes one journal question per receipt, 10 at a time, and the photo is shown in the question.')}</p>
         <div className="actions">

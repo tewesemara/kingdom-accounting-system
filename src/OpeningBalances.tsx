@@ -123,8 +123,8 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
   const controlAccounts = (kind: 'customer' | 'supplier') => balanceAccounts.filter(a => controlKind(a.code) === kind)
 
   return <section className="panel stack opening-page">
-    <p className="muted">{t('Isi saldo awal seperti di MYOB: saldo setiap akun neraca, rincian piutang per pelanggan dan utang per pemasok. Saat disimpan, KAS membuat satu jurnal saldo awal bertanggal 1 Januari. Saldo awal bisa diubah lagi kapan saja selama periode Januari belum dikunci.',
-      'Enter opening balances as in MYOB. Saving creates one opening journal dated January 1, which you can change while January is unlocked.')}</p>
+    <p className="muted">{t('Isi saldo awal: saldo setiap akun neraca, rincian piutang per pelanggan dan utang per pemasok. Saat disimpan, KAS membuat satu jurnal saldo awal bertanggal 1 Januari. Saldo awal bisa diubah lagi kapan saja selama periode Januari belum dikunci.',
+      'Enter opening balances. Saving creates one opening journal dated January 1, which you can change while January is unlocked.')}</p>
     <div className="opening-head">
       <label className="field">{t('Tanggal saldo awal', 'Opening date')}
         <select value={year} disabled={!editable} onChange={e => { setYear(Number(e.target.value)); setDirty(true) }}>
