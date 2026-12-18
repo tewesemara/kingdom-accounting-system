@@ -95,8 +95,8 @@ export const faq: FaqItem[] = [
     a: 'Buka Kas dan bank, Rekonsiliasi bank. Bentuknya skontro: kiri saldo menurut rekening koran, kanan saldo menurut buku (1-1200 Bank, diambil otomatis dari jurnal).\n- Sisi bank: setoran dalam perjalanan, cek yang masih beredar, kesalahan bank.\n- Sisi buku: nota kredit, jasa giro, biaya administrasi bank, cek kosong.\n\nBila sudah seimbang, posting jurnal penyesuaian. Hanya penyesuaian sisi buku yang dijurnal.' },
 
   // ---------- Aset dan utang ----------
-  { cat: 'Aset dan utang', q: 'Bagaimana menghitung dan memposting penyusutan aset tetap?', tags: 'penyusutan aset tetap garis lurus saldo menurun jumlah angka tahun',
-    a: 'Buka Kas dan bank, Aset tetap, lalu tambahkan aset: harga perolehan, nilai sisa, umur, dan metode (garis lurus, saldo menurun ganda, atau jumlah angka tahun). KAS membuat jadwal penyusutan; tahun pertama dihitung sejak bulan perolehan.\n\nKlik Posting penyusutan pada tahun yang diinginkan untuk membuat jurnal Beban Penyusutan (D) / Akumulasi Penyusutan (K).' },
+  { cat: 'Aset dan utang', q: 'Bagaimana menghitung dan memposting penyusutan aset tetap?', tags: 'penyusutan aset tetap garis lurus saldo menurun jumlah angka tahun otomatis akumulasi awal aset lama saldo awal',
+    a: 'Buka Kas dan bank, Aset tetap, lalu tambahkan aset: harga perolehan, nilai sisa, umur, dan metode (garis lurus, saldo menurun ganda, atau jumlah angka tahun). KAS membuat jadwal penyusutan; tahun pertama dihitung sejak bulan perolehan.\n\nKlik Posting penyusutan pada tahun yang diinginkan untuk membuat jurnal Beban Penyusutan (D) / Akumulasi Penyusutan (K).\n\nUntuk aset lama yang ada di jurnal saldo awal, klik Daftarkan pada bagian "Aset baru dari jurnal" lalu isi tanggal beli sebenarnya: akumulasi penyusutannya diambil dari saldo awal akun akumulasi. Bisa juga diisi sendiri lewat "Sudah disusutkan sampai tahun". Sisa nilai dibagi ke tahun-tahun berikutnya.' },
   { cat: 'Aset dan utang', q: 'Apa isi menu Utang jangka panjang?', tags: 'utang bank obligasi angsuran bunga anuitas',
     a: 'Kalkulator tabel angsuran pinjaman bank (anuitas, bunga menurun, atau flat) dan amortisasi obligasi (diskonto atau premium, bunga efektif). Jurnalnya dicatat murid sendiri di menu Jurnal, misalnya angsuran: Utang Bank (D) pokok, Beban Bunga (D) bunga, Kas/Bank (K).' },
 
@@ -178,7 +178,7 @@ export const faq: FaqItem[] = [
   { cat: 'Aset dan utang', q: 'Bagaimana rumus metode penyusutan?', tags: 'rumus penyusutan garis lurus saldo menurun jumlah angka tahun',
     a: '- Garis lurus: (harga perolehan - nilai sisa) / umur ekonomis per tahun.\n- Saldo menurun ganda: nilai buku awal tahun x (2 / umur).\n- Jumlah angka tahun: (harga perolehan - nilai sisa) x sisa umur / jumlah angka tahun.\n\nDi KAS, tahun pertama dihitung sejak bulan perolehan, jadi aset yang dibeli bulan April hanya disusutkan 9 bulan di tahun pertama.' },
   { cat: 'Aset dan utang', q: 'Bagaimana mencatat pembelian aset tetap?', tags: 'beli aset tetap peralatan kendaraan',
-    a: 'Catat di Jurnal: Peralatan 1-2100 atau Kendaraan 1-2200 (D) / Kas, Bank, atau Utang (K). Lalu daftarkan asetnya di Kas dan bank, Aset tetap agar jadwal penyusutan terbentuk.' },
+    a: 'Catat di Jurnal: Peralatan 1-2100 atau Kendaraan 1-2200 (D) / Kas, Bank, atau Utang (K). Setelah jurnal diposting, aset itu muncul di Kas dan bank, Aset tetap pada bagian "Aset baru dari jurnal". Klik Daftarkan: tanggal, harga, dan akun sudah terisi, tinggal isi umur, nilai sisa, dan metode agar jadwal penyusutan terbentuk. Klik Abaikan untuk aset yang tidak disusutkan, misalnya tanah.' },
 
   // ---------- Tambahan: manufaktur ----------
   { cat: 'Manufaktur', q: 'Bagaimana menghitung tarif BOP?', tags: 'tarif bop dianggarkan btkl jam kerja selisih',
