@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileDown, Plus, Trash2, X } from 'lucide-react'
 import { AmountInput } from './AmountInput'
 import { Field } from './ui'
-import { accountStub, controlLine, draftIssues, kindLabels, matchCurrent, methodLabels, missingCodes, rupiah, stockLines, stockMethodLabels, stockValue, sum, type AssetMethod, type Draft, type DraftAsset, type DraftContact, type DraftItem, type DraftLine, type DraftStock, type Issue, type StockMethod } from './conversion'
+import { accountStub, controlLine, draftIssues, editOpeningLines, kindLabels, matchCurrent, methodLabels, missingCodes, rupiah, stockLines, stockMethodLabels, stockValue, sum, type AssetMethod, type Draft, type DraftAsset, type DraftContact, type DraftItem, type DraftLine, type DraftStock, type Issue, type StockMethod } from './conversion'
 
 type Tab = Issue['section'] | 'summary'
 export type MaterialChoice = { title: string; addName: boolean; withReport: boolean }
@@ -212,7 +212,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
           <Field label="Keterangan"><input maxLength={120} value={draft.opening.label} onChange={e => set({ opening: { ...draft.opening!, label: e.target.value } })}/></Field>
         </div>
         <p className="muted">Saldo awal ini menjadi jurnal pembuka di perusahaan latihan setiap murid bila Bapak/Ibu membuat materi baru dari naskah.</p>
-        <div className="convert-scroll">{lineTable(draft.opening.lines, lines => set({ opening: { ...draft.opening!, lines } }), 'Saldo awal')}</div>
+        <div className="convert-scroll">{lineTable(draft.opening.lines, lines => set({ opening: editOpeningLines(draft.opening!, lines) }), 'Saldo awal')}</div>
         <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: null, contacts: [], assets: [], stock: [] })}><Trash2 size={16}/>Tanpa saldo awal</button></div>
         <p className="muted">Rincian piutang/utang per nama, persediaan awal, dan aset tetap ada di tab masing-masing.</p>
       </> : <>

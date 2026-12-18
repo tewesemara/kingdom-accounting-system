@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { accountStub, kasControlCodes, cleanAssets, cleanContacts, cleanStock, draftIssues, missingCodes, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
+import { accountStub, editOpeningLines, kasControlCodes, cleanAssets, cleanContacts, cleanStock, draftIssues, missingCodes, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
 import { checkItems } from '../src/questionImport.ts'
 
 const sample = () => ({
@@ -155,6 +155,15 @@ test('total neraca saldo di naskah dibandingkan dengan baris yang terbaca', () =
   assert.equal(texts.length, 1)
   assert.match(texts[0], /Total di naskah: debit Rp7\.000\.000, kredit Rp7\.000\.000\. Jumlah baris yang terbaca: debit Rp5\.000\.000, kredit Rp5\.000\.000/)
   assert.match(texts[0], /baris Total di naskah yang salah/)
+})
+
+test('setelah guru mengubah saldo awal sampai seimbang, catatan total naskah hilang', () => {
+  const d = sample()
+  d.opening.printed = { debit: 825000000, credit: 825000000 }
+  d.opening.lines = [{ account_code: '1-1110', debit: '779500000', credit: '0' }, { account_code: '3-1000', debit: '0', credit: '805000000' }]
+  assert.equal(draftIssues(d, 2026).filter(i => i.section === 'opening').length, 2)
+  d.opening = editOpeningLines(d.opening, [d.opening.lines[0], { account_code: '3-1000', debit: '0', credit: '779500000' }])
+  assert.deepEqual(draftIssues(d, 2026).filter(i => i.section === 'opening'), [])
 })
 
 test('piutang/utang usaha naskah dipindah ke kode 1-13xx / 2-11xx, akun yang tertukar ikut diganti', () => {

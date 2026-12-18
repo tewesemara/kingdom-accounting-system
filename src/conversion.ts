@@ -161,6 +161,14 @@ export function stockLines(draft: Draft): DocLine[] {
   return (draft.opening?.lines ?? []).filter(l => /persediaan/i.test(names.get(l.account_code) ?? ''))
 }
 
+// Guru mengubah baris saldo awal di tabel periksa: angka Total yang tercetak di naskah tidak dipakai lagi sebagai pembanding,
+// karena guru sudah mencocokkan sendiri (bisa jadi Total di naskahnya yang salah). Yang tetap dicek: debit sama dengan kredit.
+export function editOpeningLines(opening: NonNullable<Draft['opening']>, lines: DocLine[]): NonNullable<Draft['opening']> {
+  const { printed: _printed, ...rest } = opening
+  void _printed
+  return { ...rest, lines }
+}
+
 // Naskah yang memakai kode lain untuk piutang/utang usaha (mis. 1-1200 Piutang Dagang, 1-1300 Persediaan): kodenya ditukar
 // agar piutang usaha berkode 1-13xx dan utang usaha 2-11xx, karena buku pembantu pelanggan/pemasok di KAS mengikuti kode itu.
 // Akun yang semula memakai kode tujuan mendapat kode lama akun piutang/utang. Semua baris (saldo awal, kunci, aset) ikut diganti.
