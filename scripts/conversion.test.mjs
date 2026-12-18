@@ -152,8 +152,9 @@ test('total neraca saldo di naskah dibandingkan dengan baris yang terbaca', () =
   assert.deepEqual(draftIssues(d, 2026), [])
   d.opening.printed = { debit: 7000000, credit: 7000000 }
   const texts = draftIssues(d, 2026).filter(i => i.section === 'opening').map(i => i.text)
-  assert.equal(texts.length, 2)
-  assert.match(texts[0], /Total debit di naskah Rp7\.000\.000, yang terbaca Rp5\.000\.000/)
+  assert.equal(texts.length, 1)
+  assert.match(texts[0], /Total di naskah: debit Rp7\.000\.000, kredit Rp7\.000\.000\. Jumlah baris yang terbaca: debit Rp5\.000\.000, kredit Rp5\.000\.000/)
+  assert.match(texts[0], /baris Total di naskah yang salah/)
 })
 
 test('piutang/utang usaha naskah dipindah ke kode 1-13xx / 2-11xx, akun yang tertukar ikut diganti', () => {

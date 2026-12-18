@@ -255,11 +255,11 @@ export function draftIssues(draft: Draft, year: number, currentCodes: string[] =
       if ((cents(l.debit) === 0n) === (cents(l.credit) === 0n)) issues.push({ section: 'opening', index: i, text: `Baris ${i + 1}: isi debit atau kredit saja.` })
     })
     const d = sum(o.lines, 'debit'), c = sum(o.lines, 'credit')
-    if (d !== c) issues.push({ section: 'opening', text: `Saldo awal belum seimbang: debit ${rupiah(d)}, kredit ${rupiah(c)}, selisih ${rupiah(d > c ? d - c : c - d)}.${o.printed ? ' Jumlahkan juga baris neraca saldo di naskah: bila hasilnya sama dengan angka ini, neraca saldo di naskahnya sendiri yang tidak seimbang dan perlu dibetulkan.' : ''}` })
-    // Total yang tercetak di naskah dibandingkan dengan jumlah baris yang terbaca: beda berarti ada baris terlewat atau angka salah baca.
+    if (d !== c) issues.push({ section: 'opening', text: `Saldo awal belum seimbang: debit ${rupiah(d)}, kredit ${rupiah(c)}, selisih ${rupiah(d > c ? d - c : c - d)}.` })
+    // Total yang tercetak di naskah dibandingkan dengan jumlah baris yang terbaca. Bedanya bisa dari baris yang terlewat/salah baca,
+    // atau dari baris Total di naskah itu sendiri yang salah (naskah tidak seimbang), jadi keduanya disebut.
     const p = o.printed, pd = p ? BigInt(p.debit) * 100n : 0n, pc = p ? BigInt(p.credit) * 100n : 0n
-    if (p && pd && pd !== d) issues.push({ section: 'opening', text: `Total debit di naskah ${rupiah(pd)}, yang terbaca ${rupiah(d)}. Cocokkan setiap baris dengan naskah (ada baris terlewat atau angka salah baca).` })
-    if (p && pc && pc !== c) issues.push({ section: 'opening', text: `Total kredit di naskah ${rupiah(pc)}, yang terbaca ${rupiah(c)}. Cocokkan setiap baris dengan naskah (ada baris terlewat atau angka salah baca).` })
+    if (p && ((pd && pd !== d) || (pc && pc !== c))) issues.push({ section: 'opening', text: `Total di naskah: debit ${rupiah(pd)}, kredit ${rupiah(pc)}. Jumlah baris yang terbaca: debit ${rupiah(d)}, kredit ${rupiah(c)}. Cocokkan setiap baris dengan naskah. Bila ada baris yang terlewat atau angkanya beda, betulkan di tab Saldo awal. Bila semua baris sudah sama, berarti baris Total di naskah yang salah dan neraca saldo naskahnya memang tidak seimbang, jadi betulkan saldo akun yang keliru.` })
   }
   const contactCodes = new Map<string, number>()
   ;(draft.contacts ?? []).forEach((c, i) => {
