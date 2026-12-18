@@ -888,6 +888,12 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
   const trialSpecs = items.filter(i => i.kind === 'report' && i.report && showsTrial(i.report)).map(i => i.report!)
   const sharedTrial = !items.some(i => i.kind === 'report' && i.report?.type === 'trial') && trialSpecs.length > 0
     && trialSpecs.every(spec => trialKeyOf(spec) === trialKeyOf(trialSpecs[0])) ? trialSpecs[0] : null
+  // Latihan mandiri tidak memposting jurnal: jurnal murid yang seimbang di tugas ini ikut menjadi dasar laporan yang terisi otomatis (sama seperti penilaian).
+  const practiceLines = items.filter(i => i.kind === 'case').flatMap(i => {
+    const lines = (answers[String(i.item_no)]?.lines ?? []).filter(l => l.account_code && (Number(l.debit) || Number(l.credit)))
+    const debit = lines.reduce((s, l) => s + (Number(l.debit) || 0), 0), credit = lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
+    return lines.length >= 2 && Math.abs(debit - credit) < 0.005 ? lines : []
+  })
   const ledgerThrough = items.reduce((last, i) => {
     const d = i.report?.source === 'student' ? i.report.to : i.kind === 'case' ? i.tx_date ?? '' : ''
     return d > last ? d : last
@@ -1026,7 +1032,8 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
           company={company} readOnly={!open} answer={answers[no]?.report ?? emptyReport()}
           setAnswer={report => setAnswers(a => ({ ...a, [no]: { report } }))}
           detail={s?.detail && 'possible' in s.detail ? s.detail as ReportDetail : null}
-          canSeeKey={done && (assignment.status === 'closed' || assignment.mode === 'practice')} sharedTrial={Boolean(sharedTrial)}/>}
+          canSeeKey={done && (assignment.status === 'closed' || assignment.mode === 'practice')} sharedTrial={Boolean(sharedTrial)}
+          extra={assignment.mode === 'practice' ? practiceLines : undefined}/>}
         {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
       </fieldset></Fragment>
     })}

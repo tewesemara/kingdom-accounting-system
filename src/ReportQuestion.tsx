@@ -6,6 +6,7 @@ import { supabase, unwrap, type Account } from './data'
 import { cents, formatMoney } from './money'
 import { DataTable, Language, Notice, errorText, useT } from './ui'
 import { AmountInput } from './AmountInput'
+import { basisOf, fillReport, sameAnswer, type Basis } from './reportAuto'
 
 export type ReportType = 'trial' | 'worksheet' | 'income' | 'equity' | 'balance'
 export type KeyLine = { account_code: string; debit: string; credit: string }
@@ -66,6 +67,14 @@ const hints: Record<ReportType, Pair> = {
     'Opening capital = capital account balance in the trial balance. Closing = opening + net income − drawings. A loss is negative.'],
   worksheet: ['Tulis setiap akun yang bersaldo beserta kolom tujuannya. Akun pendapatan dan beban ke kolom Laba rugi, sisanya ke kolom Neraca. Isi jumlah positif.',
     'List every account with a balance and its destination column: revenue and expenses go to the income statement columns, the rest to the balance sheet. Use positive amounts.'],
+}
+const autoHints: Partial<Record<ReportType, Pair>> = {
+  income: ['Pilih akun pendapatan dan beban di kelompok yang benar; jumlahnya terisi otomatis dari neraca saldo dan laba (rugi) bersih dihitung otomatis. Akun yang terlewat membuat labanya salah.',
+    'Pick the revenue and expense accounts in the right groups; amounts fill in from the trial balance and net income is calculated. A missing account makes the result wrong.'],
+  equity: ['Isi modal awal (saldo akun modal di neraca saldo) dan prive. Laba (rugi) bersih dan modal akhir terhitung otomatis.',
+    'Enter opening capital (the capital account balance) and drawings. Net income and closing capital are calculated.'],
+  balance: ['Pilih akun aset di Aktiva dan akun kewajiban di Pasiva; jumlahnya terisi otomatis dari neraca saldo, begitu juga modal akhir dan semua total. Akun yang terlewat membuat neraca tidak seimbang.',
+    'Pick asset accounts under Assets and liabilities under Liabilities; amounts, closing capital and totals fill in automatically. A missing account unbalances the sheet.'],
 }
 const rowStatus: Record<string, [string, string, string]> = {
   ok: ['badge good', '✔ Benar', '✔ Correct'], amount: ['badge danger', '✘ Jumlah salah', '✘ Wrong amount'],
@@ -158,10 +167,39 @@ export function SharedTrialBalance({ spec, company, accounts }: { spec: ReportSp
   </section>
 }
 
-export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, answer, setAnswer, readOnly, detail, canSeeKey, sharedTrial }: {
+// Laporan keuangan (laba rugi, perubahan modal, neraca) yang terisi otomatis: neraca saldo setelah penyesuaian sebagai dasar
+// jumlah setiap akun. extra = jurnal murid di tugas latihan mandiri (tidak diposting, tetapi ikut dihitung seperti di server).
+export const autoReport = (type: ReportType) => type === 'income' || type === 'equity' || type === 'balance'
+function useBasis(spec: ReportSpec | null, company: string | null, accounts: Account[], extra: KeyLine[] | undefined) {
+  const db = supabase!
+  const [basis, setBasis] = useState<Basis | null>(null)
+  const kindOf = (code: string) => { const a = accounts.find(x => x.code === code); return a ? { kind: a.kind, normal: a.normal_balance } : undefined }
+  const extraKey = JSON.stringify(extra ?? [])
+  useEffect(() => {
+    let live = true
+    const extraLines = (extra ?? []).map(l => ({ code: l.account_code, debit: l.debit, credit: l.credit }))
+    if (!spec) setBasis(null)
+    else if (spec.source === 'key') setBasis(basisOf(spec.trial.map(l => ({ code: l.account_code, debit: l.debit, credit: l.credit })), kindOf))
+    else if (company) {
+      void db.rpc('kas_worksheet', { target: company, through_date: spec.to, from_date: spec.from }).then(r => {
+        if (!live || r.error) return
+        const rows = (r.data as { code: string; kind: string; normal_balance: string; unadjusted: string; adj_debit: string; adj_credit: string }[])
+          .map(w => { const net = cents(w.unadjusted) + cents(w.adj_debit) - cents(w.adj_credit)
+            return { code: w.code, kind: w.kind, normal: w.normal_balance, debit: net > 0n ? plainAmount(net) : '0', credit: net < 0n ? plainAmount(-net) : '0' } })
+        const meta = new Map(rows.map(w => [w.code, { kind: w.kind, normal: w.normal }]))
+        setBasis(basisOf([...rows, ...extraLines], code => meta.get(code) ?? kindOf(code)))
+      })
+    }
+    return () => { live = false }
+  }, [spec, company, accounts.length, extraKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  return basis
+}
+
+export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, answer, setAnswer, readOnly, detail, canSeeKey, sharedTrial, extra }: {
   assignment: string; itemNo: number; spec: ReportSpec; accounts: Account[]; company: string | null
   answer: ReportAnswer; setAnswer: (a: ReportAnswer) => void; readOnly: boolean; detail: ReportDetail | null; canSeeKey: boolean
   sharedTrial?: boolean
+  extra?: KeyLine[]
 }) {
   const db = supabase!
   const t = useT()
@@ -171,6 +209,14 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   const trial = loaded.trial
   const [ownError, setError] = useState('')
   const error = ownError || loaded.error
+  // Laba rugi, perubahan modal, neraca: jumlah akun dan total terisi otomatis dari neraca saldo.
+  const basis = useBasis(autoReport(spec.type) && !readOnly ? spec : null, company, accounts, extra)
+  const filling = !!basis && !readOnly
+  useEffect(() => {
+    if (!filling) return
+    const next = fillReport(spec.type, answer, basis!)
+    if (!sameAnswer(answer, next)) setAnswer(next)
+  }) // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = (code: string) => { const a = accounts.find(x => x.code === code); return a ? t(a.name, a.name_en) : '' }
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
   const update = (index: number, patch: Partial<ReportRow>) => setAnswer({ ...answer, rows: answer.rows.map((r, i) => i === index ? { ...r, ...patch } : r) })
@@ -186,7 +232,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     </select>
     {worksheet && <select aria-label={t('Kolom', 'Column')} disabled={readOnly} value={row.section} onChange={e => update(index, { section: e.target.value })}>
       {sections.worksheet.map(s => <option key={s} value={s}>{t(...sectionNames[s])}</option>)}</select>}
-    <AmountInput calculator aria-label={t('Jumlah', 'Amount')} signed readOnly={readOnly} value={row.amount} placeholder="0" onChange={v => update(index, { amount: v })}/>
+    <AmountInput calculator={!filling} aria-label={t('Jumlah', 'Amount')} signed readOnly={readOnly || filling} value={row.amount} placeholder="0" onChange={v => update(index, { amount: v })}/>
     {!readOnly && <button type="button" className="icon-button" aria-label={t('Hapus baris', 'Remove line')} onClick={() => remove(index)}><Trash2 size={17}/></button>}
     {detail && status(detail.rows[index])}
   </div>
@@ -199,7 +245,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   const autoTotals: Record<string, string> | null = spec.type === 'trial' ? {
     total_debit: plainAmount(sumOf('tb_d')),
     total_credit: plainAmount(sumOf('tb_k')),
-  } : spec.type === 'balance' ? {
+  } : spec.type === 'balance' && !filling ? {
     total_assets: plainAmount(sumOf('asset')),
     total_liabilities: plainAmount(sumOf('liability')),
     total_liabilities_equity: plainAmount(sumOf('liability') + safeCents(answer.totals.ending_equity ?? '')),
@@ -209,9 +255,10 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     if (Object.entries(autoTotals).some(([k, v]) => answer.totals[k] !== v))
       setAnswer({ ...answer, totals: { ...answer.totals, ...autoTotals } })
   }) // eslint-disable-line react-hooks/exhaustive-deps
-  const isAuto = (k: string) => !!autoTotals && k in autoTotals
+  const filled = (k: string) => filling && (spec.type !== 'equity' || k === 'net_income' || k === 'ending')
+  const isAuto = (k: string) => (!!autoTotals && k in autoTotals) || filled(k)
   const totalField = (k: string) => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
-    <AmountInput calculator signed readOnly={readOnly || isAuto(k)} value={(!readOnly && isAuto(k) ? autoTotals![k] : answer.totals[k]) ?? ''} placeholder="0"
+    <AmountInput calculator={!isAuto(k)} signed readOnly={readOnly || isAuto(k)} value={(!readOnly && autoTotals && k in autoTotals ? autoTotals[k] : answer.totals[k]) ?? ''} placeholder="0"
       onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
     {detail && status(detail.totals[k])}</label>
   const groupBox = (group: string | null) => {
@@ -223,8 +270,9 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
         <Plus size={16}/>{t('Tambah akun', 'Add account')}</button>}
     </fieldset>
   }
-  const balanced = autoTotals && (spec.type === 'trial'
+  const balanced = autoTotals ? (spec.type === 'trial'
     ? autoTotals.total_debit === autoTotals.total_credit : autoTotals.total_assets === autoTotals.total_liabilities_equity)
+    : answer.totals.total_assets === answer.totals.total_liabilities_equity
   return <div className="stack report-answer">
     {error && <Notice error>{error}</Notice>}
     {sharedTrial && <p className="muted">{t('Susun dari neraca saldo di atas.', 'Prepare it from the trial balance above.')}</p>}
@@ -236,7 +284,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     {spec.source === 'student' && !spec.show_trial && spec.type !== 'trial' && <p className="muted">{t(`Gunakan jurnal Anda sendiri (periode ${spec.from} s.d. ${spec.to}) untuk menyusun laporan ini.`,
       `Use your own journals (${spec.from} to ${spec.to}) to prepare this statement.`)}</p>}
     {trial && <details open={!readOnly}><summary>{t('Neraca saldo', 'Trial balance')}</summary><TrialBalance rows={trial}/></details>}
-    <p className="muted">{t(...hints[spec.type])}</p>
+    <p className="muted">{filling ? t(...autoHints[spec.type]!) : t(...hints[spec.type])}</p>
     {spec.type === 'balance'
       ? <div className="balance-form">
           <div className="balance-side">
@@ -253,6 +301,8 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
         </div>
       : <>{groups.map(group => groupBox(group))}
         <div className="fields report-totals">{totals[spec.type].map(k => totalField(k))}</div></>}
+    {filling && spec.type === 'balance' && <p className="muted">{t('Total terisi otomatis dari akun yang Anda pilih.', 'Totals fill in automatically from the accounts you pick.')}
+      {' '}{balanced ? <span className="badge good">{t('Seimbang', 'Balanced')}</span> : <span className="badge warn">{t('Belum seimbang', 'Not balanced')}</span>}</p>}
     {autoTotals && !readOnly && <p className="muted">{spec.type === 'trial'
       ? t('Jumlah debit dan kredit terisi otomatis dari angka yang Anda tulis. Neraca saldo benar bila kedua jumlah sama.',
         'Debit and credit totals fill in automatically from your amounts. The trial balance is right when both totals match.')
