@@ -894,6 +894,18 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
     const debit = lines.reduce((s, l) => s + (Number(l.debit) || 0), 0), credit = lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
     return lines.length >= 2 && Math.abs(debit - credit) < 0.005 ? lines : []
   })
+  // Laporan berantai: laba bersih di perubahan modal dari laporan laba rugi murid, modal akhir di neraca dari perubahan modal murid.
+  const chainTotal = (type: ReportType, key: string, ready: (r: ReportAnswer) => boolean) => {
+    const item = items.find(i => i.kind === 'report' && i.report?.type === type)
+    if (!item) return undefined
+    const report = answers[String(item.item_no)]?.report
+    const value = report?.totals[key]?.trim()
+    return report && ready(report) && value ? value : null
+  }
+  const chain = {
+    net_income: chainTotal('income', 'net_income', r => r.rows.some(x => x.account_code)),
+    ending: chainTotal('equity', 'ending', () => true),
+  }
   const ledgerThrough = items.reduce((last, i) => {
     const d = i.report?.source === 'student' ? i.report.to : i.kind === 'case' ? i.tx_date ?? '' : ''
     return d > last ? d : last
@@ -1033,7 +1045,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
           setAnswer={report => setAnswers(a => ({ ...a, [no]: { report } }))}
           detail={s?.detail && 'possible' in s.detail ? s.detail as ReportDetail : null}
           canSeeKey={done && (assignment.status === 'closed' || assignment.mode === 'practice')} sharedTrial={Boolean(sharedTrial)}
-          extra={assignment.mode === 'practice' ? practiceLines : undefined}/>}
+          extra={assignment.mode === 'practice' ? practiceLines : undefined} chain={chain}/>}
         {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
       </fieldset></Fragment>
     })}

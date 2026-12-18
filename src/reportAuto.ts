@@ -54,9 +54,14 @@ export function basisEquity(basis: Basis) {
 
 // Jawaban dengan jumlah tiap akun dan total yang dihitung otomatis. Laba rugi dan total neraca dihitung dari akun
 // yang dipilih murid (akun terlewat membuat totalnya salah); laba bersih dan modal akhir di perubahan modal/neraca
-// diambil dari neraca saldo. Di perubahan modal murid memilih akun modal dan akun prive; saldonya diambil dari
+// diambil dari laporan laba rugi / perubahan modal murid sendiri bila ada di tugas (selain itu dari neraca saldo). Di perubahan modal murid memilih akun modal dan akun prive; saldonya diambil dari
 // neraca saldo (akun yang salah membuat modal awal/prive dan modal akhirnya salah). Prive tanpa akun dihitung 0.
-export function fillReport(type: string, answer: Answer, basis: Basis): Answer {
+// chain: laporan sebelumnya di tugas yang sama. undefined = tidak ada laporan itu (pakai neraca saldo),
+// null = laporannya belum disusun (kolomnya kosong), selain itu nilai dari jawaban murid sendiri.
+export type Chain = { net_income?: string | null; ending?: string | null }
+const fromChain = (value: string | null | undefined, fallback: bigint) => value === undefined ? fallback : value === null ? null : safe(value)
+
+export function fillReport(type: string, answer: Answer, basis: Basis, chain: Chain = {}): Answer {
   if (!['income', 'equity', 'balance'].includes(type)) return answer
   const rows = answer.rows.map(r => r.account_code ? { ...r, amount: plain(rowAmount(basis, r.account_code)) } : r)
   const sum = (section: string) => rows.filter(r => r.section === section).reduce((s, r) => s + safe(r.amount), 0n)
@@ -67,11 +72,15 @@ export function fillReport(type: string, answer: Answer, basis: Basis): Answer {
     const pick = (k: string) => answer.picks?.[k] ? basis.get(answer.picks[k]) : undefined
     const opening = answer.picks?.opening ? -(pick('opening')?.net ?? 0n) : null
     const drawing = pick('drawing')?.net ?? 0n
-    totals = { opening: opening === null ? '' : plain(opening), net_income: plain(eq.profit), drawing: plain(drawing),
-      ending: opening === null ? '' : plain(opening + eq.profit - drawing) }
+    const profit = fromChain(chain.net_income, eq.profit)
+    totals = { opening: opening === null ? '' : plain(opening), net_income: profit === null ? '' : plain(profit), drawing: plain(drawing),
+      ending: opening === null || profit === null ? '' : plain(opening + profit - drawing) }
   }
-  else totals = { total_assets: plain(sum('asset')), total_liabilities: plain(sum('liability')), ending_equity: plain(eq.ending),
-    total_liabilities_equity: plain(sum('liability') + eq.ending) }
+  else {
+    const ending = fromChain(chain.ending, eq.ending)
+    totals = { total_assets: plain(sum('asset')), total_liabilities: plain(sum('liability')), ending_equity: ending === null ? '' : plain(ending),
+      total_liabilities_equity: ending === null ? '' : plain(sum('liability') + ending) }
+  }
   return { ...answer, rows, totals: { ...answer.totals, ...totals } }
 }
 

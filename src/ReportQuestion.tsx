@@ -6,7 +6,7 @@ import { supabase, unwrap, type Account } from './data'
 import { cents, formatMoney } from './money'
 import { DataTable, Language, Notice, errorText, useT } from './ui'
 import { AmountInput } from './AmountInput'
-import { basisOf, fillReport, sameAnswer, type Basis } from './reportAuto'
+import { basisOf, fillReport, sameAnswer, type Basis, type Chain } from './reportAuto'
 
 export type ReportType = 'trial' | 'worksheet' | 'income' | 'equity' | 'balance'
 export type KeyLine = { account_code: string; debit: string; credit: string }
@@ -73,8 +73,8 @@ const autoHints: Partial<Record<ReportType, Pair>> = {
     'Pick the revenue and expense accounts in the right groups; amounts fill in from the trial balance and net income is calculated. A missing account makes the result wrong.'],
   equity: ['Pilih akun modal untuk modal awal dan akun prive untuk prive; saldonya terisi otomatis dari neraca saldo. Laba (rugi) bersih dan modal akhir terhitung otomatis. Bila tidak ada prive, biarkan kosong.',
     'Choose the capital account for opening capital and the drawings account for drawings; amounts fill from the trial balance. Net income and closing capital are calculated. Leave drawings empty if there are none.'],
-  balance: ['Pilih akun aset di Aktiva dan akun kewajiban di Pasiva; jumlahnya terisi otomatis dari neraca saldo, begitu juga modal akhir dan semua total. Akun yang terlewat membuat neraca tidak seimbang.',
-    'Pick asset accounts under Assets and liabilities under Liabilities; amounts, closing capital and totals fill in automatically. A missing account unbalances the sheet.'],
+  balance: ['Pilih akun aset di Aktiva dan akun kewajiban di Pasiva; jumlahnya terisi otomatis dari neraca saldo dan semua total terhitung otomatis. Akun yang terlewat membuat neraca tidak seimbang.',
+    'Pick asset accounts under Assets and liabilities under Liabilities; amounts and totals fill in automatically. A missing account unbalances the sheet.'],
 }
 const rowStatus: Record<string, [string, string, string]> = {
   ok: ['badge good', '✔ Benar', '✔ Correct'], amount: ['badge danger', '✘ Jumlah salah', '✘ Wrong amount'],
@@ -196,11 +196,12 @@ function useBasis(spec: ReportSpec | null, company: string | null, accounts: Acc
   return basis
 }
 
-export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, answer, setAnswer, readOnly, detail, canSeeKey, sharedTrial, extra }: {
+export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, answer, setAnswer, readOnly, detail, canSeeKey, sharedTrial, extra, chain = {} }: {
   assignment: string; itemNo: number; spec: ReportSpec; accounts: Account[]; company: string | null
   answer: ReportAnswer; setAnswer: (a: ReportAnswer) => void; readOnly: boolean; detail: ReportDetail | null; canSeeKey: boolean
   sharedTrial?: boolean
   extra?: KeyLine[]
+  chain?: Chain
 }) {
   const db = supabase!
   const t = useT()
@@ -215,7 +216,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   const filling = !!basis && !readOnly
   useEffect(() => {
     if (!filling) return
-    const next = fillReport(spec.type, answer, basis!)
+    const next = fillReport(spec.type, answer, basis!, chain)
     if (!sameAnswer(answer, next)) setAnswer(next)
   }) // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = (code: string) => { const a = accounts.find(x => x.code === code); return a ? t(a.name, a.name_en) : '' }
@@ -293,6 +294,12 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       `Use your own journals (${spec.from} to ${spec.to}) to prepare this statement.`)}</p>}
     {trial && <details open={!readOnly}><summary>{t('Neraca saldo', 'Trial balance')}</summary><TrialBalance rows={trial}/></details>}
     <p className="muted">{filling ? t(...autoHints[spec.type]!) : t(...hints[spec.type])}</p>
+    {filling && spec.type === 'equity' && chain.net_income !== undefined && <p className="muted">{chain.net_income === null
+      ? t('Laba (rugi) bersih diambil dari laporan laba rugi yang Anda susun. Susun laporan laba rugi dulu.', 'Net income comes from your income statement. Complete the income statement first.')
+      : t('Laba (rugi) bersih diambil dari laporan laba rugi yang Anda susun.', 'Net income comes from your income statement.')}</p>}
+    {filling && spec.type === 'balance' && chain.ending !== undefined && <p className="muted">{chain.ending === null
+      ? t('Modal akhir diambil dari laporan perubahan modal yang Anda susun. Susun laporan perubahan modal dulu.', 'Closing capital comes from your statement of changes in equity. Complete it first.')
+      : t('Modal akhir diambil dari laporan perubahan modal yang Anda susun.', 'Closing capital comes from your statement of changes in equity.')}</p>}
     {spec.type === 'balance'
       ? <div className="balance-form">
           <div className="balance-side">
