@@ -161,6 +161,37 @@ export function stockLines(draft: Draft): DocLine[] {
   return (draft.opening?.lines ?? []).filter(l => /persediaan/i.test(names.get(l.account_code) ?? ''))
 }
 
+// Naskah yang memakai kode lain untuk piutang/utang usaha (mis. 1-1200 Piutang Dagang, 1-1300 Persediaan): kodenya ditukar
+// agar piutang usaha berkode 1-13xx dan utang usaha 2-11xx, karena buku pembantu pelanggan/pemasok di KAS mengikuti kode itu.
+// Akun yang semula memakai kode tujuan mendapat kode lama akun piutang/utang. Semua baris (saldo awal, kunci, aset) ikut diganti.
+export function kasControlCodes(draft: Draft): { draft: Draft; swaps: [string, string, string][] } {
+  const rules = [
+    { prefix: '1-13', target: '1-1300', name: /^piutang\s+(dagang|usaha)/i },
+    { prefix: '2-11', target: '2-1100', name: /^(h?utang)\s+(dagang|usaha)/i },
+  ]
+  const map = new Map<string, string>(), swaps: [string, string, string][] = []
+  for (const r of rules) {
+    const found = draft.accounts.filter(a => r.name.test(a.name.trim()))
+    if (found.length !== 1 || found[0].code.startsWith(r.prefix) || draft.accounts.some(a => a.code.startsWith(r.prefix) && r.name.test(a.name))) continue
+    const own = found[0], other = draft.accounts.find(a => a.code === r.target)
+    map.set(own.code, r.target); swaps.push([own.code, r.target, own.name])
+    if (other) { map.set(r.target, own.code); swaps.push([r.target, own.code, other.name]) }
+  }
+  if (!map.size) return { draft, swaps }
+  const re = (code: string) => map.get(code) ?? code
+  const lines = <T extends { account_code: string }>(ls: T[]) => ls.map(l => ({ ...l, account_code: re(l.account_code) }))
+  return {
+    swaps,
+    draft: {
+      ...draft,
+      accounts: draft.accounts.map(a => ({ ...a, code: re(a.code) })).sort((x, y) => x.code.localeCompare(y.code)),
+      opening: draft.opening ? { ...draft.opening, lines: lines(draft.opening.lines).sort((x, y) => x.account_code.localeCompare(y.account_code)) } : null,
+      items: draft.items.map(i => ({ ...i, lines: lines(i.lines) })),
+      assets: draft.assets?.map(a => ({ ...a, asset_account: re(a.asset_account), accum_account: re(a.accum_account), expense_account: re(a.expense_account) })),
+    },
+  }
+}
+
 // Akun kontrol di KAS: piutang usaha 1-13xx (pelanggan), utang usaha 2-11xx (pemasok).
 export const controlPrefix = (kind: DraftContact['kind']) => kind === 'customer' ? '1-13' : '2-11'
 // Baris saldo awal akun kontrol yang dirinci per kontak: hanya bila tepat satu baris akun kontrol.
@@ -224,7 +255,7 @@ export function draftIssues(draft: Draft, year: number, currentCodes: string[] =
       if ((cents(l.debit) === 0n) === (cents(l.credit) === 0n)) issues.push({ section: 'opening', index: i, text: `Baris ${i + 1}: isi debit atau kredit saja.` })
     })
     const d = sum(o.lines, 'debit'), c = sum(o.lines, 'credit')
-    if (d !== c) issues.push({ section: 'opening', text: `Saldo awal belum seimbang: debit ${rupiah(d)}, kredit ${rupiah(c)}, selisih ${rupiah(d > c ? d - c : c - d)}.` })
+    if (d !== c) issues.push({ section: 'opening', text: `Saldo awal belum seimbang: debit ${rupiah(d)}, kredit ${rupiah(c)}, selisih ${rupiah(d > c ? d - c : c - d)}.${o.printed ? ' Jumlahkan juga baris neraca saldo di naskah: bila hasilnya sama dengan angka ini, neraca saldo di naskahnya sendiri yang tidak seimbang dan perlu dibetulkan.' : ''}` })
     // Total yang tercetak di naskah dibandingkan dengan jumlah baris yang terbaca: beda berarti ada baris terlewat atau angka salah baca.
     const p = o.printed, pd = p ? BigInt(p.debit) * 100n : 0n, pc = p ? BigInt(p.credit) * 100n : 0n
     if (p && pd && pd !== d) issues.push({ section: 'opening', text: `Total debit di naskah ${rupiah(pd)}, yang terbaca ${rupiah(d)}. Cocokkan setiap baris dengan naskah (ada baris terlewat atau angka salah baca).` })

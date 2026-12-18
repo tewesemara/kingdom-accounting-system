@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { accountStub, cleanAssets, cleanContacts, cleanStock, draftIssues, missingCodes, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
+import { accountStub, kasControlCodes, cleanAssets, cleanContacts, cleanStock, draftIssues, missingCodes, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
 import { checkItems } from '../src/questionImport.ts'
 
 const sample = () => ({
@@ -154,4 +154,30 @@ test('total neraca saldo di naskah dibandingkan dengan baris yang terbaca', () =
   const texts = draftIssues(d, 2026).filter(i => i.section === 'opening').map(i => i.text)
   assert.equal(texts.length, 2)
   assert.match(texts[0], /Total debit di naskah Rp7\.000\.000, yang terbaca Rp5\.000\.000/)
+})
+
+test('piutang/utang usaha naskah dipindah ke kode 1-13xx / 2-11xx, akun yang tertukar ikut diganti', () => {
+  const d = {
+    company: 'UD Mitra', companyType: 'Perusahaan dagang', template: 'trading', title: 't', instructions: '',
+    accounts: [
+      { code: '1-1100', name: 'Kas', kind: 'asset', normal: 'debit' },
+      { code: '1-1200', name: 'Piutang Dagang', kind: 'asset', normal: 'debit' },
+      { code: '1-1300', name: 'Persediaan Barang Dagang', kind: 'asset', normal: 'debit' },
+      { code: '2-1100', name: 'Utang Dagang', kind: 'liability', normal: 'credit' },
+      { code: '3-1100', name: 'Modal', kind: 'equity', normal: 'credit' },
+    ],
+    opening: { date: '2026-12-01', label: 'NS', lines: [
+      { account_code: '1-1200', debit: '42', credit: '0' }, { account_code: '1-1300', debit: '64', credit: '0' }, { account_code: '3-1100', debit: '0', credit: '106' }] },
+    items: toDraftItems([{ kind: 'case', prompt: 'x', tx_date: '2026-12-02', lines: [{ account_code: '1-1100', debit: 1, credit: 0 }, { account_code: '1-1200', debit: 0, credit: 1 }] }], 2026),
+    contacts: [{ kind: 'customer', code: 'C-01', name: 'Toko', amount: '42' }], assets: [], stock: [],
+  }
+  const { draft, swaps } = kasControlCodes(d)
+  assert.deepEqual(swaps.map(s => s.slice(0, 2)), [['1-1200', '1-1300'], ['1-1300', '1-1200']])
+  assert.equal(draft.accounts.find(a => a.code === '1-1300').name, 'Piutang Dagang')
+  assert.equal(draft.accounts.find(a => a.code === '1-1200').name, 'Persediaan Barang Dagang')
+  assert.deepEqual(draft.items[0].lines.map(l => l.account_code), ['1-1100', '1-1300'])
+  assert.equal(draft.opening.lines.find(l => l.account_code === '1-1300').debit, '42')
+  assert.equal(draftIssues(draft, 2026).filter(i => i.section === 'contacts').length, 0)
+  assert.equal(openingLinesWithContacts(draft).find(l => l.contact === 'C-01').account_code, '1-1300')
+  assert.equal(kasControlCodes(draft).swaps.length, 0)
 })

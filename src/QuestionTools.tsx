@@ -6,7 +6,7 @@ import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
 import { cleanAccountMap, cleanDocAccounts, cleanOpening, mergeOpening, openingAccounts, recodeItems } from './docAccounts'
-import { draftFromExtract, draftToRaw, draftToSheets, openingLinesWithContacts, sheetsToDraft, type Draft } from './conversion'
+import { draftFromExtract, draftToRaw, draftToSheets, kasControlCodes, openingLinesWithContacts, sheetsToDraft, type Draft } from './conversion'
 import { ConversionReview, type MaterialChoice } from './ConversionReview'
 import { reportPrompts } from './ReportQuestion'
 import { checkItems, parseCsv, readDocxText, readXlsxSheets, rowsToItems, templateHeader, templateRows } from './questionImport'
@@ -298,7 +298,13 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       accounts: accountsFound, opening: accountsFound.length ? cleanOpening(fixed.opening, accountsFound, year) : null,
       contacts: accountsFound.length ? contacts : [], assets: accountsFound.length ? assets : [], stock: accountsFound.length ? stock : [] }, year)
     if (!draft.items.length) throw new Error(t('Tidak ada soal yang terbaca. Periksa berkas atau coba lagi.', 'No questions found. Check the file or try again.'))
-    setReview({ draft, notes: note ? [note, ...notes] : notes, meta, aiMap: cleanAccountMap(mapping, codes) })
+    // Piutang/utang usaha naskah dipindah ke kode 1-13xx / 2-11xx agar buku pembantu pelanggan dan pemasok berjalan.
+    const ctl = kasControlCodes(draft)
+    if (ctl.swaps.length) notes.push(t(`Kode akun disesuaikan agar buku pembantu pelanggan/pemasok di KAS berjalan: ${ctl.swaps.map(([from, to, name]) => `${name} ${from} menjadi ${to}`).join('; ')}.`,
+      `Account codes adjusted for the subsidiary ledgers: ${ctl.swaps.map(([from, to, name]) => `${name} ${from} → ${to}`).join('; ')}.`))
+    const swap = new Map(ctl.swaps.map(([from, to]) => [from, to]))
+    const aiMap = new Map([...cleanAccountMap(mapping, codes)].map(([from, to]) => [swap.get(from) ?? from, to]))
+    setReview({ draft: ctl.draft, notes: note ? [note, ...notes] : notes, meta, aiMap })
   }
 
   const reviewMeta = (r: Review): AssignmentMeta => ({ title: r.draft.title, instructions: r.draft.instructions, overwrite: r.meta?.overwrite ?? false })
