@@ -14,7 +14,7 @@ export type ReportSpec =
   | { type: ReportType; source: 'student'; from: string; to: string; show_trial: boolean }
   | { type: ReportType; source: 'key'; trial: KeyLine[] }
 export type ReportRow = { section: string; account_code: string; amount: string }
-export type ReportAnswer = { rows: ReportRow[]; totals: Record<string, string> }
+export type ReportAnswer = { rows: ReportRow[]; totals: Record<string, string>; picks?: Record<string, string> }
 export type ReportDetail = { ok: number; possible: number; rows: string[]; missing: string[]; totals: Record<string, string> }
 type Pair = [string, string]
 
@@ -71,8 +71,8 @@ const hints: Record<ReportType, Pair> = {
 const autoHints: Partial<Record<ReportType, Pair>> = {
   income: ['Pilih akun pendapatan dan beban di kelompok yang benar; jumlahnya terisi otomatis dari neraca saldo dan laba (rugi) bersih dihitung otomatis. Akun yang terlewat membuat labanya salah.',
     'Pick the revenue and expense accounts in the right groups; amounts fill in from the trial balance and net income is calculated. A missing account makes the result wrong.'],
-  equity: ['Modal awal, laba (rugi) bersih, prive, dan modal akhir terisi otomatis dari neraca saldo Anda.',
-    'Opening capital, net income, drawings and closing capital fill in from your trial balance.'],
+  equity: ['Pilih akun modal untuk modal awal dan akun prive untuk prive; saldonya terisi otomatis dari neraca saldo. Laba (rugi) bersih dan modal akhir terhitung otomatis. Bila tidak ada prive, biarkan kosong.',
+    'Choose the capital account for opening capital and the drawings account for drawings; amounts fill from the trial balance. Net income and closing capital are calculated. Leave drawings empty if there are none.'],
   balance: ['Pilih akun aset di Aktiva dan akun kewajiban di Pasiva; jumlahnya terisi otomatis dari neraca saldo, begitu juga modal akhir dan semua total. Akun yang terlewat membuat neraca tidak seimbang.',
     'Pick asset accounts under Assets and liabilities under Liabilities; amounts, closing capital and totals fill in automatically. A missing account unbalances the sheet.'],
 }
@@ -103,7 +103,8 @@ export function collectReport(answer: ReportAnswer | undefined, no: string, t: (
     throw new Error(t(`Soal ${no}: jumlah tidak valid. Tulis angka tanpa titik ribuan, maksimal dua desimal, contoh 1500000 atau -250000.`,
       `Question ${no}: invalid amount. Use digits without thousands separators, at most two decimals, e.g. 1500000 or -250000.`))
   if (!rows.length && !Object.keys(sums).length) return null
-  return { rows, totals: sums }
+  const picks = Object.fromEntries(Object.entries(answer.picks ?? {}).filter(([k, v]) => (k === 'opening' || k === 'drawing') && /^[0-9A-Za-z.-]{1,20}$/.test(v)))
+  return Object.keys(picks).length ? { rows, totals: sums, picks } : { rows, totals: sums }
 }
 
 function useMoney() {
@@ -257,7 +258,14 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
   }) // eslint-disable-line react-hooks/exhaustive-deps
   const filled = (_k: string) => filling
   const isAuto = (k: string) => (!!autoTotals && k in autoTotals) || filled(k)
+  const pickable = spec.type === 'equity' && (filling || !!answer.picks) && ((k0: string) => k0 === 'opening' || k0 === 'drawing')
   const totalField = (k: string) => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
+    {pickable && pickable(k) && <select aria-label={t('Akun', 'Account')} disabled={readOnly} value={answer.picks?.[k] ?? ''}
+      onChange={e => setAnswer({ ...answer, picks: { ...answer.picks, [k]: e.target.value } })}>
+      <option value="">{t('Pilih akun', 'Choose account')}</option>
+      {answer.picks?.[k] && !postable.some(a => a.code === answer.picks![k]) && <option value={answer.picks[k]}>{answer.picks[k]}</option>}
+      {postable.map(a => <option key={a.code} value={a.code}>{a.code} · {t(a.name, a.name_en)}</option>)}
+    </select>}
     <AmountInput calculator={!isAuto(k)} signed readOnly={readOnly || isAuto(k)} value={(!readOnly && autoTotals && k in autoTotals ? autoTotals[k] : answer.totals[k]) ?? ''} placeholder="0"
       onChange={v => setAnswer({ ...answer, totals: { ...answer.totals, [k]: v } })}/>
     {detail && status(detail.totals[k])}</label>

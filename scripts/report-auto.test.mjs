@@ -10,7 +10,7 @@ const db = new PGlite()
 const line = (account_code, debit, credit = '0') => ({ account_code, debit, credit })
 // Neraca saldo UD Mitra Sejahtera (disederhanakan dan diseimbangkan), termasuk akun pengurang.
 const trial = [line('1-1100','85000000'), line('1-1200','42000000'), line('1-1300','64000000'), line('1-2100','40000000'),
-  line('1-2110','0','10000000'), line('2-1100','0','35000000'), line('3-1100','0','94500000'), line('3-1200','8000000'),
+  line('1-2110','0','10000000'), line('2-1100','0','35000000'), line('3-1100','0','86500000'),
   line('4-1100','0','420000000'), line('4-1200','6000000'), line('5-1100','265000000'), line('5-1200','0','5000000'),
   line('6-1100','54000000'), line('7-1100','0','2000000'), line('8-1100','2500000')]
 const spec = type => ({ type, source: 'key', trial })
@@ -38,12 +38,18 @@ test('laba rugi dan neraca: pilih akun yang benar, jumlah dan total otomatis sam
   }
 })
 
-test('perubahan modal: murid mengisi modal awal dan prive, laba dan modal akhir otomatis', async () => {
+test('perubahan modal: murid memilih akun modal dan prive, saldonya terisi dari neraca saldo', async () => {
   const key = await expected('equity')
-  const answer = fillReport('equity', { rows: [], totals: {} }, basis)
+  const empty = fillReport('equity', { rows: [], totals: {} }, basis)
+  assert.equal(empty.totals.opening, ''); assert.equal(empty.totals.ending, '')
+  const answer = fillReport('equity', { rows: [], totals: {}, picks: { opening: '3-1100' } }, basis)
   assert.equal(answer.totals.opening, key.totals.opening); assert.equal(answer.totals.drawing, key.totals.drawing)
   const s = await score('equity', answer)
   assert.equal(s.ok, s.possible)
+  const swapped = fillReport('equity', { rows: [], totals: {}, picks: { opening: '1-1100', drawing: '3-1100' } }, basis)
+  const w = await score('equity', swapped)
+  assert.equal(w.totals.opening, 'wrong'); assert.equal(w.totals.drawing, 'wrong'); assert.equal(w.totals.ending, 'wrong')
+  assert.equal(w.totals.net_income, 'ok')
 })
 
 test('akun terlewat membuat laba dan total salah; akun salah kelompok tetap ditandai', async () => {

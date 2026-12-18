@@ -6,7 +6,7 @@ import { cents } from './money.ts'
 export type BasisRow = { kind: string; normal: string; net: bigint }
 export type Basis = Map<string, BasisRow>
 type Row = { section: string; account_code: string; amount: string }
-type Answer = { rows: Row[]; totals: Record<string, string> }
+type Answer = { rows: Row[]; totals: Record<string, string>; picks?: Record<string, string> }
 
 const incomeKinds = ['revenue', 'cost_of_sales', 'expense', 'other_income', 'other_expense']
 const creditKinds = ['revenue', 'other_income', 'liability']
@@ -54,7 +54,8 @@ export function basisEquity(basis: Basis) {
 
 // Jawaban dengan jumlah tiap akun dan total yang dihitung otomatis. Laba rugi dan total neraca dihitung dari akun
 // yang dipilih murid (akun terlewat membuat totalnya salah); laba bersih dan modal akhir di perubahan modal/neraca
-// diambil dari neraca saldo. Modal awal dan prive di laporan perubahan modal tetap diisi murid.
+// diambil dari neraca saldo. Di perubahan modal murid memilih akun modal dan akun prive; saldonya diambil dari
+// neraca saldo (akun yang salah membuat modal awal/prive dan modal akhirnya salah). Prive tanpa akun dihitung 0.
 export function fillReport(type: string, answer: Answer, basis: Basis): Answer {
   if (!['income', 'equity', 'balance'].includes(type)) return answer
   const rows = answer.rows.map(r => r.account_code ? { ...r, amount: plain(rowAmount(basis, r.account_code)) } : r)
@@ -62,10 +63,16 @@ export function fillReport(type: string, answer: Answer, basis: Basis): Answer {
   const eq = basisEquity(basis)
   let totals: Record<string, string>
   if (type === 'income') totals = { net_income: plain(sum('revenue') + sum('other_income') - sum('cost_of_sales') - sum('expense') - sum('other_expense')) }
-  else if (type === 'equity') totals = { opening: plain(eq.capital), net_income: plain(eq.profit), drawing: plain(eq.drawing), ending: plain(eq.ending) }
+  else if (type === 'equity') {
+    const pick = (k: string) => answer.picks?.[k] ? basis.get(answer.picks[k]) : undefined
+    const opening = answer.picks?.opening ? -(pick('opening')?.net ?? 0n) : null
+    const drawing = pick('drawing')?.net ?? 0n
+    totals = { opening: opening === null ? '' : plain(opening), net_income: plain(eq.profit), drawing: plain(drawing),
+      ending: opening === null ? '' : plain(opening + eq.profit - drawing) }
+  }
   else totals = { total_assets: plain(sum('asset')), total_liabilities: plain(sum('liability')), ending_equity: plain(eq.ending),
     total_liabilities_equity: plain(sum('liability') + eq.ending) }
-  return { rows, totals: { ...answer.totals, ...totals } }
+  return { ...answer, rows, totals: { ...answer.totals, ...totals } }
 }
 
 export const sameAnswer = (a: Answer, b: Answer) =>
