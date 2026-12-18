@@ -120,6 +120,26 @@ const schema = {
       type: 'ARRAY',
       items: { type: 'OBJECT', properties: { from: { type: 'STRING' }, to: { type: 'STRING' } }, required: ['from', 'to'] },
     },
+    contacts: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: { kind: { type: 'STRING', enum: ['customer', 'supplier'] }, code: { type: 'STRING' }, name: { type: 'STRING' }, amount: { type: 'NUMBER' } },
+        required: ['kind', 'name', 'amount'],
+      },
+    },
+    assets: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          code: { type: 'STRING' }, name: { type: 'STRING' }, acquired_on: { type: 'STRING' }, cost: { type: 'NUMBER' }, residual: { type: 'NUMBER' },
+          life_years: { type: 'INTEGER' }, method: { type: 'STRING', enum: ['straight_line', 'declining', 'sum_years'] },
+          asset_account: { type: 'STRING' }, accum_account: { type: 'STRING' }, expense_account: { type: 'STRING' },
+        },
+        required: ['name', 'acquired_on', 'cost', 'life_years', 'method', 'asset_account', 'accum_account', 'expense_account'],
+      },
+    },
   },
   required: ['title', 'instructions', 'items'],
 }
@@ -190,7 +210,13 @@ Deno.serve(async req => {
     const topic = clean(body.topic, 300)
     parts = [{ text: `${accountText}\n\nBuat tepat ${count} soal baru, tingkat kesulitan ${level}.
 Jenis soal: ${kinds.map(k => kindNames[k]).join(', ')}${kinds.length > 1 ? ' (bagi jumlahnya kira-kira rata)' : ''}.
-${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}${accounting ? 'Untuk soal jurnal, susun sebagai rangkaian transaksi satu usaha fiktif dalam satu bulan agar runtut. Poin: jurnal 10, pilihan ganda 5, isian 5.' : 'Poin: pilihan ganda 5, PG kompleks 5, isian 5.'}` }]
+${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}${accounting ? 'Untuk soal jurnal, susun sebagai rangkaian transaksi satu usaha fiktif dalam satu bulan agar runtut. Poin: jurnal 10, pilihan ganda 5, isian 5.' : 'Poin: pilihan ganda 5, PG kompleks 5, isian 5.'}${accounting && body.with_opening === true ? `
+
+SALDO AWAL (wajib, seperti input awal di MYOB). Usaha fiktif ini sudah berjalan, jadi buat juga:
+- "opening": neraca saldo awal per 1 Januari ${year} ("date" = "${year}-01-01", "label" = "Neraca saldo awal 1 Januari ${year}"). "lines" hanya akun neraca (aset, kewajiban, modal) dari DAFTAR AKUN tujuan dengan kode persis, angka bulat wajar untuk usaha kecil, aset di debit, kewajiban dan modal di kredit, akumulasi penyusutan di kredit. Total debit WAJIB sama dengan total kredit (selisihkan ke akun modal).
+- "contacts": bila neraca saldo memuat Piutang Usaha, buat 2-4 pelanggan (kind "customer", code P01, P02, ..., nama toko/orang fiktif, "amount" = sisa piutangnya) yang jumlahnya PERSIS sama dengan saldo Piutang Usaha. Bila memuat Utang Usaha, buat 1-3 pemasok (kind "supplier", code S01, ...) yang jumlahnya PERSIS sama dengan saldo Utang Usaha.
+- "assets": untuk setiap akun aset tetap yang bersaldo (peralatan, kendaraan, gedung, mesin), satu atau dua aset dengan nama, "acquired_on" sebelum ${year}-01-01, "cost" yang jumlahnya sama dengan saldo akun aset itu, "residual", "life_years", "method" "straight_line", dan kode akun aset, akumulasi penyusutan, serta beban penyusutan dari DAFTAR AKUN tujuan. Saldo akumulasi penyusutan di neraca saldo sebaiknya sesuai umur aset yang sudah berjalan.
+- Semua soal jurnal bertanggal SETELAH 1 Januari ${year}, melanjutkan saldo awal itu, dan memakai nama pelanggan/pemasok di atas (misalnya pelunasan piutang dari pelanggan P01). Kosongkan "doc_accounts" dan "account_map".` : ''}` }]
   } else if (body.mode === 'material') {
     // Soal baru dari materi guru: teks (PDF/Word/TXT) atau 1-10 foto halaman.
     const count = Math.min(Math.max(Math.round(Number(body.count) || 5), 1), 20)
@@ -230,7 +256,9 @@ Dokumen bisa berupa naskah soal lengkap (misalnya paket Uji Kompetensi): identit
 8. Soal pilihan ganda atau isian di dokumen disalin sebagai "choice" atau "short". Bila kunci tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar.
 9. Daftar akun dokumen: salin SEMUA akun detail ke "doc_accounts" dengan kode berformat seperti 1-1110 (angka pertama, tanda hubung, sisa angka), nama akun persis, "kind" (asset, liability, equity, revenue, cost_of_sales, expense, other_income, other_expense) dan "normal" (saldo normal). Akun kontra: akumulasi penyusutan dan cadangan kerugian piutang = asset normal credit; potongan dan retur penjualan = revenue normal debit; potongan dan retur pembelian = cost_of_sales normal credit; prive = equity normal debit. Bila kode di daftar akun ganda atau salah ketik, pakai kode dari neraca saldo agar setiap kode unik. Kosongkan bila dokumen tidak memuat daftar akun.
 10. Neraca saldo / saldo awal: bila dokumen memuat neraca saldo atau daftar saldo awal, isi "opening": "date" = tanggal neraca saldo itu (YYYY-MM-DD, tahun diganti ${year}), "label" = judulnya (misalnya "Neraca saldo per 1 Desember"), "lines" = setiap akun yang bersaldo, dengan kode akun DOKUMEN yang ada di "doc_accounts" (bila kode di neraca saldo berbeda format atau berbeda nomor dari daftar akun, cocokkan dengan nama akunnya; bila akunnya belum ada, tambahkan ke "doc_accounts"), debit atau kredit sesuai kolomnya (yang lain 0, angka bulat tanpa titik). Total debit wajib sama dengan total kredit. Neraca saldo awal BUKAN soal. Kosongkan bila tidak ada.
-11. "company_name" = nama perusahaan di dokumen (misalnya "PT Maju Jaya"), atau kosong.`
+11. "company_name" = nama perusahaan di dokumen (misalnya "PT Maju Jaya"), atau kosong.
+12. Daftar saldo piutang / utang: bila dokumen memuat daftar pelanggan (debitur) atau daftar saldo piutang per nama, isi "contacts" dengan kind "customer"; daftar pemasok (kreditur) atau saldo utang per nama dengan kind "supplier". "code" = kode di dokumen (atau kosong), "name" = nama, "amount" = saldonya (0 bila hanya daftar nama). Kosongkan bila tidak ada.
+13. Daftar aktiva tetap: bila dokumen memuat daftar aset tetap, isi "assets": "code", "name", "acquired_on" (tanggal perolehan YYYY-MM-DD, tahun ASLI dari dokumen, jangan diganti), "cost" (harga perolehan), "residual" (nilai residu, 0 bila tidak ada), "life_years" (umur ekonomis), "method" (straight_line = garis lurus, declining = saldo menurun, sum_years = jumlah angka tahun), dan kode akun DOKUMEN untuk akun aset, akumulasi penyusutan, dan beban penyusutannya ("asset_account", "accum_account", "expense_account"). Kosongkan bila tidak ada.`
       : `${accountText}\n\nSalin SEMUA soal yang ada di ${where} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Bagian petunjuk dan ketentuan bukan soal; ringkas di "instructions". Maksimal 40 soal.`
     const head = context ? `${note}\n\nKONTEKS DARI BAGIAN AWAL DOKUMEN YANG SAMA (ketentuan dan informasi; pakai untuk kunci, JANGAN dijadikan soal lagi):\n${context}` : note
     if (pages.length) {
@@ -289,7 +317,9 @@ Aturan soal nota:
           company_name: clean(parsed.company_name, 100),
           doc_accounts: Array.isArray(parsed.doc_accounts) ? parsed.doc_accounts.slice(0, 300) : [],
           opening: parsed.opening && typeof parsed.opening === 'object' && Array.isArray(parsed.opening.lines) ? { date: clean(parsed.opening.date, 10), label: clean(parsed.opening.label, 120), lines: parsed.opening.lines.slice(0, 300) } : null,
-          account_map: Array.isArray(parsed.account_map) ? parsed.account_map.slice(0, 300) : [] })
+          account_map: Array.isArray(parsed.account_map) ? parsed.account_map.slice(0, 300) : [],
+          contacts: Array.isArray(parsed.contacts) ? parsed.contacts.slice(0, 200) : [],
+          assets: Array.isArray(parsed.assets) ? parsed.assets.slice(0, 100) : [] })
       } catch { console.error('json', label, last.text.slice(0, 200)) }
       continue
     }

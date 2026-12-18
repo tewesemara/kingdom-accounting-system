@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { draftIssues, draftToRaw, draftToSheets, matchCurrent, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
+import { cleanAssets, cleanContacts, draftIssues, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
 import { checkItems } from '../src/questionImport.ts'
 
 const sample = () => ({
@@ -44,7 +44,7 @@ test('masalah draf terdeteksi: kode ganda, saldo awal tidak seimbang, kunci tida
 test('templat Excel KAS: draf → lembar → draf sama persis', () => {
   const d = sample()
   const sheets = draftToSheets(d, 2026)
-  assert.deepEqual(sheets.map(s => s.name), ['Naskah KAS', 'Daftar akun', 'Saldo awal', 'Soal'])
+  assert.deepEqual(sheets.map(s => s.name), ['Naskah KAS', 'Daftar akun', 'Saldo awal', 'Pelanggan pemasok', 'Aset tetap', 'Soal'])
   const asText = Object.fromEntries(sheets.map(s => [s.name, [s.header, ...s.rows].map(r => r.map(c => c == null ? '' : String(c)))]))
   const back = sheetsToDraft(asText, 2020)
   assert.equal(back.year, 2026)
@@ -67,4 +67,55 @@ test('draf dipakai di editor tugas dan dipetakan ke akun sekarang lewat nama', (
   assert.equal(map.get('1-1110'), '1-1100')
   assert.equal(map.get('4-1000'), '4-1100')
   assert.equal(map.has('1-1200'), false)
+})
+
+// Saldo awal lengkap ala MYOB: piutang per pelanggan, utang per pemasok, aset tetap.
+const full = () => {
+  const d = sample()
+  d.accounts.push({ code: '1-1300', name: 'Piutang Usaha', kind: 'asset', normal: 'debit' }, { code: '2-1100', name: 'Utang Usaha', kind: 'liability', normal: 'credit' },
+    { code: '1-2100', name: 'Peralatan', kind: 'asset', normal: 'debit' }, { code: '1-2110', name: 'Akumulasi Penyusutan Peralatan', kind: 'asset', normal: 'credit' },
+    { code: '6-1400', name: 'Beban Penyusutan Peralatan', kind: 'expense', normal: 'debit' })
+  d.opening = { date: '2026-01-01', label: 'Neraca saldo awal', lines: [
+    { account_code: '1-1110', debit: '5000000', credit: '0' }, { account_code: '1-1300', debit: '3000000', credit: '0' },
+    { account_code: '1-2100', debit: '4000000', credit: '0' }, { account_code: '1-2110', debit: '0', credit: '1000000' },
+    { account_code: '2-1100', debit: '0', credit: '2000000' }, { account_code: '3-1000', debit: '0', credit: '9000000' }] }
+  d.contacts = cleanContacts([{ kind: 'pelanggan', code: 'P01', name: 'Toko Sinar', amount: '1.000.000' }, { kind: 'Pelanggan', code: '', name: 'UD Bulan', amount: 2000000 },
+    { kind: 'pemasok', code: 'S 01', name: 'PT Grosir', amount: 'Rp2.000.000' }, { kind: 'lain', name: 'X' }])
+  d.assets = cleanAssets([{ code: 'AT-01', name: 'Komputer', acquired_on: '2024-03-01', cost: '4.000.000', residual: 0, life_years: '4', method: 'garis lurus',
+    asset_account: '12100', accum_account: '1-2110', expense_account: '6-1400' }])
+  return d
+}
+
+test('daftar pelanggan/pemasok dan aset tetap dibersihkan, saldo kontrol dirinci per kontak', () => {
+  const d = full()
+  assert.deepEqual(d.contacts, [{ kind: 'customer', code: 'P01', name: 'Toko Sinar', amount: '1000000' }, { kind: 'customer', code: 'P02', name: 'UD Bulan', amount: '2000000' },
+    { kind: 'supplier', code: 'S01', name: 'PT Grosir', amount: '2000000' }])
+  assert.equal(d.assets[0].asset_account, '1-2100')
+  assert.equal(d.assets[0].method, 'straight_line')
+  assert.deepEqual(draftIssues(d, 2026), [])
+  const lines = openingLinesWithContacts(d)
+  assert.deepEqual(lines.filter(l => l.contact).map(l => [l.account_code, l.debit, l.credit, l.contact]),
+    [['1-1300', '1000000', '0', 'P01'], ['1-1300', '2000000', '0', 'P02'], ['2-1100', '0', '2000000', 'S01']])
+  assert.equal(lines.length, 7)
+})
+
+test('rincian yang tidak cocok dan aset yang salah terdeteksi', () => {
+  const d = full()
+  d.contacts[0].amount = '500000'
+  d.assets[0].acquired_on = '2026-02-01'
+  d.assets[0].expense_account = '9-9999'
+  const texts = draftIssues(d, 2026).map(i => i.text)
+  assert.ok(texts.some(t => t.includes('piutang per pelanggan') && t.includes('1-1300')))
+  assert.ok(texts.some(t => t.includes('sebelum tanggal saldo awal')))
+  assert.ok(texts.some(t => t.includes('9-9999')))
+  assert.equal(openingLinesWithContacts(d).filter(l => l.contact && l.account_code === '1-1300').length, 0)
+})
+
+test('templat Excel membawa pelanggan, pemasok, dan aset tetap', () => {
+  const d = full()
+  const sheets = draftToSheets(d, 2026)
+  const asText = Object.fromEntries(sheets.map(s => [s.name, [s.header, ...s.rows].map(r => r.map(c => c == null ? '' : String(c)))]))
+  const back = sheetsToDraft(asText, 2026).draft
+  assert.deepEqual(back.contacts, d.contacts)
+  assert.deepEqual(back.assets, d.assets)
 })

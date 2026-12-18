@@ -111,3 +111,39 @@ test('answers with document codes post after the opening balance and the workshe
   assert.equal(net['4-1100'], -600)
   assert.equal(sheet.reduce((s, r) => s + Number(r.unadjusted), 0), 0)
 })
+
+test('a material can carry customers, suppliers and fixed assets; a January 1 balance becomes the opening journal', async () => {
+  await acting(guru)
+  const acc = [...accounts.filter(a => !['1-1300','2-1100','1-2100','1-2110','6-1400'].includes(a.code)),
+    { code: '1-1300', name: 'Piutang Usaha', kind: 'asset', normal: 'debit' }, { code: '2-1100', name: 'Utang Usaha', kind: 'liability', normal: 'credit' },
+    { code: '1-2100', name: 'Peralatan', kind: 'asset', normal: 'debit' }, { code: '1-2110', name: 'Akumulasi Penyusutan', kind: 'asset', normal: 'credit' },
+    { code: '6-1400', name: 'Beban Penyusutan', kind: 'expense', normal: 'debit' }]
+  const cap = acc.find(a => a.kind === 'equity' && a.normal === 'credit').code
+  const open = { date: '2026-01-01', label: 'Neraca saldo awal', lines: [
+    { account_code: '1-1300', debit: '300', credit: '0', contact: 'P01' }, { account_code: '1-1300', debit: '200', credit: '0', contact: 'P02' },
+    { account_code: '1-2100', debit: '1000', credit: '0' }, { account_code: '1-2110', debit: '0', credit: '250' },
+    { account_code: '2-1100', debit: '0', credit: '150', contact: 'S01' }, { account_code: cap, debit: '0', credit: '1100' }] }
+  const contacts = [{ kind: 'customer', code: 'P01', name: 'Toko Sinar', amount: '300' }, { kind: 'customer', code: 'P02', name: 'UD Bulan', amount: '200' },
+    { kind: 'supplier', code: 'S01', name: 'PT Grosir', amount: '150' }]
+  const assets = [{ code: 'AT-01', name: 'Komputer', acquired_on: '2024-03-01', cost: '1000', residual: '0', life_years: 4, method: 'straight_line',
+    asset_account: '1-2100', accum_account: '1-2110', expense_account: '6-1400' }]
+  const call = (c, a, o = open) => db.query('select kas_material_from_document($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) id',
+    [classroom, 'UKK lengkap', 'trading', 2026, 'PT Lengkap', true, JSON.stringify(acc), JSON.stringify(o), JSON.stringify(c), JSON.stringify(a)])
+  await assert.rejects(call([contacts[0]], assets), /invalid_contacts/)
+  await assert.rejects(call(contacts.map(c => c.code === 'S01' ? { ...c, kind: 'customer' } : c), assets), /invalid_contacts/)
+  await assert.rejects(call(contacts, [{ ...assets[0], expense_account: '9-9999' }]), /invalid_assets/)
+  await assert.rejects(call(contacts, [{ ...assets[0], residual: '1000' }]), /invalid_assets/)
+  const material = (await call(contacts, assets)).rows[0].id
+  await acting(rina)
+  const company = await scalar('select id from companies where practice_material=$1', [material])
+  assert.deepEqual(await rows("select kind, code, name from contacts where company_id=$1 order by code", [company]),
+    [{ kind: 'customer', code: 'P01', name: 'Toko Sinar' }, { kind: 'customer', code: 'P02', name: 'UD Bulan' }, { kind: 'supplier', code: 'S01', name: 'PT Grosir' }])
+  assert.equal(await scalar("select kind from journal_entries where company_id=$1", [company]), 'opening')
+  assert.equal(Number(await scalar('select count(*) from opening_balances where company_id=$1', [company])), 6)
+  const receivable = await rows("select contact_code, running from kas_subledger($1,'customer','2026-01-31')", [company])
+  assert.deepEqual(receivable.map(r => [r.contact_code, r.running]), [['P01', '300.00'], ['P02', '200.00']])
+  assert.deepEqual(await rows("select code, cost::text, life_years from fixed_assets where company_id=$1", [company]), [{ code: 'AT-01', cost: '1000.00', life_years: 4 }])
+  // Murid bisa membetulkan saldo awal hasil materi di menu Saldo awal.
+  await db.query("select kas_opening_save($1,'2026-01-01','Saldo awal',$2)", [company, JSON.stringify([
+    { account_code: '1-2100', debit: '1000', credit: '0' }, { account_code: cap, debit: '0', credit: '1000' }])])
+})

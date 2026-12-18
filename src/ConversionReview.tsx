@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileDown, Plus, Trash2, X } from 'lucide-react'
 import { AmountInput } from './AmountInput'
 import { Field } from './ui'
-import { draftIssues, kindLabels, matchCurrent, rupiah, sum, type Draft, type DraftItem, type DraftLine, type Issue } from './conversion'
+import { controlLine, draftIssues, kindLabels, matchCurrent, methodLabels, rupiah, sum, type AssetMethod, type Draft, type DraftAsset, type DraftContact, type DraftItem, type DraftLine, type Issue } from './conversion'
 
 type Tab = 'summary' | 'accounts' | 'opening' | 'items'
 export type MaterialChoice = { title: string; addName: boolean; withReport: boolean }
@@ -57,6 +57,62 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
     </table>
   }
 
+  const contacts = draft.contacts ?? [], assets = draft.assets ?? []
+  const setContact = (c: DraftContact, patch: Partial<DraftContact>) => set({ contacts: contacts.map(x => x === c ? { ...x, ...patch } : x) })
+  const contactTable = (kind: DraftContact['kind']) => {
+    const mine = contacts.filter(c => c.kind === kind)
+    const control = controlLine(draft, kind)
+    const total = mine.reduce((t, c) => t + BigInt(Math.round(Number(c.amount || '0') * 100)), 0n)
+    const who = kind === 'customer' ? 'pelanggan' : 'pemasok'
+    return <div className="stack">
+      <strong>{kind === 'customer' ? 'Piutang per pelanggan' : 'Utang per pemasok'}</strong>
+      <p className="muted">{control
+        ? `Rincian ini menjadi buku pembantu ${kind === 'customer' ? 'piutang' : 'utang'}. Totalnya harus sama dengan saldo akun ${control.account_code}.`
+        : `Daftar ${who} dibuat di buku murid. Saldonya hanya masuk buku pembantu bila akun ${kind === 'customer' ? 'piutang berkode 1-13xx' : 'utang usaha berkode 2-11xx'} ada di saldo awal.`}</p>
+      {mine.length > 0 && <div className="convert-scroll"><table className="convert-lines convert-contacts">
+        <thead><tr><th>Kode</th><th>Nama {who}</th><th>Saldo</th><th/></tr></thead>
+        <tbody>{mine.map((c, i) => <tr key={i}>
+          <td><input aria-label={`Kode ${who} ${i + 1}`} maxLength={20} value={c.code} onChange={e => setContact(c, { code: e.target.value.replace(/\s/g, '') })}/></td>
+          <td><input aria-label={`Nama ${who} ${i + 1}`} maxLength={120} value={c.name} onChange={e => setContact(c, { name: e.target.value })}/></td>
+          <td><AmountInput aria-label={`Saldo ${who} ${i + 1}`} value={c.amount === '0' ? '' : c.amount} onChange={v => setContact(c, { amount: v || '0' })}/></td>
+          <td><button type="button" className="icon-button" aria-label={`Hapus ${who} ${i + 1}`} onClick={() => set({ contacts: contacts.filter(x => x !== c) })}><X size={14}/></button></td>
+        </tr>)}</tbody>
+        <tfoot><tr><td/><td>Total</td><td>{rupiah(total)}</td><td/></tr></tfoot>
+      </table></div>}
+      <div className="actions"><button type="button" className="link-button" onClick={() => set({ contacts: [...contacts, { kind, code: (kind === 'customer' ? 'P' : 'S') + String(mine.length + 1).padStart(2, '0'), name: '', amount: '0' }] })}>
+        <Plus size={14}/>Tambah {who}</button></div>
+    </div>
+  }
+  const setAsset = (a: DraftAsset, patch: Partial<DraftAsset>) => set({ assets: assets.map(x => x === a ? { ...x, ...patch } : x) })
+  const accountPick = (a: DraftAsset, field: 'asset_account' | 'accum_account' | 'expense_account', label: string) =>
+    <select aria-label={label} value={a[field]} onChange={e => setAsset(a, { [field]: e.target.value })}>
+      <option value="">Pilih akun…</option>
+      {a[field] && !codes.some(c => c.code === a[field]) && <option value={a[field]}>{a[field]} (tidak ada di daftar)</option>}
+      {codes.map(c => <option key={c.code} value={c.code}>{c.code} {c.name}</option>)}</select>
+  const assetTable = () => <div className="stack">
+    <strong>Aset tetap</strong>
+    <p className="muted">Aset lama ini dipasang di menu Aset tetap setiap murid (untuk jadwal penyusutan). Harga perolehannya sebaiknya sama dengan saldo awal akun asetnya.</p>
+    {assets.length > 0 && <div className="convert-scroll"><table className="convert-lines convert-assets">
+      <thead><tr><th>Kode</th><th>Nama aset</th><th>Tanggal beli</th><th>Harga perolehan</th><th>Nilai sisa</th><th>Umur (th)</th><th>Metode</th><th>Akun aset</th><th>Akun akumulasi</th><th>Akun beban</th><th/></tr></thead>
+      <tbody>{assets.map((a, i) => <tr key={i}>
+        <td><input aria-label={`Kode aset ${i + 1}`} maxLength={20} value={a.code} onChange={e => setAsset(a, { code: e.target.value.replace(/\s/g, '') })}/></td>
+        <td><input aria-label={`Nama aset ${i + 1}`} maxLength={120} value={a.name} onChange={e => setAsset(a, { name: e.target.value })}/></td>
+        <td><input type="date" aria-label={`Tanggal beli aset ${i + 1}`} value={a.acquired_on} onChange={e => setAsset(a, { acquired_on: e.target.value })}/></td>
+        <td><AmountInput aria-label={`Harga perolehan aset ${i + 1}`} value={a.cost === '0' ? '' : a.cost} onChange={v => setAsset(a, { cost: v || '0' })}/></td>
+        <td><AmountInput aria-label={`Nilai sisa aset ${i + 1}`} value={a.residual === '0' ? '' : a.residual} onChange={v => setAsset(a, { residual: v || '0' })}/></td>
+        <td><input aria-label={`Umur aset ${i + 1}`} inputMode="numeric" value={a.life_years} onChange={e => setAsset(a, { life_years: e.target.value.replace(/[^\d]/g, '').slice(0, 2) })}/></td>
+        <td><select aria-label={`Metode aset ${i + 1}`} value={a.method} onChange={e => setAsset(a, { method: e.target.value as AssetMethod })}>
+          {Object.entries(methodLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+        <td>{accountPick(a, 'asset_account', `Akun aset ${i + 1}`)}</td>
+        <td>{accountPick(a, 'accum_account', `Akun akumulasi aset ${i + 1}`)}</td>
+        <td>{accountPick(a, 'expense_account', `Akun beban aset ${i + 1}`)}</td>
+        <td><button type="button" className="icon-button" aria-label={`Hapus aset ${i + 1}`} onClick={() => set({ assets: assets.filter(x => x !== a) })}><X size={14}/></button></td>
+      </tr>)}</tbody>
+    </table></div>}
+    <div className="actions"><button type="button" className="link-button" onClick={() => set({ assets: [...assets, { code: 'AT-' + String(assets.length + 1).padStart(2, '0'), name: '', acquired_on: '', cost: '0', residual: '0', life_years: '', method: 'straight_line', asset_account: '', accum_account: '', expense_account: '' }] })}>
+      <Plus size={14}/>Tambah aset tetap</button></div>
+  </div>
+
   const issueList = (section?: Issue['section']) => {
     const shown = section ? issues.filter(i => i.section === section) : issues
     if (!shown.length) return null
@@ -68,7 +124,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
   return <div className="convert-review stack">
     <div className="convert-head">
       <div><strong>Periksa hasil konversi ke format KAS</strong>
-        <p className="muted">{`${draft.company || 'Perusahaan tanpa nama'} · ${draft.accounts.length} akun · saldo awal ${draft.opening ? draft.opening.lines.length + ' baris' : 'tidak ada'} · ${cases} soal jurnal, ${draft.items.length - cases} soal lain`}</p></div>
+        <p className="muted">{`${draft.company || 'Perusahaan tanpa nama'} · ${draft.accounts.length} akun · saldo awal ${draft.opening ? draft.opening.lines.length + ' baris' : 'tidak ada'}${contacts.length ? ` · ${contacts.length} pelanggan/pemasok` : ''}${assets.length ? ` · ${assets.length} aset tetap` : ''} · ${cases} soal jurnal, ${draft.items.length - cases} soal lain`}</p></div>
       <button type="button" className="icon-button" aria-label="Tutup tanpa memasukkan soal" disabled={busy} onClick={onCancel}><X size={16}/></button>
     </div>
     <p className={issues.length ? 'convert-status warn' : 'convert-status ok'}>
@@ -116,7 +172,10 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
         </div>
         <p className="muted">Saldo awal ini menjadi jurnal pembuka di perusahaan latihan setiap murid bila Bapak/Ibu membuat materi baru dari naskah.</p>
         <div className="convert-scroll">{lineTable(draft.opening.lines, lines => set({ opening: { ...draft.opening!, lines } }), 'Saldo awal')}</div>
-        <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: null })}><Trash2 size={16}/>Tanpa saldo awal</button></div>
+        <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: null, contacts: [], assets: [] })}><Trash2 size={16}/>Tanpa saldo awal</button></div>
+        {contactTable('customer')}
+        {contactTable('supplier')}
+        {assetTable()}
       </> : <>
         <p className="muted">Naskah ini tidak punya neraca saldo yang terbaca. Murid mulai dari saldo nol.</p>
         <div className="actions"><button type="button" className="secondary" onClick={() => set({ opening: { date: `${year}-01-01`, label: 'Neraca saldo awal', lines: [emptyLine(), emptyLine()] } })}><Plus size={16}/>Isi saldo awal</button></div>
@@ -155,7 +214,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
       </div>
       {draft.accounts.length > 0 && <div className="doc-choice stack">
         <strong>Buat materi baru dari naskah (disarankan untuk UKK)</strong>
-        <p className="muted">{`Setiap murid mendapat perusahaan latihan dengan ${draft.accounts.length} akun naskah${draft.opening ? ' dan saldo awalnya' : ''}. Tugas ini memakai materi tersebut.`}</p>
+        <p className="muted">{`Setiap murid mendapat perusahaan latihan dengan ${draft.accounts.length} akun${draft.opening ? ', saldo awal' : ''}${contacts.length ? ', pelanggan/pemasok' : ''}${assets.length ? ', aset tetap' : ''}. Tugas ini memakai materi tersebut.`}</p>
         <div className="fields"><Field label="Nama materi"><input maxLength={80} value={title} onChange={e => setTitle(e.target.value)}/></Field></div>
         <label className="choice"><input type="checkbox" checked={addName} onChange={e => setAddName(e.target.checked)}/>Tambahkan nama murid di belakang nama perusahaan</label>
         {draft.opening && <label className="choice"><input type="checkbox" checked={withReport} onChange={e => setWithReport(e.target.checked)}/>Tambah soal laporan keuangan (laba rugi, perubahan modal, neraca)</label>}

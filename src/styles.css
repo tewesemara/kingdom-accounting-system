@@ -1140,3 +1140,7 @@ fieldset.question,.report-group{min-width:0}
 .danger-fill{background:#a12b25;border-color:#a12b25}
 .opening-trial td:first-child{white-space:nowrap}
 @media (max-width:600px){.opening-trial td:first-child{width:auto}.opening-trial td:nth-child(3),.opening-trial td:nth-child(4){width:7.5rem;min-width:7.5rem}.opening-trial td:nth-child(2){font-size:.85rem}}
+.convert-assets input,.convert-assets select{min-width:7rem}
+.convert-assets td:nth-child(2) input{min-width:11rem}
+.convert-contacts td:first-child{width:7rem}
+.convert-contacts td:nth-child(3){width:11rem}

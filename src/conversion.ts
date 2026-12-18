@@ -11,11 +11,18 @@ export type DraftItem = {
   kind: 'case' | 'choice' | 'short'; prompt: string; tx_date: string; entry_kind: 'general' | 'adjusting'; points: string; cp_element: string
   options: string[]; correct: number[]; multi: boolean; accepted: string[]; lines: DraftLine[]
 }
+// Daftar saldo piutang per pelanggan / utang per pemasok dan daftar aset tetap dari naskah (atau dari soal otomatis).
+export type DraftContact = { kind: 'customer' | 'supplier'; code: string; name: string; amount: string }
+export type AssetMethod = 'straight_line' | 'declining' | 'sum_years'
+export type DraftAsset = { code: string; name: string; acquired_on: string; cost: string; residual: string; life_years: string; method: AssetMethod
+  asset_account: string; accum_account: string; expense_account: string }
 export type Draft = {
   company: string; companyType: string; template: 'service' | 'trading' | 'manufacturing'; title: string; instructions: string
   accounts: DocAccount[]; opening: { date: string; label: string; lines: DocLine[] } | null; items: DraftItem[]
+  contacts?: DraftContact[]; assets?: DraftAsset[]
 }
 export type Issue = { section: 'accounts' | 'opening' | 'items'; index?: number; text: string }
+export const methodLabels: Record<AssetMethod, string> = { straight_line: 'Garis lurus', declining: 'Saldo menurun', sum_years: 'Jumlah angka tahun' }
 
 export const templateMark = 'Templat naskah KAS v1'
 export const kindLabels: Record<string, string> = {
@@ -69,14 +76,86 @@ export function toDraftItems(raw: unknown[], year: number): DraftItem[] {
 
 // Hasil baca AI (daftar akun dan neraca saldo sudah dibersihkan) → draf yang diperiksa guru.
 export function draftFromExtract(input: { items: unknown[]; companyType: string; companyName: string; title: string; instructions: string
-  accounts: DocAccount[]; opening: DocOpening | null }, year: number): Draft {
+  accounts: DocAccount[]; opening: DocOpening | null; contacts?: unknown; assets?: unknown }, year: number): Draft {
   const company = input.companyName.trim().slice(0, 100)
   return {
     company, companyType: input.companyType, template: templateOf(input.companyType),
     title: (input.title || company).trim().slice(0, 160), instructions: input.instructions.trim().slice(0, 4000),
     accounts: input.accounts, opening: input.opening ? { date: input.opening.date, label: input.opening.label, lines: input.opening.lines } : null,
     items: toDraftItems(input.items, year),
+    contacts: cleanContacts(input.contacts), assets: cleanAssets(input.assets),
   }
+}
+
+// ------------------------------------------------------------------ Pelanggan, pemasok, aset tetap
+const whole = (v: unknown) => { const a = amount(v); return a && /^\d+(\.\d+)?$/.test(a) ? a.replace(/\.0+$/, '') : '0' }
+const contactKindOf = (v: unknown): DraftContact['kind'] | null => {
+  const k = text(v).toLowerCase()
+  return /customer|pelanggan|piutang|debitur|konsumen/.test(k) ? 'customer' : /supplier|pemasok|utang|hutang|kreditur|vendor/.test(k) ? 'supplier' : null
+}
+export const contactCode = (v: unknown) => text(v).replace(/\s+/g, '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 20)
+
+// Hasil AI atau baris Excel -> daftar pelanggan/pemasok bersih. Kode kosong atau ganda diganti P01.., S01...
+export function cleanContacts(raw: unknown): DraftContact[] {
+  const out: DraftContact[] = [], used = new Set<string>()
+  const next = (kind: DraftContact['kind']) => { let n = 1, c = ''; do c = (kind === 'customer' ? 'P' : 'S') + String(n++).padStart(2, '0'); while (used.has(c.toLowerCase())); return c }
+  for (const entry of Array.isArray(raw) ? raw.slice(0, 200) : []) {
+    const e = entry as Record<string, unknown>
+    const kind = contactKindOf(e?.kind), name = text(e?.name).slice(0, 120)
+    if (!kind || !name) continue
+    let code = contactCode(e?.code)
+    if (!code || used.has(code.toLowerCase())) code = next(kind)
+    used.add(code.toLowerCase())
+    out.push({ kind, code, name, amount: whole(e?.amount) })
+  }
+  return out
+}
+
+const methodOf = (v: unknown): AssetMethod => {
+  const m = text(v).toLowerCase()
+  return /declin|menurun|double/.test(m) ? 'declining' : /sum|jumlah angka/.test(m) ? 'sum_years' : 'straight_line'
+}
+export function cleanAssets(raw: unknown): DraftAsset[] {
+  const out: DraftAsset[] = [], used = new Set<string>()
+  for (const entry of Array.isArray(raw) ? raw.slice(0, 100) : []) {
+    const e = entry as Record<string, unknown>
+    const name = text(e?.name).slice(0, 120)
+    if (!name) continue
+    let code = contactCode(e?.code)
+    if (!code || used.has(code.toLowerCase())) { let n = out.length + 1; do code = 'AT-' + String(n++).padStart(2, '0'); while (used.has(code.toLowerCase())) }
+    used.add(code.toLowerCase())
+    const life = Math.round(Number(text(e?.life_years).replace(',', '.')) || 0)
+    out.push({ code, name, acquired_on: isoDate(e?.acquired_on, ''), cost: whole(e?.cost), residual: whole(e?.residual), life_years: life ? String(life) : '',
+      method: methodOf(e?.method), asset_account: docCode(e?.asset_account) || text(e?.asset_account), accum_account: docCode(e?.accum_account) || text(e?.accum_account),
+      expense_account: docCode(e?.expense_account) || text(e?.expense_account) })
+  }
+  return out
+}
+
+// Akun kontrol di KAS: piutang usaha 1-13xx (pelanggan), utang usaha 2-11xx (pemasok).
+export const controlPrefix = (kind: DraftContact['kind']) => kind === 'customer' ? '1-13' : '2-11'
+// Baris saldo awal akun kontrol yang dirinci per kontak: hanya bila tepat satu baris akun kontrol.
+export function controlLine(draft: Draft, kind: DraftContact['kind']): DocLine | null {
+  const lines = (draft.opening?.lines ?? []).filter(l => l.account_code.startsWith(controlPrefix(kind)))
+  return lines.length === 1 ? lines[0] : null
+}
+const contactTotal = (draft: Draft, kind: DraftContact['kind']) => (draft.contacts ?? []).filter(c => c.kind === kind).reduce((t, c) => t + cents(c.amount), 0n)
+
+// Baris saldo awal untuk server: baris akun kontrol diganti rincian per kontak (membawa kode kontak) bila totalnya sama.
+export function openingLinesWithContacts(draft: Draft): (DocLine & { contact?: string })[] {
+  if (!draft.opening) return []
+  let lines: (DocLine & { contact?: string })[] = draft.opening.lines
+  for (const kind of ['customer', 'supplier'] as const) {
+    const control = controlLine(draft, kind)
+    const people = (draft.contacts ?? []).filter(c => c.kind === kind && cents(c.amount) > 0n)
+    if (!control || !people.length) continue
+    const net = cents(control.debit) - cents(control.credit)
+    if ((kind === 'customer' ? net : -net) !== contactTotal(draft, kind)) continue
+    const index = lines.indexOf(control)
+    const split = people.map(c => ({ account_code: control.account_code, debit: kind === 'customer' ? c.amount : '0', credit: kind === 'customer' ? '0' : c.amount, contact: c.code }))
+    lines = [...lines.slice(0, index), ...split, ...lines.slice(index + 1)]
+  }
+  return lines
 }
 
 // Semua yang perlu dibetulkan guru sebelum draf dipakai. Kosong = draf siap.
@@ -101,6 +180,32 @@ export function draftIssues(draft: Draft, year: number, currentCodes: string[] =
     const d = sum(o.lines, 'debit'), c = sum(o.lines, 'credit')
     if (d !== c) issues.push({ section: 'opening', text: `Saldo awal belum seimbang: debit ${rupiah(d)}, kredit ${rupiah(c)}, selisih ${rupiah(d > c ? d - c : c - d)}.` })
   }
+  const contactCodes = new Map<string, number>()
+  ;(draft.contacts ?? []).forEach((c, i) => {
+    const who = c.kind === 'customer' ? 'Pelanggan' : 'Pemasok'
+    if (!/^[A-Za-z0-9._-]{1,20}$/.test(c.code)) issues.push({ section: 'opening', text: `${who} baris ${i + 1}: kode "${c.code}" tidak sah (huruf/angka tanpa spasi, maks. 20).` })
+    if (!c.name.trim()) issues.push({ section: 'opening', text: `${who} baris ${i + 1}: nama kosong.` })
+    if (contactCodes.has(c.code.toLowerCase())) issues.push({ section: 'opening', text: `Kode pelanggan/pemasok ${c.code} dipakai dua kali.` })
+    contactCodes.set(c.code.toLowerCase(), i)
+  })
+  for (const kind of ['customer', 'supplier'] as const) {
+    const control = controlLine(draft, kind), total = contactTotal(draft, kind)
+    if (!control || total === 0n) continue
+    const net = cents(control.debit) - cents(control.credit), expected = kind === 'customer' ? net : -net
+    if (expected !== total) issues.push({ section: 'opening', text: `Total ${kind === 'customer' ? 'piutang per pelanggan' : 'utang per pemasok'} ${rupiah(total)} belum sama dengan saldo akun ${control.account_code} ${rupiah(expected)}.` })
+  }
+  ;(draft.assets ?? []).forEach((a, i) => {
+    const label = `Aset ${i + 1} (${a.name || a.code})`
+    if (!a.name.trim()) issues.push({ section: 'opening', text: `${label}: nama kosong.` })
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a.acquired_on)) issues.push({ section: 'opening', text: `${label}: tanggal beli belum diisi.` })
+    else if (draft.opening && a.acquired_on >= draft.opening.date) issues.push({ section: 'opening', text: `${label}: tanggal beli harus sebelum tanggal saldo awal.` })
+    if (cents(a.cost) <= 0n) issues.push({ section: 'opening', text: `${label}: harga perolehan belum diisi.` })
+    else if (cents(a.residual) >= cents(a.cost)) issues.push({ section: 'opening', text: `${label}: nilai sisa harus lebih kecil dari harga perolehan.` })
+    const life = Number(a.life_years)
+    if (!Number.isInteger(life) || life < 1 || life > 50) issues.push({ section: 'opening', text: `${label}: umur ekonomis 1 sampai 50 tahun.` })
+    for (const [field, what] of [['asset_account', 'aset'], ['accum_account', 'akumulasi penyusutan'], ['expense_account', 'beban penyusutan']] as const)
+      if (!known.has(a[field])) issues.push({ section: 'opening', text: `${label}: akun ${what} ${a[field] || '(kosong)'} tidak ada di daftar akun.` })
+  })
   draft.items.forEach((item, i) => {
     const label = `Soal ${i + 1}`
     if (!item.prompt.trim()) issues.push({ section: 'items', index: i, text: `${label}: teks soal kosong.` })
@@ -159,6 +264,12 @@ export function draftToSheets(draft: Draft, year: number): Sheet[] {
     { name: 'Saldo awal', header: ['Tanggal', 'Keterangan', 'Akun', 'Nama akun', 'Debit', 'Kredit'], widths: [12, 32, 12, 40, 16, 16],
       rows: draft.opening ? draft.opening.lines.map((l, i) => [i ? '' : draft.opening!.date, i ? '' : draft.opening!.label, l.account_code,
         draft.accounts.find(a => a.code === l.account_code)?.name ?? '', Number(l.debit) || '', Number(l.credit) || '']) : [] },
+    { name: 'Pelanggan pemasok', header: ['Jenis', 'Kode', 'Nama', 'Saldo awal'], widths: [12, 12, 40, 18],
+      rows: (draft.contacts ?? []).map(c => [c.kind === 'customer' ? 'Pelanggan' : 'Pemasok', c.code, c.name, Number(c.amount) || '']) },
+    { name: 'Aset tetap', header: ['Kode', 'Nama aset', 'Tanggal beli', 'Harga perolehan', 'Nilai sisa', 'Umur (tahun)', 'Metode', 'Akun aset', 'Akun akumulasi', 'Akun beban'],
+      widths: [10, 32, 12, 16, 14, 12, 18, 12, 14, 12],
+      rows: (draft.assets ?? []).map(a => [a.code, a.name, a.acquired_on, Number(a.cost) || '', Number(a.residual) || '', Number(a.life_years) || '', methodLabels[a.method],
+        a.asset_account, a.accum_account, a.expense_account]) },
     { name: 'Soal', header: templateHeader, rows: soal },
   ]
 }
@@ -185,5 +296,8 @@ export function sheetsToDraft(sheets: Record<string, string[][]>, fallbackYear: 
     company: field('Nama perusahaan').slice(0, 100), companyType: field('Jenis perusahaan'), template: templateOf(field('Jenis perusahaan')),
     title: field('Judul tugas').slice(0, 160), instructions: field('Petunjuk untuk siswa').slice(0, 4000),
     accounts, opening, items: toDraftItems(rowsToItems(find('Soal') ?? []), year),
+    contacts: cleanContacts((find('Pelanggan pemasok') ?? []).slice(1).map(r => ({ kind: r[0], code: r[1], name: r[2], amount: r[3] }))),
+    assets: cleanAssets((find('Aset tetap') ?? []).slice(1).map(r => ({ code: r[0], name: r[1], acquired_on: r[2], cost: r[3], residual: r[4], life_years: r[5],
+      method: r[6], asset_account: r[7], accum_account: r[8], expense_account: r[9] }))),
   } }
 }
