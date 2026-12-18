@@ -34,7 +34,7 @@ Aturan:
 - Tulis dalam bahasa Indonesia yang baku dan jelas, sesuai materi akuntansi SMK (SAK EP / SAP untuk instansi pemerintah).
 - Jenis soal: "case" = transaksi yang harus dijurnal (kunci berupa baris jurnal), "choice" = pilihan ganda, "short" = isian singkat.
 - Soal "case": tulis transaksi lengkap dengan nominal rupiah di teks soal (contoh "Rp5.000.000"). Kunci "lines" minimal 2 baris; setiap baris hanya berisi debit ATAU kredit (yang lain 0); total debit WAJIB sama dengan total kredit. Nominal berupa angka bulat tanpa titik.
-- Kode akun WAJIB diambil dari DAFTAR AKUN yang diberikan (pakai kode persis, akun detail bukan akun induk). Bila daftar kosong, pakai kode akun bergaya MYOB seperti 1-1100 Kas.
+- Kode akun WAJIB diambil dari DAFTAR AKUN yang diberikan (pakai kode persis, akun detail bukan akun induk). Bila daftar kosong, pakai kode akun berformat seperti 1-1100 Kas.
 - "tx_date" format YYYY-MM-DD di dalam tahun buku yang diberikan; transaksi berurutan tanggalnya. "entry_kind" = "adjusting" untuk jurnal penyesuaian, selain itu "general".
 - Soal "choice": 4 atau 5 pilihan tanpa huruf di depannya; "correct" berisi indeks jawaban benar mulai 0 (satu indeks; dua atau lebih hanya bila diminta PG kompleks).
 - Soal "short": "accepted" berisi 1-5 variasi jawaban benar yang singkat.
@@ -212,7 +212,7 @@ Deno.serve(async req => {
 Jenis soal: ${kinds.map(k => kindNames[k]).join(', ')}${kinds.length > 1 ? ' (bagi jumlahnya kira-kira rata)' : ''}.
 ${topic ? `Topik / materi yang diminta guru: ${topic}\n` : ''}${accounting ? 'Untuk soal jurnal, susun sebagai rangkaian transaksi satu usaha fiktif dalam satu bulan agar runtut. Poin: jurnal 10, pilihan ganda 5, isian 5.' : 'Poin: pilihan ganda 5, PG kompleks 5, isian 5.'}${accounting && body.with_opening === true ? `
 
-SALDO AWAL (wajib, seperti input awal di MYOB). Usaha fiktif ini sudah berjalan, jadi buat juga:
+SALDO AWAL (wajib). Usaha fiktif ini sudah berjalan, jadi buat juga:
 - "opening": neraca saldo awal per 1 Januari ${year} ("date" = "${year}-01-01", "label" = "Neraca saldo awal 1 Januari ${year}"). "lines" hanya akun neraca (aset, kewajiban, modal) dari DAFTAR AKUN tujuan dengan kode persis, angka bulat wajar untuk usaha kecil, aset di debit, kewajiban dan modal di kredit, akumulasi penyusutan di kredit. Total debit WAJIB sama dengan total kredit (selisihkan ke akun modal).
 - "contacts": bila neraca saldo memuat Piutang Usaha, buat 2-4 pelanggan (kind "customer", code P01, P02, ..., nama toko/orang fiktif, "amount" = sisa piutangnya) yang jumlahnya PERSIS sama dengan saldo Piutang Usaha. Bila memuat Utang Usaha, buat 1-3 pemasok (kind "supplier", code S01, ...) yang jumlahnya PERSIS sama dengan saldo Utang Usaha.
 - "assets": untuk setiap akun aset tetap yang bersaldo (peralatan, kendaraan, gedung, mesin), satu atau dua aset dengan nama, "acquired_on" sebelum ${year}-01-01, "cost" yang jumlahnya sama dengan saldo akun aset itu, "residual", "life_years", "method" "straight_line", dan kode akun aset, akumulasi penyusutan, serta beban penyusutan dari DAFTAR AKUN tujuan. Saldo akumulasi penyusutan di neraca saldo sebaiknya sesuai umur aset yang sudah berjalan.
