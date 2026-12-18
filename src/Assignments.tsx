@@ -10,6 +10,10 @@ import { splitScore } from './scoreSplit'
 import { ReportAnswerForm, SharedTrialBalance, showsTrial, trialKeyOf, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
 import { AmountInput } from './AmountInput'
 import { StudentLedger, type LedgerEntry } from './StudentLedger'
+import { buktiKeys, buktiMenus, buktiPrompt, cleanBukti, type Bukti, type MaterialContext } from './bukti'
+import { BuktiEditor, NotaCard } from './NotaCard'
+import { Transaksi } from './Transaksi'
+import type { NotaContext } from './QuestionTools'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
@@ -17,10 +21,10 @@ type Assignment = { id: string; class_id: string; title: string; instructions: s
 const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject,work_mode'
 type Material = { id: string; title: string }
 type ItemKind = 'case' | 'choice' | 'short' | 'report'
-type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null }
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null; document: Bukti | null }
 type KeyLine = { account_code: string; debit: string; credit: string }
 type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
-type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: string; report?: ReportAnswer }
+type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: string; report?: ReportAnswer; document_id?: string; number?: string }
 type Submission = {
   assignment_id: string; status: 'draft' | 'submitted'; answers: Record<string, Answer>; auto_score: string | null; max_score: string | null
   final_earned: string | null; teacher_grade: string | null; teacher_note: string | null; submitted_at: string | null; started_at: string | null
@@ -34,13 +38,15 @@ type Result = {
   started_at: string | null
 }
 type BankRow = { id: string; owner_id: string; kind: ItemKind; cp_element: string | null; prompt: string; item: Payload; shared: boolean; created_at: string }
-type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec
+type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec; document?: Bukti
   answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
 type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
   key: string; kind: ItemKind; prompt: string; points: string; tx_date: string; lines: Line[]
   options: string[]; choice: number; multi: boolean; choices: number[]; accepted: string; cp_element: string; entry_kind: 'general' | 'adjusting'; image: string
   report: { type: ReportType; source: 'student' | 'key'; from: string; to: string; show_trial: boolean; trial: Line[] }
+  // Soal Mode Transaksi: nota yang diinput murid. autoKey = kunci dihitung otomatis dari nota (berhenti bila guru mengubah kuncinya sendiri).
+  document: Bukti | null; autoKey: boolean
 }
 type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
@@ -62,12 +68,12 @@ const newDraft = (kind: ItemKind, year?: number, type?: ReportType): Draft => ({
   key: crypto.randomUUID(), kind, prompt: kind === 'report' ? reportPrompts[type ?? 'income'] : '', points: kind === 'case' ? '10' : kind === 'report' ? '20' : '5',
   tx_date: '', lines: [newLine(), newLine()],
   options: ['', '', '', ''], choice: 0, multi: false, choices: [], accepted: '', cp_element: '', entry_kind: 'general', image: '',
-  report: newReport(type, year),
+  report: newReport(type, year), document: null, autoKey: false,
 })
-const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi,image_path,report'
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi,image_path,report,document'
 const toPayload = (d: Draft): Payload => ({
   kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
-  ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, ...(d.image ? { image: d.image } : {}), answer: { lines: fromLines(d.lines) } } : {}),
+  ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, ...(d.image ? { image: d.image } : {}), ...(d.document ? { document: cleanBukti(d.document) ?? d.document } : {}), answer: { lines: fromLines(d.lines) } } : {}),
   ...(d.kind === 'choice' ? choicePayload(d) : {}),
   ...(d.kind === 'short' ? { answer: { accepted: d.accepted.split('\n').map(a => a.trim()).filter(Boolean) } } : {}),
   ...(d.kind === 'report' ? { answer: {}, report: d.report.source === 'key'
@@ -85,7 +91,8 @@ const fromPayload = (p: Payload): Draft => ({
   lines: toLines(p.answer.lines), options: p.options?.length ? [...p.options] : ['', '', '', ''], choice: p.answer.choice ?? 0,
   multi: Array.isArray(p.answer.choices), choices: p.answer.choices ?? [],
   accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general', image: p.image ?? '',
-  report: toReport(p.report),
+  report: toReport(p.report), document: p.kind === 'case' ? p.document ?? null : null, autoKey: p.kind === 'case' && !!p.document,
+  ...(p.kind === 'case' && p.document ? { prompt: buktiPrompt(p.document), tx_date: p.document.date } : {}),
 })
 // Urutan acak yang tetap untuk satu siswa (ujian dengan opsi acak).
 function seeded(seed: string) {
@@ -222,6 +229,10 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
   const [reviewing, setReviewing] = useState(false)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [year, setYear] = useState(new Date().getFullYear())
+  // Isi materi untuk kunci soal Mode Transaksi: sistem persediaan, kode pajak, persediaan awal, saldo pelanggan/pemasok.
+  const [notaContext, setNotaContext] = useState<NotaContext>({ contacts: [], stock: [], inventory: 'periodic', taxCode: 'PPN' })
+  const [keyNotes, setKeyNotes] = useState<Record<string, string[]>>({})
+  const [aiHint, setAiHint] = useState<{ inventory?: string; tax?: string }>({})
   const [ready, setReady] = useState(!assignment)
   const elements = useCpElements()
   const { error, fail } = useFailure()
@@ -244,7 +255,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
               key: crypto.randomUUID(), kind: item.kind, prompt: item.prompt, points: String(Number(item.points)),
               tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
               choice: key.choice ?? 0, multi: Array.isArray(key.choices), choices: key.choices ?? [], accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general', image: item.image_path ?? '',
-              report: toReport(item.report),
+              report: toReport(item.report), document: item.document ?? null, autoKey: false,
             }
           }))
           setReady(true)
@@ -260,7 +271,9 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       try {
         // Materi dari naskah menyimpan daftar akunnya sendiri, jadi tetap tersedia walau kelas belum punya murid.
         if (material) {
-          const own = unwrap(await db.from('class_materials').select('accounts,fiscal_year').eq('id', material).limit(1)) as { accounts: { code: string; name: string; kind: string; normal: 'debit' | 'credit' }[] | null; fiscal_year: number }[]
+          const own = unwrap(await db.from('class_materials').select('accounts,fiscal_year,contacts,stock,inventory_system,tax_code').eq('id', material).limit(1)) as { accounts: { code: string; name: string; kind: string; normal: 'debit' | 'credit' }[] | null; fiscal_year: number
+            contacts: NotaContext['contacts'] | null; stock: NotaContext['stock'] | null; inventory_system: string; tax_code: string }[]
+          if (live && own[0]) setNotaContext({ contacts: own[0].contacts ?? [], stock: own[0].stock ?? [], inventory: own[0].inventory_system, taxCode: own[0].tax_code })
           if (own[0]?.accounts?.length) {
             if (!live) return
             setAccounts(own[0].accounts.map(a => ({ code: a.code, name: a.name, name_en: a.name, kind: a.kind, normal_balance: a.normal })))
@@ -268,6 +281,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
             return
           }
         }
+        if (!material && live) setNotaContext({ contacts: [], stock: [], inventory: 'periodic', taxCode: 'PPN' })
         const base = db.from('companies').select('id').eq('practice_class', classroom)
         const practice = unwrap(await (material ? base.eq('practice_material', material) : base.is('practice_material', null)).limit(1))
         const [coa, years] = practice.length ? await Promise.all([
@@ -282,6 +296,20 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
     return () => { live = false }
   }, [classroom, material]) // eslint-disable-line react-hooks/exhaustive-deps
   const change = (key: string, patch: Partial<Draft>) => setDrafts(list => list.map(d => d.key === key ? { ...d, ...patch } : d))
+  // Kunci soal bukti dihitung ulang dari nota setiap kali nota, urutan soal, atau pengaturan materi berubah
+  // (berurutan tanggal: faktur sebelum pelunasannya, kartu persediaan berjalan). Kunci yang diubah guru sendiri tidak ditimpa.
+  useEffect(() => {
+    const docs = drafts.filter(d => d.kind === 'case' && d.document)
+    if (!docs.length) { setKeyNotes({}); return }
+    const ctx: MaterialContext = { accounts, inventory: notaContext.inventory === 'perpetual' ? 'perpetual' : 'periodic', taxCode: notaContext.taxCode,
+      stock: notaContext.stock, contacts: notaContext.contacts }
+    const results = buktiKeys(docs.map(d => d.document!), ctx)
+    setKeyNotes(Object.fromEntries(docs.map((d, i) => [d.key, results[i].problems])))
+    const updates = new Map(docs.map((d, i) => [d.key, results[i].lines]))
+    const differs = docs.some(d => d.autoKey && JSON.stringify(fromLines(d.lines)) !== JSON.stringify(updates.get(d.key)))
+    if (differs) setDrafts(list => list.map(d => d.autoKey && updates.has(d.key) ? { ...d, lines: toLines(updates.get(d.key)) } : d))
+  }, [drafts, accounts, notaContext])
+  const docDrafts = drafts.filter(d => d.kind === 'case' && d.document)
   const move = (index: number, step: number) => setDrafts(list => {
     const next = [...list]; const [item] = next.splice(index, 1); next.splice(index + step, 0, item); return next
   })
@@ -306,7 +334,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
     <QuestionTools accounts={accounts} year={year} first={drafts.filter(d => d.prompt.trim()).length + 1}
       room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes} subject={subject} classroom={classroom}
-      onReviewing={setReviewing}
+      onReviewing={setReviewing} notaContext={notaContext}
       onMaterial={made => { setMaterials(list => [...list, { id: made.id, title: made.title }]); setAccounts(made.accounts); setYear(made.year); setMaterial(made.id) }}
       onAdd={(items, meta) => {
         const added = items.map(fromPayload)
@@ -315,6 +343,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
         // Soal dari AI juga mengisi judul dan petunjuk siswa (menimpa bila guru mencentang pilihannya, selain itu hanya bila masih kosong).
         if (meta?.title && (meta.overwrite || !title.trim())) setTitle(meta.title.slice(0, 160))
         if (meta?.instructions && (meta.overwrite || !instructions.trim())) setInstructions(meta.instructions.slice(0, 4000))
+        if (items.some(i => i.document)) setAiHint({ inventory: meta?.inventory, tax: meta?.tax })
       }}/>
     {reviewing && <p className="muted">{t('Judul, petunjuk, dan soal tugas muncul lagi di sini setelah Anda memilih tombol di bawah tabel periksa (memasukkan soal atau membatalkan).',
       'The assignment form returns here after you choose an action under the review table.')}</p>}
@@ -339,6 +368,8 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       })
       if (badReport >= 0) throw new Error(t(`Soal ${badReport + 1}: periode laporan belum benar, atau neraca saldo dari guru belum seimbang.`,
         `Question ${badReport + 1}: the report period is invalid, or the teacher trial balance is not balanced.`))
+      const badDoc = drafts.findIndex(d => d.kind === 'case' && d.document && !cleanBukti(d.document))
+      if (badDoc >= 0) throw new Error(t(`Soal ${badDoc + 1}: nota belum lengkap (jenis, nomor, dan tanggal wajib diisi).`, `Question ${badDoc + 1}: the source document needs a type, number and date.`))
       if (mode === 'exam' && !(Number(minutes) >= 5 && Number(minutes) <= 600)) throw new Error(t('Durasi ujian 5–600 menit.', 'Exam duration must be 5–600 minutes.'))
       const bad = drafts.findIndex(d => d.kind === 'choice' && !d.multi && (d.options[d.choice] ?? '').trim() === '')
       if (bad >= 0) throw new Error(t(`Soal ${bad + 1}: jawaban benar harus pada pilihan yang terisi.`, `Question ${bad + 1}: the correct answer must be a filled option.`))
@@ -359,6 +390,11 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
         unwrap(await db.rpc('kas_assignment_material', { target: id, material: material || null }))
       if ((assignment?.subject ?? '') !== subject.trim())
         unwrap(await db.rpc('kas_assignment_subject', { target: id, subject_name: subject.trim() || null }))
+      // Tugas dengan soal bukti dikerjakan di Mode Transaksi (semua soal jurnal berupa bukti) atau campuran.
+      const cases = drafts.filter(d => d.kind === 'case').length, docs = drafts.filter(d => d.kind === 'case' && d.document).length
+      const workMode = docs === 0 ? (assignment?.work_mode && assignment.work_mode !== 'journal' ? 'journal' : null) : docs === cases ? 'transaction' : 'mixed'
+      if (workMode && workMode !== (assignment?.work_mode ?? 'journal'))
+        unwrap(await db.rpc('kas_assignment_work_mode', { target: id, new_mode: workMode }))
       onDone()
     }}>
       <div className="fields">
@@ -385,6 +421,8 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       {mode === 'exam' && <p className="muted">{t('Waktu siswa dihitung sejak menekan Mulai. Jawaban tersimpan otomatis dan dikumpulkan saat waktu habis atau saat ujian ditutup.',
         'Each student\'s time starts when they press Start. Answers autosave and are submitted when time runs out or when the exam is closed.')}</p>}
       <Field label={t('Petunjuk untuk siswa', 'Instructions for students')}><textarea rows={3} maxLength={4000} value={instructions} onChange={e => setInstructions(e.target.value)}/></Field>
+      {docDrafts.length > 0 && <MaterialSettings material={material} context={notaContext} hint={aiHint} count={docDrafts.length}
+        onChange={(inventory, taxCode) => setNotaContext(c => ({ ...c, inventory, taxCode }))}/>}
       {drafts.map((d, index) => <fieldset className="question" key={d.key} id={'q-' + d.key}>
         <legend>{t('Soal', 'Question')} {index + 1} · {t(...kindNames[d.kind])}</legend>
         <div className="fields">
@@ -400,9 +438,24 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
           <textarea rows={2} required maxLength={2000} value={d.prompt} onChange={e => change(d.key, { prompt: e.target.value })}/></Field>
         {d.kind === 'case' && d.image && <div className="stack"><NotaImage path={d.image}/>
           <div className="actions"><button type="button" className="secondary" onClick={() => change(d.key, { image: '' })}><Trash2 size={16}/>{t('Lepas gambar nota', 'Remove receipt image')}</button></div></div>}
-        {d.kind === 'case' && <><p className="muted">{t('Kunci jurnal — siswa mendapat poin sebanding dengan baris yang tepat (akun, sisi, dan nominal).',
+        {d.kind === 'case' && d.document && <div className="stack">
+          <p className="muted"><span className="badge good">{t('Mode Transaksi', 'Transaction Mode')}</span> {t(`Murid menginput nota ini di Mode Transaksi › ${buktiMenus[d.document.kind].id}. Jurnal dari bukti yang ia simpan dinilai terhadap kunci di bawah.`,
+            `Students enter this document under Transaction Mode › ${buktiMenus[d.document.kind].en}. The journal from their saved document is graded against the key below.`)}</p>
+          <NotaCard doc={d.document}/>
+          <BuktiEditor doc={d.document} onChange={document => change(d.key, { document, tx_date: document.date, autoKey: true })}/>
+          {(keyNotes[d.key] ?? []).length > 0 && <Notice>{(keyNotes[d.key] ?? []).join(' ')}</Notice>}
+        </div>}
+        {d.kind === 'case' && <><p className="muted">{d.document
+          ? (d.autoKey ? t('Kunci jurnal dihitung otomatis dari nota dengan rumus yang sama dengan Mode Transaksi. Bila Anda mengubahnya sendiri, kunci tidak dihitung ulang lagi.',
+              'The key is computed from the document with the same formulas as Transaction Mode. Editing it yourself stops automatic updates.')
+            : t('Kunci jurnal diubah sendiri (tidak dihitung otomatis).', 'The key was edited by hand (not computed automatically).'))
+          : t('Kunci jurnal — siswa mendapat poin sebanding dengan baris yang tepat (akun, sisi, dan nominal).',
           'Key journal — students earn points in proportion to matching lines (account, side, and amount).')}</p>
-          <LineEditor label={d.key} lines={d.lines} accounts={accounts} setLines={lines => change(d.key, { lines })}/></>}
+          <LineEditor label={d.key} lines={d.lines} accounts={accounts} setLines={lines => change(d.key, { lines, autoKey: false })}/>
+          {d.document && <div className="actions">
+            {!d.autoKey && <button type="button" className="secondary" onClick={() => change(d.key, { autoKey: true })}>{t('Hitung ulang kunci dari nota', 'Recompute the key from the document')}</button>}
+            <button type="button" className="secondary" onClick={() => change(d.key, { document: null, autoKey: false })}>{t('Jadikan soal jurnal biasa', 'Make it a normal journal question')}</button>
+          </div>}</>}
         {d.kind === 'choice' && <div className="stack">
           <label className="choice"><input type="checkbox" checked={d.multi} onChange={e => change(d.key, { multi: e.target.checked, choices: e.target.checked ? [d.choice] : [] })}/>
             {t('Pilihan ganda kompleks (lebih dari satu jawaban benar)', 'Multiple-answer question (more than one correct option)')}</label>
@@ -501,6 +554,36 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       setPicking(false)
     }}/>}
   </section>
+}
+
+// Pengaturan materi yang dipakai kunci soal bukti (sistem persediaan dan kode pajak), dengan saran dari naskah bila berbeda.
+function MaterialSettings({ material, context, hint, count, onChange }: { material: string; context: NotaContext; hint: { inventory?: string; tax?: string }; count: number
+  onChange: (inventory: string, taxCode: string) => void }) {
+  const db = supabase!
+  const t = useT()
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const save = async (inventory: string, taxCode: string) => {
+    setBusy(true); setMessage('')
+    try { unwrap(await db.rpc('kas_material_settings', { material, system: inventory, tax: taxCode })); onChange(inventory, taxCode) }
+    catch (e) { setMessage(errorText(t, e instanceof Error ? e.message : String(e))) } finally { setBusy(false) }
+  }
+  const names: Record<string, string> = { periodic: t('periodik', 'periodic'), perpetual: t('perpetual', 'perpetual') }
+  const differs = (hint.inventory && hint.inventory !== context.inventory) || (hint.tax && hint.tax !== context.taxCode)
+  return <div className="notice stack">
+    <strong>{t(`${count} soal Mode Transaksi. Kuncinya memakai pengaturan materi:`, `${count} Transaction Mode questions. Keys use the material settings:`)}</strong>
+    {material ? <div className="fields">
+      <Field label={t('Sistem persediaan', 'Inventory system')}><select value={context.inventory} disabled={busy} onChange={e => void save(e.target.value, context.taxCode)}>
+        <option value="periodic">{t('Periodik', 'Periodic')}</option><option value="perpetual">{t('Perpetual', 'Perpetual')}</option></select></Field>
+      <Field label={t('Kode pajak bawaan', 'Default tax code')}><select value={context.taxCode} disabled={busy} onChange={e => void save(context.inventory, e.target.value)}>
+        <option value="PPN">PPN 12%</option><option value="PPN-DPP">PPN 12% DPP 11/12</option><option value="BEBAS">{t('Bebas PPN', 'No VAT')}</option></select></Field>
+    </div> : <p className="muted">{t('Materi awal memakai persediaan periodik dan PPN 12%. Pilih materi lain di atas untuk mengubahnya.', 'The first material uses periodic inventory and 12% VAT.')}</p>}
+    {differs && <p>{t(`Naskah menyebut persediaan ${names[hint.inventory ?? context.inventory] ?? hint.inventory} dan pajak ${hint.tax ?? context.taxCode}. Samakan pengaturan materi agar kuncinya sesuai naskah.`,
+      `The paper says ${hint.inventory ?? context.inventory} inventory and ${hint.tax ?? context.taxCode}; match the material settings.`)}
+      {material && <> <button type="button" className="secondary" disabled={busy} onClick={() => void save(hint.inventory ?? context.inventory, hint.tax ?? context.taxCode)}>{t('Pakai pengaturan naskah', 'Use the paper settings')}</button></>}</p>}
+    <p className="muted">{t('Perubahan berlaku untuk semua buku murid di materi ini. Kunci soal bukti dihitung ulang otomatis.', 'Changes apply to every student book in this material; keys are recomputed.')}</p>
+    {message && <Notice error>{message}</Notice>}
+  </div>
 }
 
 function BankList({ elements, onPick }: { elements: CpElement[]; onPick?: (items: Payload[]) => void }) {
@@ -837,6 +920,9 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
   const [company, setCompany] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [version, setVersion] = useState(0)
+  // Soal Mode Transaksi: bukti yang sudah disimpan murid di perusahaan latihannya.
+  const [docs, setDocs] = useState<StudentDoc[]>([])
+  const [docVersion, setDocVersion] = useState(0)
   const { error, fail } = useFailure()
   useEffect(() => {
     let live = true
@@ -867,6 +953,21 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
     })()
     return () => { live = false }
   }, [assignment.id, version]) // eslint-disable-line react-hooks/exhaustive-deps
+  const hasDocs = items.some(i => i.kind === 'case' && i.document)
+  useEffect(() => {
+    if (!company || !hasDocs) return
+    let live = true
+    void db.rpc('kas_documents', { target: company }).then(r => { if (live && !r.error) setDocs((r.data ?? []) as StudentDoc[]) })
+    return () => { live = false }
+  }, [company, hasDocs, docVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Bukti untuk satu soal: pilihan murid, atau bukti yang jenis dan nomornya sama dengan nota (seperti penilaian di server).
+  const docFor = (item: Item) => {
+    const picked = answers[String(item.item_no)]?.document_id
+    const posted = docs.filter(d => d.status === 'posted')
+    if (picked) return posted.find(d => d.id === picked) ?? null
+    return posted.find(d => d.kind === item.document!.kind && d.number.trim().toLowerCase() === item.document!.number.trim().toLowerCase()) ?? null
+  }
+  const answeredCase = (item: Item, map: Record<string, Answer>) => item.document ? Boolean(map[String(item.item_no)]?.document_id || docFor(item)) : Boolean(map[String(item.item_no)])
   const done = submission?.status === 'submitted'
   const isExam = assignment.mode === 'exam'
   const started = submission?.started_at ? new Date(submission.started_at).getTime() : null
@@ -895,7 +996,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
   const sharedTrial = !items.some(i => i.kind === 'report' && i.report?.type === 'trial') && trialSpecs.length > 0
     && trialSpecs.every(spec => trialKeyOf(spec) === trialKeyOf(trialSpecs[0])) ? trialSpecs[0] : null
   // Latihan mandiri tidak memposting jurnal: jurnal murid yang seimbang di tugas ini ikut menjadi dasar laporan yang terisi otomatis (sama seperti penilaian).
-  const practiceLines = items.filter(i => i.kind === 'case').flatMap(i => {
+  const practiceLines = items.filter(i => i.kind === 'case' && !i.document).flatMap(i => {
     const lines = (answers[String(i.item_no)]?.lines ?? []).filter(l => l.account_code && (Number(l.debit) || Number(l.credit)))
     const debit = lines.reduce((s, l) => s + (Number(l.debit) || 0), 0), credit = lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
     return lines.length >= 2 && Math.abs(debit - credit) < 0.005 ? lines : []
@@ -916,7 +1017,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
     const d = i.report?.source === 'student' ? i.report.to : i.kind === 'case' ? i.tx_date ?? '' : ''
     return d > last ? d : last
   }, '')
-  const practiceEntries: LedgerEntry[] = assignment.mode === 'practice' ? items.filter(i => i.kind === 'case' && i.tx_date).flatMap(i => {
+  const practiceEntries: LedgerEntry[] = assignment.mode === 'practice' ? items.filter(i => i.kind === 'case' && i.tx_date && !i.document).flatMap(i => {
     const ls = submission?.answers?.[i.item_no]?.lines ?? []
     return ls.length >= 2 ? [{ id: 'soal-' + i.item_no, date: i.tx_date!, memo: t(`Jawaban soal ${i.item_no}`, `Answer to question ${i.item_no}`),
       kind: i.entry_kind === 'adjusting' ? 'adjusting' : 'general', lines: ls }] : []
@@ -925,7 +1026,9 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
     const out: Record<string, Answer> = {}
     for (const item of items) {
       const no = String(item.item_no)
-      if (item.kind === 'case') {
+      if (item.kind === 'case' && item.document) {
+        if (answers[no]?.document_id) out[no] = { document_id: answers[no].document_id }
+      } else if (item.kind === 'case') {
         const ls = (lines[no] ?? []).filter(l => l.account_code || l.debit.trim() || l.credit.trim())
         if (ls.some(l => !amountPattern.test(normalize(l.debit)) || !amountPattern.test(normalize(l.credit))))
           throw new Error(t(`Soal ${no}: nominal tidak valid (maksimal dua desimal).`, `Question ${no}: invalid amount (at most two decimals).`))
@@ -1012,6 +1115,8 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         setVersion(v => v + 1)
         return false
       }}/></div>}
+    {loaded && hasDocs && !done && <Notice>{t('Tugas ini memakai Mode Transaksi: baca setiap nota, lalu input buktinya (tombol "Input bukti ini" di soal, atau menu Mode Transaksi). Jurnal yang dibuat KAS dari bukti Anda yang dinilai. Bukti dicocokkan dengan nomornya, atau pilih sendiri buktinya di soal.',
+      'This assignment uses Transaction Mode: read each document and enter it (the "Enter this document" button, or the Transaction Mode menu). The journal KAS makes from your document is graded. Documents match by number, or pick one yourself.')}</Notice>}
     {loaded && stageOne && <Notice>{t('Tugas ini dua tahap. Tahap 1: kerjakan dan kumpulkan jurnal. Setelah itu jurnal Anda masuk ke Buku besar, lalu bagian neraca saldo dan laporan terbuka.',
       'This assignment has two stages. Stage 1: answer and submit the journals. They are then posted to your General ledger and the trial balance and statements open.')}</Notice>}
     {loaded && stageTwo && <Notice>{assignment.mode === 'practice'
@@ -1031,7 +1136,10 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         <p className="pre-line">{item.kind === 'case' && item.tx_date ? <strong>{new Date(item.tx_date + 'T00:00').toLocaleDateString()} — </strong> : null}
           {item.kind === 'case' && item.entry_kind === 'adjusting' && <span className="badge warn">{t('Jurnal penyesuaian', 'Adjusting entry')}</span>} {item.prompt}</p>
         {item.image_path && <NotaImage path={item.image_path}/>}
-        {item.kind === 'case' && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open || stageTwo}
+        {item.kind === 'case' && item.document && <BuktiAnswer doc={item.document} company={company} open={open && !stageTwo} done={done || stageTwo}
+          docs={docs} picked={answers[no]?.document_id ?? ''} matched={docFor(item)} saved={answers[no]}
+          onPick={id => setAnswers(a => ({ ...a, [no]: id ? { document_id: id } : {} }))} onPosted={() => setDocVersion(v => v + 1)}/>}
+        {item.kind === 'case' && !item.document && <LineEditor label={'a' + no} lines={lines[no] ?? []} accounts={accounts} readOnly={!open || stageTwo}
           setLines={next => setLines(current => ({ ...current, [no]: next }))}/>}
         {item.kind === 'choice' && <div className="stack">{optionOrder(item).map((i, shown) => <label className="choice" key={i}>
           {item.multi
@@ -1060,9 +1168,9 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
         unwrap(await db.rpc('kas_answer_save', { target: assignment.id, answer_map: collect() }))
         return true
       }}/>
-      {stageOne && <AsyncButton primary label={t('Kumpulkan jurnal (tahap 1)', 'Submit journals (stage 1)')} done={t('Jurnal dikumpulkan.', 'Journals submitted.')} run={async () => {
+      {stageOne && <AsyncButton primary label={hasDocs ? t('Kumpulkan bukti dan jurnal (tahap 1)', 'Submit documents and journals (stage 1)') : t('Kumpulkan jurnal (tahap 1)', 'Submit journals (stage 1)')} done={t('Jurnal dikumpulkan.', 'Journals submitted.')} run={async () => {
         const answerMap = collect()
-        const missing = items.filter(i => i.kind === 'case' && !answerMap[String(i.item_no)]).length
+        const missing = items.filter(i => i.kind === 'case' && !answeredCase(i, answerMap)).length
         if (!window.confirm(missing
           ? t(`${missing} soal jurnal belum dijawab. Tetap kumpulkan jurnal? Jurnal tidak bisa diubah lagi.`, `${missing} journal questions are unanswered. Submit the journals anyway? They cannot be changed afterwards.`)
           : t('Kumpulkan jurnal? Jurnal tidak bisa diubah lagi dan akan masuk ke Buku besar. Setelah itu bagian neraca saldo dan laporan terbuka.',
@@ -1074,7 +1182,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       }}/>}
       {!stageOne && <AsyncButton primary label={isExam ? t('Kumpulkan ujian', 'Submit exam') : t('Kumpulkan tugas', 'Submit assignment')} done={t('Tugas dikumpulkan.', 'Assignment submitted.')} run={async () => {
         const answerMap = collect()
-        const missing = items.filter(i => !answerMap[String(i.item_no)]).length
+        const missing = items.filter(i => i.kind === 'case' ? !answeredCase(i, answerMap) : !answerMap[String(i.item_no)]).length
         if (!window.confirm(missing
           ? t(`${missing} soal belum dijawab. Tetap kumpulkan? Jawaban tidak bisa diubah lagi.`, `${missing} questions are unanswered. Submit anyway? Answers cannot be changed afterwards.`)
           : t('Kumpulkan tugas? Jawaban tidak bisa diubah lagi dan jurnal akan diposting ke perusahaan latihan.', 'Submit? Answers cannot be changed afterwards and journals will be posted to your practice company.'))) return false
@@ -1087,6 +1195,39 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
     {loaded && !open && !done && !(isExam && started === null && assignment.status === 'published') && !timeNote
       && <Notice>{t('Tidak menerima jawaban lagi. Jawaban yang sudah tersimpan dikumpulkan saat guru menutupnya.', 'No longer accepting answers. Saved answers are submitted when the teacher closes it.')}</Notice>}
   </section>
+}
+
+type StudentDoc = { id: string; kind: string; number: string; doc_date: string; contact_name: string | null; total: string; status: string }
+// Soal Mode Transaksi di halaman murid: nota, formulir Mode Transaksi di tempat, dan bukti yang dipakai untuk menjawab.
+function BuktiAnswer({ doc, company, open, done, docs, picked, matched, saved, onPick, onPosted }: {
+  doc: Bukti; company: string | null; open: boolean; done: boolean; docs: StudentDoc[]; picked: string; matched: StudentDoc | null; saved?: Answer
+  onPick: (id: string) => void; onPosted: () => void }) {
+  const t = useT()
+  const language = useContext(Language)
+  const [entering, setEntering] = useState(false)
+  const menu = buktiMenus[doc.kind]
+  const sameKind = docs.filter(d => d.status === 'posted' && d.kind === doc.kind)
+  return <div className="stack bukti-answer">
+    <NotaCard doc={doc}/>
+    {open && <>
+      <p className="muted">{t(`Input nota ini di Mode Transaksi › ${menu.id} dengan nomor bukti ${doc.number}. KAS membuat jurnalnya; jurnal itulah yang dinilai.`,
+        `Enter this document under Transaction Mode › ${menu.en} with document number ${doc.number}. KAS makes the journal, and that journal is graded.`)}</p>
+      <div className="actions">
+        <button type="button" className={entering ? 'primary' : 'secondary'} disabled={!company} onClick={() => setEntering(e => !e)}>
+          {entering ? t('Tutup formulir', 'Close the form') : t('Input bukti ini', 'Enter this document')}</button>
+        <Field label={t('Bukti yang dipakai untuk soal ini', 'Document used for this question')}><select value={picked} onChange={e => onPick(e.target.value)}>
+          <option value="">{t(`Otomatis: bukti bernomor ${doc.number}`, `Automatic: document numbered ${doc.number}`)}</option>
+          {sameKind.map(d => <option key={d.id} value={d.id}>{d.number} · {d.doc_date}{d.contact_name ? ` · ${d.contact_name}` : ''} · {formatMoney(cents(String(d.total)), language)}</option>)}
+        </select></Field>
+      </div>
+      <p className={matched ? 'muted' : 'muted warn-text'}>{matched
+        ? t(`Bukti yang akan dinilai: ${matched.number} (${formatMoney(cents(String(matched.total)), language)}).`, `Document to be graded: ${matched.number}.`)
+        : t('Belum ada bukti yang cocok. Simpan buktinya dulu, atau pilih bukti di atas.', 'No matching document yet. Save it first, or pick one above.')}</p>
+      {entering && company && <div className="bukti-form"><Transaksi company={company} section={menu.section} canPost onPosted={onPosted}/></div>}
+    </>}
+    {done && saved?.lines?.length ? <details><summary>{t(`Jurnal dari bukti Anda (${saved.number ?? ''})`, `Journal from your document (${saved.number ?? ''})`)}</summary><KeyLines lines={saved.lines}/></details>
+      : done ? <p className="muted">{t('Tidak ada bukti yang dinilai untuk soal ini.', 'No document was graded for this question.')}</p> : null}
+  </div>
 }
 
 function StudentView({ user, classes }: { user: string; classes: Classroom[] }) {
@@ -1125,7 +1266,8 @@ function StudentView({ user, classes }: { user: string; classes: Classroom[] }) 
         const grade = !hidden && s?.status === 'submitted' && s.max_score && Number(s.max_score) > 0
           ? (s.teacher_grade !== null ? Number(s.teacher_grade) : Math.round(Number(s.auto_score) * 10000 / Number(s.max_score)) / 100) : null
         return { key: a.id, cells: [<span>{a.title}{a.mode === 'exam' && <> <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span></>}
-          {a.mode === 'practice' && <> <span className="badge good">{t('Latihan', 'Practice')}</span></>}</span>, className(a.class_id), a.due_at ? new Date(a.due_at).toLocaleString() : '—',
+          {a.mode === 'practice' && <> <span className="badge good">{t('Latihan', 'Practice')}</span></>}
+          {(a.work_mode === 'transaction' || a.work_mode === 'mixed') && <> <span className="badge">{t('Mode Transaksi', 'Transaction Mode')}</span></>}</span>, className(a.class_id), a.due_at ? new Date(a.due_at).toLocaleString() : '—',
           <span className={badgeClass(status)}>{t(...statusNames[status])}</span>, grade ?? '—',
           <button className="link-button" onClick={() => setOpened(a)}>{status === 'submitted' || a.status === 'closed' ? t('Lihat', 'View')
             : a.mode === 'exam' && status === 'not_started' ? t('Mulai ujian', 'Start exam') : t('Kerjakan', 'Work on it')}</button>] }
@@ -1153,3 +1295,6 @@ export function Assignments({ user, classes, schools }: { user: string; classes:
     {learning.length > 0 && <StudentView user={user} classes={learning}/>}
   </div>
 }
+
+// Dipakai pratinjau (demo dengan data contoh) dan pengujian tampilan.
+export { Editor as AssignmentEditor, AnswerSheet }

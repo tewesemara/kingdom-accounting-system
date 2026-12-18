@@ -5,11 +5,14 @@
 import { docCode, type DocAccount, type DocLine, type DocOpening } from './docAccounts.ts'
 import { amount, isoDate, rowsToItems, templateHeader, type RawItem } from './questionImport.ts'
 import type { Sheet } from './excel'
+import { cleanBukti, recodeBukti, type Bukti } from './bukti.ts'
 
 export type DraftLine = { account_code: string; debit: string; credit: string }
 export type DraftItem = {
   kind: 'case' | 'choice' | 'short'; prompt: string; tx_date: string; entry_kind: 'general' | 'adjusting'; points: string; cp_element: string
   options: string[]; correct: number[]; multi: boolean; accepted: string[]; lines: DraftLine[]
+  // Soal Mode Transaksi: nota yang diinput murid (kunci dihitung ulang dari nota di editor tugas).
+  document?: Bukti
 }
 // Daftar saldo piutang per pelanggan / utang per pemasok dan daftar aset tetap dari naskah (atau dari soal otomatis).
 export type DraftContact = { kind: 'customer' | 'supplier'; code: string; name: string; amount: string }
@@ -63,7 +66,9 @@ export function toDraftItems(raw: unknown[], year: number): DraftItem[] {
     if (!prompt) continue
     const correct = Array.isArray(entry.correct) ? entry.correct.filter((n): n is number => Number.isInteger(n) && n >= 0)
       : (text(entry.correct).toUpperCase().match(/\b[A-F]\b/g) ?? []).map(l => 'ABCDEF'.indexOf(l))
+    const document = kind === 'case' ? cleanBukti((entry as { document?: unknown }).document, year) : null
     out.push({
+      ...(document ? { document } : {}),
       kind, prompt, tx_date: kind === 'case' ? isoDate(entry.tx_date, `${year}-01-01`) : '',
       entry_kind: /penyesuaian|adjust/i.test(text(entry.entry_kind)) ? 'adjusting' : 'general',
       points: amount(entry.points) && amount(entry.points) !== '0' ? amount(entry.points) : kind === 'case' ? '10' : '5',
@@ -194,7 +199,7 @@ export function kasControlCodes(draft: Draft): { draft: Draft; swaps: [string, s
       ...draft,
       accounts: draft.accounts.map(a => ({ ...a, code: re(a.code) })).sort((x, y) => x.code.localeCompare(y.code)),
       opening: draft.opening ? { ...draft.opening, lines: lines(draft.opening.lines).sort((x, y) => x.account_code.localeCompare(y.account_code)) } : null,
-      items: draft.items.map(i => ({ ...i, lines: lines(i.lines) })),
+      items: draft.items.map(i => ({ ...i, lines: lines(i.lines), ...(i.document ? { document: recodeBukti(i.document, re) } : {}) })),
       assets: draft.assets?.map(a => ({ ...a, asset_account: re(a.asset_account), accum_account: re(a.accum_account), expense_account: re(a.expense_account) })),
     },
   }
@@ -315,10 +320,12 @@ export function draftIssues(draft: Draft, year: number, currentCodes: string[] =
     if (!item.prompt.trim()) issues.push({ section: 'items', index: i, text: `${label}: teks soal kosong.` })
     if (item.kind === 'case') {
       const d = sum(item.lines, 'debit'), c = sum(item.lines, 'credit')
-      if (item.lines.length < 2) issues.push({ section: 'items', index: i, text: `${label}: kunci jurnal perlu minimal 2 baris.` })
+      // Soal bukti: kunci dihitung ulang dari nota di editor tugas, jadi kunci AI tidak perlu dibetulkan di sini.
+      if (item.document) { /* kunci dari nota */ }
+      else if (item.lines.length < 2) issues.push({ section: 'items', index: i, text: `${label}: kunci jurnal perlu minimal 2 baris.` })
       else if (d !== c || d === 0n) issues.push({ section: 'items', index: i, text: `${label}: kunci belum seimbang (debit ${rupiah(d)}, kredit ${rupiah(c)}).` })
       const unknown = [...new Set(item.lines.map(l => l.account_code).filter(code => known.size && !known.has(code)))]
-      if (unknown.length) issues.push({ section: 'items', index: i, text: `${label}: akun ${unknown.join(', ')} tidak ada di daftar akun.` })
+      if (unknown.length && !item.document) issues.push({ section: 'items', index: i, text: `${label}: akun ${unknown.join(', ')} tidak ada di daftar akun.` })
       if (!item.tx_date.startsWith(`${year}-`)) issues.push({ section: 'items', index: i, text: `${label}: tanggal harus di tahun buku ${year}.` })
     } else if (item.kind === 'choice' && (item.options.length < 2 || !item.correct.length)) {
       issues.push({ section: 'items', index: i, text: `${label}: pilihan jawaban atau kuncinya belum lengkap.` })
@@ -331,6 +338,7 @@ export function draftIssues(draft: Draft, year: number, currentCodes: string[] =
 export const draftToRaw = (items: DraftItem[]) => items.map(i => ({
   kind: i.kind === 'choice' && i.multi ? 'pgk' : i.kind, prompt: i.prompt, tx_date: i.tx_date, entry_kind: i.entry_kind, points: i.points,
   cp_element: i.cp_element, options: i.options, correct: i.correct, multi: i.multi, accepted: i.accepted, lines: i.lines,
+  ...(i.document ? { document: i.document } : {}),
 }))
 
 // Padanan kode naskah ke daftar akun yang sekarang: dari peta AI dulu, lalu nama akun yang sama persis.

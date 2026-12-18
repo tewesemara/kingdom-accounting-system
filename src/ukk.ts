@@ -3,9 +3,10 @@ import type { ReportSpec } from './ReportQuestion'
 // Kode akun mengikuti template perusahaan jasa KAS (format MYOB). Total 100 poin:
 // 11 transaksi × 4 + 4 penyesuaian × 5 + 3 pilihan ganda × 4 + 2 isian × 6 = 88, ditambah cek saldo akhir 12.
 type Line = { account_code: string; debit: string; credit: string }
+import type { Bukti } from './bukti'
 export type PackageItem = {
   kind: 'case' | 'choice' | 'short' | 'report'; prompt: string; points: string; cp_element: string | null
-  tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec
+  tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec; document?: Bukti
   answer: { lines?: Line[]; choice?: number; choices?: number[]; accepted?: string[] }
 }
 const pair = (debit: string, credit: string, amount: string): Line[] => [

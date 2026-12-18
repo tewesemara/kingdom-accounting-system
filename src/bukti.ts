@@ -96,6 +96,12 @@ export function cleanBukti(raw: unknown, year?: number): Bukti | null {
   return out
 }
 
+// Ganti kode akun di nota (kode naskah -> kode materi).
+export function recodeBukti(doc: Bukti, re: (code: string) => string): Bukti {
+  return { ...doc, ...(doc.cash_account ? { cash_account: re(doc.cash_account) } : {}),
+    ...(doc.lines ? { lines: doc.lines.map(l => l.account_code ? { ...l, account_code: re(l.account_code) } : l) } : {}) }
+}
+
 // Akun terhubung ditebak dari nama akun, sama dengan kas_private.link_guess (kas_046).
 const linkRules: Record<string, { kinds: string[]; patterns: string[]; code: string }> = {
   cash: { kinds: ['asset'], patterns: ['kas', 'cash', 'cash on hand', 'kas tunai', 'kas di tangan', 'kas besar', 'kas %'], code: '1-1100' },
@@ -188,8 +194,12 @@ export function buktiKeys(docs: Bukti[], ctx: MaterialContext): BuktiResult[] {
   }
   const order = docs.map((d, i) => ({ d, i })).sort((a, b) => a.d.date.localeCompare(b.d.date) || a.i - b.i)
   const out: BuktiResult[] = docs.map(() => ({ lines: [], problems: [], total: '0' }))
+  const seen = new Set<string>()
   for (const { d, i } of order) {
     const problems: string[] = []
+    const id = d.kind + ':' + d.number.trim().toLowerCase()
+    if (seen.has(id)) problems.push(`Nomor ${d.number} dipakai dua kali untuk jenis bukti yang sama; murid tidak bisa menyimpan nomor yang sama dua kali. Ganti nomornya.`)
+    seen.add(id)
     const need = (key: string) => { if (!links[key]) problems.push(`Akun terhubung "${key}" tidak ditemukan di daftar akun materi.`) }
     const cashAccount = d.cash_account && known.has(d.cash_account) ? d.cash_account : links.cash
     let rows: JournalRow[] = [], total = 0n

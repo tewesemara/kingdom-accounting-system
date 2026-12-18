@@ -1,6 +1,7 @@
 // Daftar akun dan neraca saldo dari naskah soal (mis. paket UKK) yang dibaca AI.
 // Dibersihkan di perangkat sebelum dipakai: kode diseragamkan (11110 -> 1-1110), akun ganda dibuang,
 // neraca saldo hanya memuat akun yang ada di daftar, dan kunci jurnal bisa dipetakan ke daftar akun lain.
+import { recodeBukti, type Bukti } from './bukti.ts'
 
 export type DocAccount = { code: string; name: string; kind: string; normal: 'debit' | 'credit' }
 export type DocLine = { account_code: string; debit: string; credit: string }
@@ -113,12 +114,13 @@ export function cleanAccountMap(raw: unknown, targetCodes: string[]): Map<string
 // Kunci jurnal soal memakai kode naskah; seragamkan formatnya, atau ganti ke kode tujuan bila ada padanannya.
 export function recodeItems(items: unknown[], map?: Map<string, string>): unknown[] {
   return items.map(item => {
-    const i = item as { lines?: unknown }
+    const i = item as { lines?: unknown; document?: Bukti }
     if (!Array.isArray(i?.lines)) return item
+    const re = (code: string) => { const c = docCode(code); return c ? (map ? map.get(c) ?? c : c) : code }
     return { ...i, lines: i.lines.map(line => {
       const l = line as { account_code?: unknown }
       const code = docCode(l?.account_code)
       return code ? { ...l, account_code: map ? map.get(code) ?? code : code } : line
-    }) }
+    }), ...(i.document ? { document: recodeBukti(i.document, re) } : {}) }
   })
 }

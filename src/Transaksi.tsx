@@ -94,11 +94,12 @@ const linkCodes = (links: Links) => Object.fromEntries(Object.entries(links.link
 const postable = (accounts: Account[]) => accounts.filter(a => !a.is_header && a.is_active)
 const accountLabel = (accounts: Account[], code: string) => { const a = accounts.find(x => x.code === code); return a ? `${a.code} ${a.name}` : code || '—' }
 
-export function Transaksi({ company, section, canPost }: { company: string; section: TransaksiSection; canPost: boolean }) {
+// onPosted: dipanggil setelah bukti disimpan atau dibatalkan (dipakai soal Mode Transaksi di halaman tugas).
+export function Transaksi({ company, section, canPost, onPosted }: { company: string; section: TransaksiSection; canPost: boolean; onPosted?: () => void }) {
   const t = useT()
   const [version, setVersion] = useState(0)
   const { book, error } = useBook(company, version)
-  const reload = () => setVersion(v => v + 1)
+  const reload = () => { setVersion(v => v + 1); onPosted?.() }
   if (error) return <Notice error>{message(t, error)}</Notice>
   if (!book) return <p role="status">{t('Memuat…', 'Loading…')}</p>
   const props = { company, book, canPost, reload }

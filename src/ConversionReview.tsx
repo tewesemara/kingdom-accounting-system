@@ -2,6 +2,7 @@
 // ditampilkan sebagai tabel yang bisa dibetulkan guru: data perusahaan, daftar akun, saldo awal, dan soal beserta kuncinya.
 // Dari sini guru bisa menyimpan draf sebagai templat Excel KAS (dibuka lagi tanpa AI), membuat materi baru dari naskah,
 // atau memasukkan soal dengan daftar akun materi yang sekarang.
+import { BuktiEditor, NotaCard } from './NotaCard'
 import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileDown, Plus, Trash2, X } from 'lucide-react'
 import { AmountInput } from './AmountInput'
@@ -251,7 +252,11 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
               <option value="general">Umum</option><option value="adjusting">Penyesuaian</option></select></Field>
             <Field label="Poin"><input inputMode="numeric" value={item.points} onChange={e => setItem(i, { points: e.target.value.replace(/[^\d]/g, '') })}/></Field>
           </div>
-          <div className="convert-scroll">{lineTable(item.lines, lines => setItem(i, { lines }), `Soal ${i + 1}`)}</div>
+          {item.document ? <div className="stack">
+            <p className="muted">Soal Mode Transaksi: murid menginput nota ini. Kunci jurnalnya dihitung otomatis dari nota setelah soal dimasukkan ke tugas.</p>
+            <NotaCard doc={item.document}/>
+            <BuktiEditor doc={item.document} onChange={document => setItem(i, { document, tx_date: document.date })}/>
+          </div> : <div className="convert-scroll">{lineTable(item.lines, lines => setItem(i, { lines }), `Soal ${i + 1}`)}</div>}
         </>}
         {item.kind === 'choice' && <div className="stack">{item.options.map((o, n) => <label key={n} className="choice">
           <input type="checkbox" checked={item.correct.includes(n)} aria-label={`Kunci pilihan ${'ABCDEF'[n]}`}

@@ -8,6 +8,9 @@
 // - "subject" = mata pelajaran tugas; "accounting" false = soal umum (pilihan ganda, PG kompleks, isian) tanpa jurnal dan daftar akun.
 // - mode "receipt": baca 1-10 foto/halaman berisi nota; satu halaman bisa memuat beberapa nota. Satu soal jurnal per nota,
 //   image_index menunjuk halamannya dan box_2d [ymin,xmin,ymax,xmax] (0-1000) letak nota agar aplikasi memotong gambarnya.
+// - "transaction": true (dengan "extract" atau "generate"): soal Mode Transaksi. Setiap soal jurnal juga membawa "document"
+//   (nota/faktur/bukti kas yang diinput murid di Mode Transaksi); kunci jurnalnya dihitung ulang aplikasi dari nota itu.
+//   "generate" + transaction membuat nota contoh dari isi materi (pelanggan, pemasok, barang, persediaan, PPN) untuk satu bulan.
 // Hasil hanya draf: aplikasi memeriksa (jurnal seimbang, kode akun dikenal) dan guru mengubahnya sebelum disimpan.
 // Hanya guru/admin sekolah yang disetujui, atau owner KAS. Secret: GEMINI_API_KEY (sama dengan kas-faq-ai).
 // Opsional: GEMINI_SOAL_MODEL (bawaan gemini-3.6-flash) dan GEMINI_SOAL_MODEL_BACKUP (bawaan gemini-3.5-flash-lite), dipakai pada otak "standar".
@@ -73,6 +76,29 @@ const schema = {
           correct: { type: 'ARRAY', items: { type: 'INTEGER' } },
           accepted: { type: 'ARRAY', items: { type: 'STRING' } },
           image_index: { type: 'INTEGER' },
+          document: {
+            type: 'OBJECT',
+            properties: {
+              kind: { type: 'STRING', enum: ['sales_invoice', 'purchase_invoice', 'customer_receipt', 'supplier_payment', 'cash_in', 'cash_out'] },
+              number: { type: 'STRING' }, date: { type: 'STRING' }, party: { type: 'STRING' }, party_code: { type: 'STRING' },
+              cash: { type: 'BOOLEAN' }, terms: { type: 'STRING' }, tax_code: { type: 'STRING' }, freight: { type: 'NUMBER' },
+              cash_account: { type: 'STRING' }, note: { type: 'STRING' },
+              lines: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: { item_code: { type: 'STRING' }, account_code: { type: 'STRING' }, description: { type: 'STRING' },
+                    qty: { type: 'NUMBER' }, unit: { type: 'STRING' }, price: { type: 'NUMBER' }, discount_pct: { type: 'NUMBER' } },
+                  required: ['description', 'qty', 'price'],
+                },
+              },
+              settles: {
+                type: 'ARRAY',
+                items: { type: 'OBJECT', properties: { invoice: { type: 'STRING' }, amount: { type: 'NUMBER' }, discount: { type: 'NUMBER' } }, required: ['invoice'] },
+              },
+            },
+            required: ['kind', 'number', 'date'],
+          },
           box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } },
           lines: {
             type: 'ARRAY',
@@ -90,6 +116,8 @@ const schema = {
     instructions: { type: 'STRING' },
     company_type: { type: 'STRING' },
     company_name: { type: 'STRING' },
+    inventory_system: { type: 'STRING', enum: ['periodic', 'perpetual'] },
+    tax_code: { type: 'STRING', enum: ['PPN', 'PPN-DPP', 'BEBAS'] },
     doc_accounts: {
       type: 'ARRAY',
       items: {
@@ -156,6 +184,21 @@ const schema = {
   required: ['title', 'instructions', 'items'],
 }
 
+// Format "document" (Mode Transaksi), dipakai saat membaca naskah dan saat membuat nota otomatis.
+const DOCUMENT_RULES = `MODE TRANSAKSI (input bukti seperti di MYOB): murid TIDAK menulis jurnal, tetapi menginput bukti transaksi; jurnalnya dibuat aplikasi. Untuk setiap soal "case" yang berasal dari satu bukti transaksi, isi "document":
+- "kind": "sales_invoice" (faktur/nota penjualan, tunai atau kredit), "purchase_invoice" (faktur/nota pembelian, tunai atau kredit), "customer_receipt" (penerimaan pelunasan piutang dari pelanggan), "supplier_payment" (pembayaran utang kepada pemasok), "cash_in" (kas masuk lain: setoran modal, pinjaman, pendapatan lain-lain), "cash_out" (kas keluar lain: beban, prive, pembelian aset atau perlengkapan secara tunai).
+- "number": nomor dokumen persis seperti di naskah (bila tidak ada, buat berurutan FJ-001, FB-001, BKM-001, BKK-001, KM-001, KK-001). "date": YYYY-MM-DD.
+- "party": nama pelanggan/pemasok persis seperti di daftar pelanggan/pemasok; "party_code": kodenya bila ada. Kosongkan untuk penjualan tunai tanpa nama dan untuk kas masuk/keluar lain.
+- "cash": true bila dibayar tunai saat itu juga (nota kontan), false bila kredit. "terms": syarat pembayaran seperti "2/10, n/30" bila ada.
+- "tax_code": "PPN" = PPN 12% dari harga, "PPN-DPP" = PPN 12% x DPP 11/12 (sama dengan PPN 11% dari harga), "BEBAS" = tanpa PPN.
+- "lines" untuk faktur: satu baris per barang/jasa, "item_code" = kode barang di kartu persediaan (kosong untuk jasa atau bukan barang dagangan), "description", "qty", "unit", "price" = harga satuan SEBELUM PPN, "discount_pct" = diskon dagang dalam persen (0 bila tidak ada). Untuk jasa atau bukan barang dagangan isi "account_code" (akun pendapatan, beban, atau aset dari DAFTAR AKUN). Untuk "cash_in"/"cash_out": satu baris per akun lawan dengan "account_code", "description", "qty" 1, dan "price" = jumlah rupiahnya.
+- "freight": ongkos angkut yang ditanggung pembeli pada faktur pembelian (0 bila tidak ada).
+- "settles" untuk "customer_receipt"/"supplier_payment": setiap faktur yang dilunasi: "invoice" = nomor faktur (atau "Saldo awal" bila melunasi saldo awal piutang/utang), "amount" = jumlah tagihan yang dilunasi termasuk PPN (sebelum potongan), "discount" = potongan tunai yang diambil (0 bila tidak).
+- "cash_account": kode akun bank dari DAFTAR AKUN bila dibayar lewat bank/cek; kosong bila lewat kas.
+- "note": keterangan singkat yang perlu dibaca murid, tanpa menyebut akun atau jurnal.
+Retur penjualan/pembelian, jurnal penyesuaian, dan memo tetap soal "case" biasa tanpa "document". Tetap isi "lines" kunci jurnal untuk setiap soal "case".
+Isi juga "inventory_system" ("perpetual" atau "periodic" sesuai ketentuan naskah atau materi) dan "tax_code" (kode pajak yang paling sering dipakai).`
+
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max) : ''
 const kindNames: Record<string, string> = { case: 'jurnal (studi kasus transaksi)', choice: 'pilihan ganda', short: 'isian singkat', multi: 'pilihan ganda kompleks (2-3 jawaban benar)' }
 const generalLevels: Record<string, string> = { mudah: 'mudah (mengingat dan memahami)', sedang: 'sedang (memahami dan menerapkan)', sulit: 'sulit (menerapkan dan menganalisis)', hots: 'HOTS (menganalisis, mengevaluasi, studi kasus)' }
@@ -215,7 +258,38 @@ Deno.serve(async req => {
   }
 
   let parts: Part[]
-  if (body.mode === 'generate') {
+  const transaction = accounting && body.transaction === true
+  if (body.mode === 'generate' && transaction) {
+    const count = Math.min(Math.max(Math.round(Number(body.count) || 10), 1), 20)
+    const level = levels[clean(body.level, 10)] ?? levels.sedang
+    const topic = clean(body.topic, 300)
+    const month = /^\d{4}-\d{2}$/.test(clean(body.month, 7)) ? clean(body.month, 7) : `${year}-12`
+    const docNames: Record<string, string> = { sales_invoice: 'faktur penjualan (kredit dan tunai)', purchase_invoice: 'faktur pembelian (kredit dan tunai)', customer_receipt: 'penerimaan pelunasan piutang', supplier_payment: 'pembayaran utang', cash_in: 'kas masuk lain', cash_out: 'kas keluar untuk beban' }
+    const wanted = (Array.isArray(body.doc_kinds) ? body.doc_kinds : []).filter(k => typeof k === 'string' && docNames[k]) as string[]
+    const people = (Array.isArray(body.contacts) ? body.contacts : []).slice(0, 60).map(c => {
+      const x = c as Record<string, unknown>
+      return `${clean(x.kind, 10) === 'supplier' ? 'Pemasok' : 'Pelanggan'} ${clean(x.code, 20)} ${clean(x.name, 80)}${Number(x.amount) > 0 ? ` (saldo awal Rp${Math.round(Number(x.amount))})` : ''}`
+    })
+    const goods = (Array.isArray(body.stock) ? body.stock : []).slice(0, 60).map(g => {
+      const x = g as Record<string, unknown>
+      return `${clean(x.code, 30)} ${clean(x.name, 80)}${clean(x.unit, 20) ? ` (${clean(x.unit, 20)})` : ''}: stok awal ${Number(x.qty) || 0}, harga pokok Rp${Math.round(Number(x.unit_cost) || 0)} per unit`
+    })
+    const system = clean(body.inventory_system, 10) === 'perpetual' ? 'perpetual' : 'periodik'
+    const tax = ['PPN', 'PPN-DPP', 'BEBAS'].includes(clean(body.tax_code, 10)) ? clean(body.tax_code, 10) : 'PPN'
+    parts = [{ text: `${accountText}
+
+${DOCUMENT_RULES}
+
+Buat tepat ${count} bukti transaksi fiktif yang runtut untuk ${company} selama bulan ${month} (tanggal ${month}-01 sampai akhir bulan), tingkat kesulitan ${level}.
+Jenis bukti yang dipakai: ${(wanted.length ? wanted : Object.keys(docNames)).map(k => docNames[k]).join(', ')} (bagi kira-kira rata, faktur lebih dulu daripada pelunasannya).
+${topic ? `Permintaan guru: ${topic}
+` : ''}Sistem persediaan materi: ${system}. Kode pajak bawaan: ${tax}.
+PELANGGAN DAN PEMASOK materi (pakai kode dan nama persis):
+${people.join('\n') || '(kosong: buat 2-3 pelanggan P01.. dan 2 pemasok S01.. fiktif)'}
+BARANG DAGANGAN materi (pakai kode persis):
+${goods.join('\n') || '(kosong: buat 2-4 barang BRG-01.. fiktif bila perusahaan dagang)'}
+Aturan: setiap bukti = satu soal "case" dengan "document" lengkap, "lines" kunci jurnal, "tx_date" = tanggal bukti, "entry_kind" "general", poin 10. "prompt" = jenis dokumen, nomor, tanggal, dan pihak lawan saja (murid membaca angka dari nota). Pelunasan hanya untuk faktur kredit yang dibuat lebih dulu di daftar ini atau saldo awal pelanggan/pemasok di atas, dan tidak melebihi tagihannya; potongan tunai hanya bila dibayar dalam masa potongan. Jangan menjual barang melebihi stok (stok awal ditambah pembelian sebelumnya). Harga jual wajar di atas harga pokok. Angka bulat rupiah.` }]
+  } else if (body.mode === 'generate') {
     const count = Math.min(Math.max(Math.round(Number(body.count) || 5), 1), 20)
     const kinds = pickKinds(accounting ? 'case' : 'choice')
     const level = accounting ? levels[clean(body.level, 10)] ?? levels.sedang : generalLevels[clean(body.level, 10)] ?? generalLevels.sedang
@@ -275,7 +349,8 @@ Dokumen bisa berupa naskah soal lengkap (misalnya paket Uji Kompetensi): identit
 14. Persediaan awal: bila dokumen memuat kartu persediaan, daftar persediaan barang, atau rincian saldo awal persediaan per barang, isi "stock": "code" (kode barang di dokumen atau kosong), "name" (nama barang), "unit" (satuan), "method" ("fifo" atau "average" sesuai metode penilaian di ketentuan), "qty" (jumlah unit saldo awal) dan "unit_cost" (harga pokok per unit saldo awal). Kosongkan bila tidak ada.
 Bagian daftar piutang, daftar utang, persediaan awal, dan aktiva tetap WAJIB diisi bila dokumen memuatnya, walaupun tampil sebagai tabel atau lampiran.`
       : `${accountText}\n\nSalin SEMUA soal yang ada di ${where} berikut apa adanya (jangan mengarang soal baru, jangan menghilangkan nominal). Tentukan jenis tiap soal. Bila kunci jawaban tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar. Bagian petunjuk dan ketentuan bukan soal; ringkas di "instructions". Maksimal 40 soal.`
-    const head = context ? `${note}\n\nKONTEKS DARI BAGIAN AWAL DOKUMEN YANG SAMA (ketentuan dan informasi; pakai untuk kunci, JANGAN dijadikan soal lagi):\n${context}` : note
+    const noted = transaction ? `${note}\n\n${DOCUMENT_RULES}` : note
+    const head = context ? `${noted}\n\nKONTEKS DARI BAGIAN AWAL DOKUMEN YANG SAMA (ketentuan dan informasi; pakai untuk kunci, JANGAN dijadikan soal lagi):\n${context}` : noted
     if (pages.length) {
       if (pages.length > 10 || pages.some(i => typeof i?.data !== 'string' || typeof i?.mime !== 'string' || !/^image\/(png|jpe?g|webp)$/.test(i.mime))) return json({ error: 'bad_request' }, 400)
       if (pages.reduce((n, i) => n + (i.data as string).length, 0) > 20_000_000) return json({ error: 'too_large' }, 413)
@@ -335,6 +410,8 @@ Aturan soal nota:
         const parsed = JSON.parse(last.text)
         if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60),
           company_name: clean(parsed.company_name, 100),
+          inventory_system: parsed.inventory_system === 'perpetual' || parsed.inventory_system === 'periodic' ? parsed.inventory_system : '',
+          tax_code: ['PPN', 'PPN-DPP', 'BEBAS'].includes(parsed.tax_code) ? parsed.tax_code : '',
           doc_accounts: Array.isArray(parsed.doc_accounts) ? parsed.doc_accounts.slice(0, 300) : [],
           opening: parsed.opening && typeof parsed.opening === 'object' && Array.isArray(parsed.opening.lines) ? { date: clean(parsed.opening.date, 10), label: clean(parsed.opening.label, 120), lines: parsed.opening.lines.slice(0, 300), total_debit: Number(parsed.opening.total_debit) || 0, total_credit: Number(parsed.opening.total_credit) || 0 } : null,
           account_map: Array.isArray(parsed.account_map) ? parsed.account_map.slice(0, 300) : [],

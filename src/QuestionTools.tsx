@@ -65,7 +65,10 @@ export function NotaImage({ path }: { path: string }) {
   </figure>
 }
 
-export type AssignmentMeta = { title: string; instructions: string; overwrite: boolean }
+export type AssignmentMeta = { title: string; instructions: string; overwrite: boolean; inventory?: string; tax?: string }
+// Isi materi untuk nota otomatis Mode Transaksi: pelanggan/pemasok, barang, sistem persediaan, kode pajak.
+export type NotaContext = { contacts: { kind: string; code?: string; name: string; amount?: string | number }[]; stock: { code: string; name: string; unit?: string; qty: string | number; unit_cost: string | number }[]; inventory: string; taxCode: string }
+const docKindOptions = [['sales_invoice', 'Faktur penjualan'], ['purchase_invoice', 'Faktur pembelian'], ['customer_receipt', 'Penerimaan piutang'], ['supplier_payment', 'Pembayaran utang'], ['cash_in', 'Kas masuk lain'], ['cash_out', 'Kas keluar (beban)']] as const
 
 // Potong satu nota dari halaman berdasarkan kotak [ymin,xmin,ymax,xmax] skala 0-1000 (dengan sedikit margin).
 // Kotak tidak sah atau hampir seluruh halaman → halaman utuh.
@@ -102,13 +105,14 @@ const materialErrors: Record<string, [string, string]> = {
   not_allowed: ['Hanya guru kelas ini yang bisa menambah materi.', 'Only this class teacher can add materials.'],
 }
 
-export function QuestionTools({ accounts, year, room, first, mode, minutes, subject, classroom, onAdd, onMaterial, onReviewing }: {
+export function QuestionTools({ accounts, year, room, first, mode, minutes, subject, classroom, onAdd, onMaterial, onReviewing, notaContext }: {
   accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string; subject?: string | null
   classroom?: string
   onAdd: (items: PackageItem[], meta?: AssignmentMeta) => void
   onMaterial?: (material: { id: string; title: string; accounts: Account[]; year: number }) => void
   // Dipanggil saat tabel periksa naskah/AI dibuka atau ditutup, agar editor tugas bisa menyembunyikan daftar soalnya.
   onReviewing?: (open: boolean) => void
+  notaContext?: NotaContext
 }) {
   const t = useT()
   const [open, setOpen] = useState<'' | 'ai' | 'file'>('')
@@ -128,6 +132,11 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const [fillAll, setFillAll] = useState(true)
   // Soal otomatis dengan saldo awal: AI ikut menyusun neraca saldo awal, pelanggan/pemasok, dan aset tetap, lalu dipasang sebagai materi baru.
   const [withOpening, setWithOpening] = useState(false)
+  // Mode Transaksi: naskah dibaca menjadi soal input bukti, atau AI membuat nota/faktur contoh dari isi materi.
+  const [bukti, setBukti] = useState(false)
+  const [notaMode, setNotaMode] = useState(false)
+  const [month, setMonth] = useState(`${year}-12`)
+  const [docKinds, setDocKinds] = useState<string[]>(['sales_invoice', 'purchase_invoice', 'customer_receipt', 'supplier_payment', 'cash_out'])
   const [busy, setBusyState] = useState('')
   const busyLabel = useRef('')
   const setBusy = (label: string) => { busyLabel.current = label; setBusyState(label) }
@@ -167,7 +176,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         await new Promise(r => setTimeout(r, attempt === 2 ? 15000 : 40000))
       }
       const result = await supabase!.functions.invoke('kas-soal-ai', {
-        body: { ...body, year, company, assignment_mode: mode, minutes, subject: subject ?? '', accounting, accounts: accounting ? postable.map(a => ({ code: a.code, name: a.name })) : [] },
+        body: { ...(bukti && accounting && body.mode === 'extract' ? { transaction: true } : {}), ...body, year, company, assignment_mode: mode, minutes, subject: subject ?? '', accounting, accounts: accounting ? postable.map(a => ({ code: a.code, name: a.name })) : [] },
       })
       data = result.data; code = (data as { error?: string } | null)?.error ?? ''
       let status = 0
@@ -179,11 +188,12 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       if (!retry) break
     }
     if (label) setBusy(label)
-    const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string; company_name?: string
+    const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string; company_name?: string; inventory_system?: string; tax_code?: string
       doc_accounts?: unknown[]; opening?: unknown; account_map?: unknown[]; contacts?: unknown[]; assets?: unknown[]; stock?: unknown[] } | null
     if (reply?.items) return { items: reply.items, companyType: reply.company_type ?? '', companyName: reply.company_name ?? '',
       docAccounts: reply.doc_accounts ?? [], opening: reply.opening ?? null, accountMap: reply.account_map ?? [],
-      contacts: reply.contacts ?? [], assets: reply.assets ?? [], stock: reply.stock ?? [], meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll } }
+      contacts: reply.contacts ?? [], assets: reply.assets ?? [], stock: reply.stock ?? [], meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll,
+        ...(reply.inventory_system ? { inventory: reply.inventory_system } : {}), ...(reply.tax_code ? { tax: reply.tax_code } : {}) } }
     throw new Error(code === 'busy' ? t('Batas pemakaian AI gratis tercapai (10 kali per jam, 30 kali per hari per guru). Coba lagi nanti.', 'Free AI limit reached (10 per hour, 30 per day per teacher). Try again later.')
       : code === 'forbidden' ? t('Fitur ini khusus guru dan admin sekolah yang sudah disetujui.', 'Only approved teachers and school admins can use this.')
       : code === 'not_configured' ? t('Kunci Gemini belum dipasang di server.', 'The Gemini key is not configured on the server.')
@@ -200,6 +210,16 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
 
   const generate = () => run(t('Membuat soal…', 'Generating…'), async () => {
     setReview(null)
+    if (accounting && notaMode) {
+      if (!docKinds.length) throw new Error(t('Pilih minimal satu jenis bukti.', 'Choose at least one document type.'))
+      const ctx = notaContext ?? { contacts: [], stock: [], inventory: 'periodic', taxCode: 'PPN' }
+      const result = await callAi({ mode: 'generate', transaction: true, kinds: ['case'], count: Number(count), level, topic, month, doc_kinds: docKinds,
+        contacts: ctx.contacts.slice(0, 60), stock: ctx.stock.slice(0, 60), inventory_system: ctx.inventory, tax_code: ctx.taxCode })
+      const made = (result.items as { document?: unknown }[]).filter(i => i?.document)
+      if (!made.length) throw new Error(t('AI tidak membuat nota. Coba lagi.', 'The AI made no source documents. Try again.'))
+      finish(made, result.meta)
+      return
+    }
     const used = accounting ? kinds : kinds.filter(k => k !== 'case')
     if (!used.length) throw new Error(t('Pilih minimal satu jenis soal.', 'Choose at least one question type.'))
     const opening = accounting && withOpening && !material
@@ -475,6 +495,21 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       <p className="muted">{subject ? t(`Mata pelajaran tugas: ${subject}.`, `Assignment subject: ${subject}.`) : t('Tugas ini belum punya mata pelajaran.', 'This assignment has no subject yet.')}</p>
       <label className="choice"><input type="checkbox" checked={accounting} onChange={e => setAccountingChoice(e.target.checked)}/>
         {t('Soal akuntansi (ada soal jurnal dan memakai daftar akun)', 'Accounting questions (journal entries and chart of accounts)')}</label>
+      {accounting && <label className="choice"><input type="checkbox" checked={notaMode} onChange={e => setNotaMode(e.target.checked)}/>
+        {t('Nota & faktur untuk Mode Transaksi: AI membuat bukti transaksi contoh dari isi materi (pelanggan, pemasok, barang, persediaan, PPN); murid menginput buktinya, kunci dihitung otomatis.',
+          'Source documents for Transaction Mode: the AI writes sample invoices and receipts from the material; students enter them and the key is computed automatically.')}</label>}
+      {accounting && notaMode && <div className="stack">
+        <div className="fields">
+          <Field label={t('Bulan transaksi', 'Month')}><input type="month" value={month} onChange={e => setMonth(e.target.value)}/></Field>
+        </div>
+        <div className="actions">{docKindOptions.map(([key, label]) => <label className="choice" key={key}>
+          <input type="checkbox" checked={docKinds.includes(key)} onChange={e => setDocKinds(k => e.target.checked ? [...k, key] : k.filter(x => x !== key))}/>{label}</label>)}</div>
+        <p className="muted">{notaContext && (notaContext.contacts.length || notaContext.stock.length)
+          ? t(`Memakai isi materi: ${notaContext.contacts.length} pelanggan/pemasok, ${notaContext.stock.length} barang, persediaan ${notaContext.inventory === 'perpetual' ? 'perpetual' : 'periodik'}, kode pajak ${notaContext.taxCode}.`,
+            `Uses the material: ${notaContext.contacts.length} contacts, ${notaContext.stock.length} items.`)
+          : t('Materi ini belum punya daftar pelanggan, pemasok, atau barang. AI akan membuatnya sendiri; murid perlu membuat kartunya dulu di menu Kartu.',
+            'This material has no contacts or items yet; the AI will invent them and students create the cards first.')}</p>
+      </div>}
       <div className="fields">
         {accounting && <Field label={t('Jenis perusahaan', 'Company type')}><select value={company} onChange={e => setCompany(e.target.value)}>
           {companyTypes.map(c => <option key={c}>{c}</option>)}</select></Field>}
@@ -483,12 +518,12 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
           <option value="mudah">{t('Mudah', 'Easy')}</option><option value="sedang">{t('Sedang', 'Medium')}</option>
           <option value="sulit">{t('Sulit', 'Hard')}</option><option value="hots">HOTS</option></select></Field>
       </div>
-      <div className="actions">{shownKinds.map(([key, label]) => <label className="choice" key={key}>
-        <input type="checkbox" checked={kinds.includes(key)} onChange={e => setKinds(k => e.target.checked ? [...k, key] : k.filter(x => x !== key))}/>{label}</label>)}</div>
+      {!(accounting && notaMode) && <div className="actions">{shownKinds.map(([key, label]) => <label className="choice" key={key}>
+        <input type="checkbox" checked={kinds.includes(key)} onChange={e => setKinds(k => e.target.checked ? [...k, key] : k.filter(x => x !== key))}/>{label}</label>)}</div>}
       <Field label={material ? t('Fokus soal dari materi (opsional)', 'Focus within the material (optional)') : t('Topik atau materi (opsional)', 'Topic (optional)')}><input maxLength={300} value={topic}
         placeholder={accounting ? t('contoh: transaksi pembelian dan retur, jurnal penyesuaian akhir bulan', 'e.g. purchases and returns') : t('contoh: sistem peredaran darah, teks prosedur, persamaan linear', 'e.g. the circulatory system')}
         onChange={e => setTopic(e.target.value)}/></Field>
-      <div className="material-pick stack">
+      {!(accounting && notaMode) && <div className="material-pick stack">
         <strong>{t('Dari materi guru (opsional)', 'From your own material (optional)')}</strong>
         <p className="muted">{t('Pilih modul atau ringkasan materi (PDF, Word, teks) atau foto halaman buku (maks. 5). Soal dibuat hanya dari isi materi itu.',
           'Choose a module or summary (PDF, Word, text) or up to 5 page photos. Questions are written only from that material.')}</p>
@@ -498,19 +533,22 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         </div> : <div className="actions"><button type="button" className="secondary" disabled={!!busy} onClick={() => materialInput.current?.click()}><BookOpen size={16}/>{t('Pilih materi', 'Choose material')}</button></div>}
         {material?.cut && <p className="muted">{t('Materi panjang, hanya bagian awalnya yang dipakai.', 'Long material; only the first part is used.')}</p>}
         <input ref={materialInput} type="file" hidden multiple accept=".pdf,application/pdf,.docx,.txt,.md,image/*" onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void pickMaterial(f) }}/>
-      </div>
+      </div>}
       <label className="choice"><input type="checkbox" checked={fillAll} onChange={e => setFillAll(e.target.checked)}/>
         {t('Isi juga judul tugas dan petunjuk pengerjaan untuk siswa (menimpa isian yang ada)', 'Also fill in the title and student instructions (replaces current text)')}</label>
-      {accounting && !material && <label className="choice"><input type="checkbox" checked={withOpening} disabled={!postable.length} onChange={e => setWithOpening(e.target.checked)}/>
+      {accounting && !material && !notaMode && <label className="choice"><input type="checkbox" checked={withOpening} disabled={!postable.length} onChange={e => setWithOpening(e.target.checked)}/>
         {t('Dengan saldo awal: AI juga menyusun neraca saldo awal 1 Januari, daftar piutang per pelanggan, utang per pemasok, persediaan awal, dan aset tetap. Semuanya dipasang di buku setiap murid lewat materi baru.',
           'With opening balances: the AI also builds the opening trial balance, customers, suppliers and fixed assets, installed in every student’s book as a new material.')}</label>}
       {accounting && !postable.length && <p className="muted">{t('Daftar akun perusahaan tujuan belum tersedia, jadi kode akun buatan AI perlu diperiksa manual.', 'No target chart of accounts yet; check account codes manually.')}</p>}
-      <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void generate()}><Sparkles size={16}/>{busy || (material ? t('Buat soal dari materi', 'Generate from material') : t('Buat soal', 'Generate'))}</button>
+      <div className="actions"><button type="button" className="primary" disabled={!!busy} onClick={() => void generate()}><Sparkles size={16}/>{busy || (accounting && notaMode ? t('Buat nota otomatis', 'Generate documents') : material ? t('Buat soal dari materi', 'Generate from material') : t('Buat soal', 'Generate'))}</button>
         <span className="muted">{t('Memakai Gemini gratis. Soal dan kunci tetap wajib diperiksa guru sebelum diterbitkan.', 'Uses free Gemini. Always review questions and keys before publishing.')}</span></div>
     </div>}
     {open === 'file' && <div className="stack">
       <p className="muted">{t('Foto soal (JPG/PNG), PDF, dan Word (.docx) dibaca dengan AI. PDF dibaca seluruhnya; PDF hasil scan dibaca 10 halaman per kali. Naskah akuntansi (mis. soal UKK) diterjemahkan dulu ke format KAS dan ditampilkan untuk diperiksa; hasilnya bisa disimpan sebagai templat Excel KAS. Excel (.xlsx) atau CSV dibaca langsung tanpa AI bila memakai template.',
         'Photos, PDF and Word files are read with AI (whole PDF; scanned pages 10 at a time). Excel/CSV in the template format is read directly without AI.')}</p>
+      {accounting && <label className="choice"><input type="checkbox" checked={bukti} onChange={e => setBukti(e.target.checked)}/>
+        <span>{t('Mode Transaksi: setiap bukti transaksi di naskah (faktur, nota, bukti kas) menjadi soal input bukti. Murid menginputnya di Mode Transaksi seperti di MYOB; kunci jurnal dihitung otomatis dari nota. Retur dan jurnal penyesuaian tetap soal jurnal biasa.',
+          'Transaction Mode: every source document in the paper becomes a document-entry question; students enter it in Transaction Mode and the key is computed from the document. Returns and adjustments stay journal questions.')}</span></label>}
       <div className="actions">
         <button type="button" className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}><Upload size={16}/>{busy || t('Pilih berkas', 'Choose file')}</button>
         <button type="button" className="secondary" onClick={() => void downloadTemplate()}><FileDown size={16}/>{t('Unduh template Excel', 'Download Excel template')}</button>

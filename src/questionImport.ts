@@ -2,6 +2,7 @@
 // Modul ini murni (tanpa React/DOM) agar bisa diuji dengan `npm test` (scripts/question-import.test.mjs).
 import { strFromU8, unzipSync } from 'fflate'
 import type { PackageItem } from './ukk'
+import { cleanBukti } from './bukti.ts'
 
 export type RawLine = { account_code?: unknown; debit?: unknown; credit?: unknown }
 // Bentuk mentah satu soal, sama untuk hasil AI dan baris template.
@@ -78,16 +79,19 @@ export function checkItems(raw: unknown, options: { accounts?: string[]; date: s
       const lines = (Array.isArray(entry.lines) ? entry.lines : []).map((l: RawLine) => ({
         account_code: text(l?.account_code).split(/\s/)[0], debit: amount(l?.debit) || '0', credit: amount(l?.credit) || '0',
       })).filter(l => l.account_code || l.debit !== '0' || l.credit !== '0')
+      // Soal Mode Transaksi: nota dibawa; kuncinya dihitung ulang di editor dari nota (lihat bukti.ts), jadi kunci AI tidak diperiksa.
+      const document = cleanBukti((entry as { document?: unknown }).document, Number(options.date.slice(0, 4)) || undefined)
       const debit = lines.reduce((s, l) => s + toCents(l.debit), 0n), credit = lines.reduce((s, l) => s + toCents(l.credit), 0n)
-      if (lines.length < 2) problems.push(`${label}: kunci jurnal perlu minimal 2 baris.`)
+      if (document) { /* kunci dari nota */ }
+      else if (lines.length < 2) problems.push(`${label}: kunci jurnal perlu minimal 2 baris.`)
       else if (debit !== credit || debit === 0n) problems.push(`${label}: kunci jurnal belum seimbang (debit Rp${rupiah(debit)} ≠ kredit Rp${rupiah(credit)}).`)
-      if (lines.some(l => (l.debit === '0') === (l.credit === '0'))) problems.push(`${label}: setiap baris jurnal harus berisi debit atau kredit saja.`)
+      if (!document && lines.some(l => (l.debit === '0') === (l.credit === '0'))) problems.push(`${label}: setiap baris jurnal harus berisi debit atau kredit saja.`)
       const unknown = known.size ? [...new Set(lines.map(l => l.account_code).filter(c => c && !known.has(c)))] : []
-      if (unknown.length) problems.push(`${label}: kode akun ${unknown.join(', ')} tidak ada di daftar akun perusahaan tujuan.`)
+      if (unknown.length && !document) problems.push(`${label}: kode akun ${unknown.join(', ')} tidak ada di daftar akun perusahaan tujuan.`)
       const adjusting = /penyesuaian|adjust/i.test(text(entry.entry_kind))
       const image = typeof entry.image === 'string' && imagePattern.test(entry.image) ? entry.image : undefined
       items.push({ kind: 'case', prompt, points, cp_element: cp, tx_date: isoDate(entry.tx_date, options.date), entry_kind: adjusting ? 'adjusting' : 'general',
-        ...(image ? { image } : {}), answer: { lines: lines.slice(0, 50) } })
+        ...(image ? { image } : {}), ...(document ? { document } : {}), answer: { lines: lines.slice(0, 50) } })
     } else if (type.kind === 'choice') {
       const opts = (Array.isArray(entry.options) ? entry.options : []).map(o => text(o).replace(/^[A-F][.)]\s+/, '').slice(0, 500)).filter(Boolean).slice(0, 6)
       const correct = choiceIndexes(entry.correct).filter(i => i < opts.length).sort((a, b) => a - b)

@@ -1,4 +1,4 @@
--- KAS 047: soal Mode Transaksi (bukti). Hanya menambah: satu kolom baru (kosong), satu fungsi baru, dan tiga fungsi yang diganti
+-- KAS 047: soal Mode Transaksi (bukti). Hanya menambah: satu kolom baru (kosong), dua fungsi baru, dan empat fungsi yang diganti
 -- isinya (create or replace). Tidak ada data lama yang diubah atau dihapus.
 -- Soal bukti = soal 'case' yang membawa document (nota/faktur yang dibaca murid). Murid tidak mengetik jurnal: ia menginput bukti
 -- di Mode Transaksi, lalu jurnal dari bukti yang ia simpan dinilai terhadap kunci (akun, sisi, nominal), sama seperti soal jurnal.
@@ -219,4 +219,88 @@ begin
  update public.submissions set journal_posted_at = now(), practice_company = practice
  where assignment_id = target and student_id = auth.uid();
  perform kas_private.audit(practice, 'assignment_journals_submitted', jsonb_build_object('assignment_id', target));
+end $function$;
+
+-- 6. Penilaian: pada latihan mandiri, jurnal soal bukti tidak ditambahkan lagi ke dasar laporan (buktinya sudah diposting).
+CREATE OR REPLACE FUNCTION kas_private.grade(target uuid, student uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare item record; answers jsonb; ans jsonb; earned numeric; ratio numeric; matched integer; nk integer; na integer;
+  total numeric := 0; possible numeric := 0; final_pts numeric; final_ratio numeric := 1; accounts integer;
+  practice uuid; assignment_mode text; extra jsonb; expected jsonb; result jsonb;
+begin
+ select s.answers, a.final_points, s.practice_company, a.mode into answers, final_pts, practice, assignment_mode
+ from public.submissions s join public.assignments a on a.id = s.assignment_id
+ where s.assignment_id = target and s.student_id = student;
+ delete from public.submission_items where assignment_id = target and student_id = student;
+ for item in select i.item_no, i.kind, i.points, i.report, k.answer as key from public.assignment_items i
+   join public.assignment_keys k using (assignment_id, item_no) where i.assignment_id = target order by i.item_no loop
+   ans := answers -> item.item_no::text;
+   ratio := 0;
+   if item.kind = 'case' then
+     select count(*) into nk from kas_private.line_set(item.key->'lines');
+     select count(*) into na from kas_private.line_set(ans->'lines');
+     select coalesce(sum(least(k.n, a.n)), 0) into matched
+     from (select account_code, side, amount, count(*) n from kas_private.line_set(item.key->'lines') group by 1,2,3) k
+     join (select account_code, side, amount, count(*) n from kas_private.line_set(ans->'lines') group by 1,2,3) a
+       using (account_code, side, amount);
+     ratio := case when greatest(nk, na) = 0 then 0 else matched::numeric / greatest(nk, na) end;
+     earned := round(item.points * ratio, 2);
+     insert into public.submission_items values (target, student, item.item_no, earned, item.points, ratio = 1,
+       jsonb_build_object('matched', matched, 'key_lines', nk, 'answer_lines', na));
+   elsif item.kind = 'report' then
+     -- Latihan mandiri tidak memposting jurnal: jawaban jurnal di tugas ini ikut dihitung ke dasar laporan.
+     -- Soal bukti tidak ikut: buktinya sudah berjurnal di buku murid (kas_047).
+     extra := case when assignment_mode = 'practice' then (
+       select coalesce(jsonb_agg(answers -> i.item_no::text -> 'lines'), '[]'::jsonb) from public.assignment_items i
+       where i.assignment_id = target and i.kind = 'case' and i.document is null and kas_private.valid_lines(answers -> i.item_no::text -> 'lines')) end;
+     expected := kas_private.report_expected(item.report, practice, extra);
+     result := kas_private.report_score(expected, ans->'report');
+     ratio := case when (result->>'possible')::numeric > 0 then (result->>'ok')::numeric / (result->>'possible')::numeric else 0 end;
+     earned := round(item.points * ratio, 2);
+     insert into public.submission_items values (target, student, item.item_no, earned, item.points, ratio = 1, result);
+   elsif item.kind = 'choice' then
+     ratio := case
+       when item.key ? 'choices' then case when jsonb_typeof(ans->'choices') = 'array' and
+         (select coalesce(jsonb_agg(distinct v order by v), '[]'::jsonb) from jsonb_array_elements_text(ans->'choices') t(c)
+            cross join lateral (select case when c ~ '^[0-9]$' then c::integer end v) z where v is not null) = item.key->'choices'
+         then 1 else 0 end
+       when ans ? 'choice' and (ans->>'choice') = (item.key->>'choice') then 1 else 0 end;
+     earned := item.points * ratio;
+     insert into public.submission_items values (target, student, item.item_no, earned, item.points, ratio = 1, '{}'::jsonb);
+   else
+     ratio := case when exists (select 1 from jsonb_array_elements_text(item.key->'accepted') v
+                  where kas_private.normal_text(v) = kas_private.normal_text(ans->>'text')
+                    and kas_private.normal_text(ans->>'text') <> '') then 1 else 0 end;
+     earned := item.points * ratio;
+     insert into public.submission_items values (target, student, item.item_no, earned, item.points, ratio = 1, '{}'::jsonb);
+   end if;
+   total := total + earned; possible := possible + item.points;
+ end loop;
+ if final_pts > 0 then
+   with key_net as (
+     select l.account_code, sum(case l.side when 'D' then l.amount else -l.amount end) net
+     from public.assignment_keys k join public.assignment_items i using (assignment_id, item_no)
+     cross join lateral kas_private.line_set(k.answer->'lines') l
+     where k.assignment_id = target and i.kind = 'case' group by 1
+   ), ans_net as (
+     select l.account_code, sum(case l.side when 'D' then l.amount else -l.amount end) net
+     from public.assignment_items i
+     cross join lateral kas_private.line_set(answers -> i.item_no::text -> 'lines') l
+     where i.assignment_id = target and i.kind = 'case' group by 1
+   ), joined as (
+     select coalesce(k.net, 0) kn, coalesce(a.net, 0) an
+     from key_net k full join ans_net a using (account_code)
+     where coalesce(k.net, 0) <> 0 or coalesce(a.net, 0) <> 0
+   )
+   select count(*), count(*) filter (where kn = an) into accounts, matched from joined;
+   final_ratio := case when accounts = 0 then 1 else matched::numeric / accounts end;
+   total := total + round(final_pts * final_ratio, 2); possible := possible + final_pts;
+ end if;
+ update public.submissions set auto_score = total, max_score = possible,
+   final_earned = case when final_pts > 0 then round(final_pts * final_ratio, 2) end, graded_at = now()
+ where assignment_id = target and student_id = student;
 end $function$;
