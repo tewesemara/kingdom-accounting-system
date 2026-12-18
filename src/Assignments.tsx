@@ -138,6 +138,29 @@ const kindNames: Record<ItemKind, [string, string]> = {
   report: ['Susun laporan keuangan', 'Prepare financial statements'],
 }
 const workModeNames: Record<string, [string, string]> = { journal: ['Mode Jurnal', 'Journal mode'], transaction: ['Mode Transaksi', 'Transaction mode'], mixed: ['Jurnal + Transaksi', 'Journal + Transaction'] }
+// Cara mengerjakan tugas mengikuti isi soal: soal bernota dikerjakan di Mode Transaksi, soal jurnal biasa di Mode Jurnal.
+type WorkMode = 'journal' | 'transaction' | 'mixed'
+function useWorkModes(list: Assignment[]) {
+  const [modes, setModes] = useState<Record<string, WorkMode>>({})
+  const ids = list.map(a => a.id).join(',')
+  useEffect(() => {
+    if (!ids) { setModes({}); return }
+    let live = true
+    void (async () => {
+      try {
+        const rows = unwrap(await supabase!.from('assignment_items').select('assignment_id,kind,nota:document->>number')
+          .in('assignment_id', ids.split(',')).eq('kind', 'case')) as { assignment_id: string; nota: string | null }[]
+        const count: Record<string, [number, number]> = {}
+        for (const r of rows) { const c = count[r.assignment_id] ??= [0, 0]; c[0]++; if (r.nota) c[1]++ }
+        const next: Record<string, WorkMode> = {}
+        for (const id of ids.split(',')) { const [cases, docs] = count[id] ?? [0, 0]; next[id] = docs === 0 ? 'journal' : docs === cases ? 'transaction' : 'mixed' }
+        if (live) setModes(next)
+      } catch { /* label tetap memakai nilai tersimpan */ }
+    })()
+    return () => { live = false }
+  }, [ids])
+  return (a: Assignment): WorkMode => modes[a.id] ?? a.work_mode ?? 'journal'
+}
 const badgeClass = (status: string) => status === 'published' || status === 'submitted' ? 'badge good' : status === 'draft' ? 'badge warn' : 'badge'
 
 function useFailure() {
@@ -785,6 +808,7 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
   const t = useT()
   const [classroom, setClassroom] = useState(classes[0]?.id ?? '')
   const [list, setList] = useState<Assignment[]>([])
+  const workModeOf = useWorkModes(list)
   const [mode, setMode] = useState<{ view: 'list' } | { view: 'edit'; assignment: Assignment | null } | { view: 'results'; assignment: Assignment } | { view: 'cp' } | { view: 'bank' }>({ view: 'list' })
   const elements = useCpElements()
   const [version, setVersion] = useState(0)
@@ -861,11 +885,8 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
         a.mode === 'exam' ? <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span>
           : a.mode === 'practice' ? <span className="badge good">{t('Latihan mandiri', 'Self-practice')}</span> : t('Tugas', 'Assignment'),
         <span className="title-subject"><span className={badgeClass(a.status)}>{t(...statusNames[a.status])}</span>
-          {a.status === 'draft'
-            ? <select className="small" value={a.work_mode ?? 'journal'} aria-label={t('Cara mengerjakan', 'How students work')}
-                onChange={e => void act(() => db.rpc('kas_assignment_work_mode', { target: a.id, new_mode: e.target.value }))}>
-                {Object.entries(workModeNames).map(([k, v]) => <option key={k} value={k}>{t(...v)}</option>)}</select>
-            : <span className="badge">{t(...workModeNames[a.work_mode ?? 'journal'])}</span>}</span>,
+          <span className="badge" title={t('Mengikuti isi soal: soal bernota dikerjakan di Mode Transaksi, soal jurnal biasa di Mode Jurnal.',
+            'Follows the questions: questions with a document are done in Transaction Mode, plain journal questions in Journal Mode.')}>{t(...workModeNames[workModeOf(a)])}</span></span>,
         a.due_at ? new Date(a.due_at).toLocaleString() : '—',
         <div className="actions">
           {a.status === 'draft' && <>
@@ -1235,6 +1256,7 @@ function StudentView({ user, classes }: { user: string; classes: Classroom[] }) 
   const t = useT()
   const [list, setList] = useState<Assignment[]>([])
   const [subs, setSubs] = useState<Submission[]>([])
+  const workModeOf = useWorkModes(list)
   const [opened, setOpened] = useState<Assignment | null>(null)
   const [version, setVersion] = useState(0)
   const { error, fail } = useFailure()
@@ -1267,7 +1289,7 @@ function StudentView({ user, classes }: { user: string; classes: Classroom[] }) 
           ? (s.teacher_grade !== null ? Number(s.teacher_grade) : Math.round(Number(s.auto_score) * 10000 / Number(s.max_score)) / 100) : null
         return { key: a.id, cells: [<span>{a.title}{a.mode === 'exam' && <> <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span></>}
           {a.mode === 'practice' && <> <span className="badge good">{t('Latihan', 'Practice')}</span></>}
-          {(a.work_mode === 'transaction' || a.work_mode === 'mixed') && <> <span className="badge">{t('Mode Transaksi', 'Transaction Mode')}</span></>}</span>, className(a.class_id), a.due_at ? new Date(a.due_at).toLocaleString() : '—',
+          {workModeOf(a) !== 'journal' && <> <span className="badge">{t('Mode Transaksi', 'Transaction Mode')}</span></>}</span>, className(a.class_id), a.due_at ? new Date(a.due_at).toLocaleString() : '—',
           <span className={badgeClass(status)}>{t(...statusNames[status])}</span>, grade ?? '—',
           <button className="link-button" onClick={() => setOpened(a)}>{status === 'submitted' || a.status === 'closed' ? t('Lihat', 'View')
             : a.mode === 'exam' && status === 'not_started' ? t('Mulai ujian', 'Start exam') : t('Kerjakan', 'Work on it')}</button>] }
