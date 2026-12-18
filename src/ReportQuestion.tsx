@@ -71,8 +71,8 @@ const hints: Record<ReportType, Pair> = {
 const autoHints: Partial<Record<ReportType, Pair>> = {
   income: ['Pilih akun pendapatan dan beban di kelompok yang benar; jumlahnya terisi otomatis dari neraca saldo dan laba (rugi) bersih dihitung otomatis. Akun yang terlewat membuat labanya salah.',
     'Pick the revenue and expense accounts in the right groups; amounts fill in from the trial balance and net income is calculated. A missing account makes the result wrong.'],
-  equity: ['Isi modal awal (saldo akun modal di neraca saldo) dan prive. Laba (rugi) bersih dan modal akhir terhitung otomatis.',
-    'Enter opening capital (the capital account balance) and drawings. Net income and closing capital are calculated.'],
+  equity: ['Modal awal, laba (rugi) bersih, prive, dan modal akhir terisi otomatis dari neraca saldo Anda.',
+    'Opening capital, net income, drawings and closing capital fill in from your trial balance.'],
   balance: ['Pilih akun aset di Aktiva dan akun kewajiban di Pasiva; jumlahnya terisi otomatis dari neraca saldo, begitu juga modal akhir dan semua total. Akun yang terlewat membuat neraca tidak seimbang.',
     'Pick asset accounts under Assets and liabilities under Liabilities; amounts, closing capital and totals fill in automatically. A missing account unbalances the sheet.'],
 }
@@ -255,7 +255,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
     if (Object.entries(autoTotals).some(([k, v]) => answer.totals[k] !== v))
       setAnswer({ ...answer, totals: { ...answer.totals, ...autoTotals } })
   }) // eslint-disable-line react-hooks/exhaustive-deps
-  const filled = (k: string) => filling && (spec.type !== 'equity' || k === 'net_income' || k === 'ending')
+  const filled = (_k: string) => filling
   const isAuto = (k: string) => (!!autoTotals && k in autoTotals) || filled(k)
   const totalField = (k: string) => <label className="field" key={k}><span>{t(...totalNames[k])}</span>
     <AmountInput calculator={!isAuto(k)} signed readOnly={readOnly || isAuto(k)} value={(!readOnly && autoTotals && k in autoTotals ? autoTotals[k] : answer.totals[k]) ?? ''} placeholder="0"

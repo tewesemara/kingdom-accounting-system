@@ -62,7 +62,7 @@ export function fillReport(type: string, answer: Answer, basis: Basis): Answer {
   const eq = basisEquity(basis)
   let totals: Record<string, string>
   if (type === 'income') totals = { net_income: plain(sum('revenue') + sum('other_income') - sum('cost_of_sales') - sum('expense') - sum('other_expense')) }
-  else if (type === 'equity') totals = { net_income: plain(eq.profit), ending: plain(safe(answer.totals.opening) + eq.profit - safe(answer.totals.drawing)) }
+  else if (type === 'equity') totals = { opening: plain(eq.capital), net_income: plain(eq.profit), drawing: plain(eq.drawing), ending: plain(eq.ending) }
   else totals = { total_assets: plain(sum('asset')), total_liabilities: plain(sum('liability')), ending_equity: plain(eq.ending),
     total_liabilities_equity: plain(sum('liability') + eq.ending) }
   return { rows, totals: { ...answer.totals, ...totals } }

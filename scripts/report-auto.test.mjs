@@ -40,7 +40,8 @@ test('laba rugi dan neraca: pilih akun yang benar, jumlah dan total otomatis sam
 
 test('perubahan modal: murid mengisi modal awal dan prive, laba dan modal akhir otomatis', async () => {
   const key = await expected('equity')
-  const answer = fillReport('equity', { rows: [], totals: { opening: key.totals.opening, drawing: key.totals.drawing } }, basis)
+  const answer = fillReport('equity', { rows: [], totals: {} }, basis)
+  assert.equal(answer.totals.opening, key.totals.opening); assert.equal(answer.totals.drawing, key.totals.drawing)
   const s = await score('equity', answer)
   assert.equal(s.ok, s.possible)
 })
