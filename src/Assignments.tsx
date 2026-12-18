@@ -217,6 +217,8 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
   const [picking, setPicking] = useState(false)
   const [bankMessage, setBankMessage] = useState('')
   const [drafts, setDrafts] = useState<Draft[]>([])
+  // Selama tabel periksa naskah/AI terbuka, formulir soal disembunyikan agar soal kosong tidak tampak di bawah tabel periksa.
+  const [reviewing, setReviewing] = useState(false)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [year, setYear] = useState(new Date().getFullYear())
   const [ready, setReady] = useState(!assignment)
@@ -303,6 +305,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       'Enroll at least one student so the practice company accounts can be used for journal keys. Meanwhile, type account codes manually (e.g. 1-1100).')}</Notice>}
     <QuestionTools accounts={accounts} year={year} first={drafts.filter(d => d.prompt.trim()).length + 1}
       room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes} subject={subject} classroom={classroom}
+      onReviewing={setReviewing}
       onMaterial={made => { setMaterials(list => [...list, { id: made.id, title: made.title }]); setAccounts(made.accounts); setYear(made.year); setMaterial(made.id) }}
       onAdd={(items, meta) => {
         const added = items.map(fromPayload)
@@ -312,7 +315,9 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
         if (meta?.title && (meta.overwrite || !title.trim())) setTitle(meta.title.slice(0, 160))
         if (meta?.instructions && (meta.overwrite || !instructions.trim())) setInstructions(meta.instructions.slice(0, 4000))
       }}/>
-    <ActionForm label={t('Simpan draf tugas', 'Save assignment draft')} onSubmit={async () => {
+    {reviewing && <p className="muted">{t('Judul, petunjuk, dan soal tugas muncul lagi di sini setelah Anda memilih tombol di bawah tabel periksa (memasukkan soal atau membatalkan).',
+      'The assignment form returns here after you choose an action under the review table.')}</p>}
+    {!reviewing && <ActionForm label={t('Simpan draf tugas', 'Save assignment draft')} onSubmit={async () => {
       const items = drafts.map(toPayload)
       const unbalanced = drafts.findIndex(d => {
         if (d.kind !== 'case') return false
@@ -488,7 +493,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
         <span className="muted">{t('KAS mengisi poin setiap soal sehingga jumlahnya sama dengan skor total. Poin tetap bisa diubah sendiri sesudahnya.',
           'KAS fills each question\'s points so they add up to the total. You can still edit them afterwards.')}</span>
       </div>
-    </ActionForm>
+    </ActionForm>}
     {bankMessage && <Notice>{bankMessage}</Notice>}
     {picking && <BankList elements={elements} onPick={picked => {
       setDrafts(list => [...list.filter(d => d.prompt.trim() !== '' || list.length > 1), ...picked.map(fromPayload)].slice(0, 100))

@@ -102,11 +102,13 @@ const materialErrors: Record<string, [string, string]> = {
   not_allowed: ['Hanya guru kelas ini yang bisa menambah materi.', 'Only this class teacher can add materials.'],
 }
 
-export function QuestionTools({ accounts, year, room, first, mode, minutes, subject, classroom, onAdd, onMaterial }: {
+export function QuestionTools({ accounts, year, room, first, mode, minutes, subject, classroom, onAdd, onMaterial, onReviewing }: {
   accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string; subject?: string | null
   classroom?: string
   onAdd: (items: PackageItem[], meta?: AssignmentMeta) => void
   onMaterial?: (material: { id: string; title: string; accounts: Account[]; year: number }) => void
+  // Dipanggil saat tabel periksa naskah/AI dibuka atau ditutup, agar editor tugas bisa menyembunyikan daftar soalnya.
+  onReviewing?: (open: boolean) => void
 }) {
   const t = useT()
   const [open, setOpen] = useState<'' | 'ai' | 'file'>('')
@@ -136,6 +138,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const reviewBox = useRef<HTMLDivElement>(null)
   const reviewOpen = review !== null
   useEffect(() => { if (reviewOpen) reviewBox.current?.scrollIntoView({ block: 'start' }) }, [reviewOpen])
+  useEffect(() => { onReviewing?.(reviewOpen) }, [reviewOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   const fileInput = useRef<HTMLInputElement>(null)
   const notaInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
