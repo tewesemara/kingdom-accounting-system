@@ -307,7 +307,12 @@ Aturan soal nota:
     if (left < 15_000) break
     if (i > 0 && (last.status === 503 || last.status === 500 || last.status === 0)) await new Promise(r => setTimeout(r, Math.min(3000 * i, left - 12_000)))
     const label = `${route.provider} ${route.model}`
-    try { last = await ask(route, { system: rules, parts, schema, maxTokens: body.mode === 'extract' ? 32768 : 16384, timeoutMs: deadline - Date.now() }, config.brain) }
+    // Model utama yang lambat (misalnya gemini-3.6-flash saat penuh) tidak boleh menghabiskan seluruh waktu:
+    // sisakan sekitar 50 detik untuk model cadangan berikutnya agar guru tetap mendapat hasil.
+    const next = attempts.slice(i + 1).find(r => !refused.has(r.provider) && (r.provider !== route.provider || r.model !== route.model))
+    const room = deadline - Date.now()
+    const timeoutMs = next && room - 50_000 >= 30_000 ? Math.min(room - 50_000, 85_000) : room
+    try { last = await ask(route, { system: rules, parts, schema, maxTokens: body.mode === 'extract' ? 32768 : 16384, timeoutMs }, config.brain) }
     catch (error) { console.error(label, 'gagal/timeout', String(error)); last = { status: 0, text: '', message: String(error) }; continue }
     if (last.status !== 200) console.error(label, last.status, last.message)
     if (last.status === 200 && last.text) {
