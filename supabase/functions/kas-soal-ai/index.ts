@@ -408,7 +408,12 @@ Aturan soal nota:
     if (last.status === 200 && last.text) {
       try {
         const parsed = JSON.parse(last.text)
-        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60),
+        if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40).map((item: Record<string, unknown>) => {
+            // Nota hanya dikembalikan bila guru meminta soal Mode Transaksi; impor dan soal otomatis biasa tetap soal jurnal.
+            if (transaction || !item || typeof item !== 'object') return item
+            const { document: _unused, ...rest } = item
+            return rest
+          }), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60),
           company_name: clean(parsed.company_name, 100),
           inventory_system: parsed.inventory_system === 'perpetual' || parsed.inventory_system === 'periodic' ? parsed.inventory_system : '',
           tax_code: ['PPN', 'PPN-DPP', 'BEBAS'].includes(parsed.tax_code) ? parsed.tax_code : '',

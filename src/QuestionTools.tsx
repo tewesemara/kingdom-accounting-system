@@ -190,7 +190,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     if (label) setBusy(label)
     const reply = data as { items?: unknown[]; title?: string; instructions?: string; company_type?: string; company_name?: string; inventory_system?: string; tax_code?: string
       doc_accounts?: unknown[]; opening?: unknown; account_map?: unknown[]; contacts?: unknown[]; assets?: unknown[]; stock?: unknown[] } | null
-    if (reply?.items) return { items: reply.items, companyType: reply.company_type ?? '', companyName: reply.company_name ?? '',
+    // Nota (Mode Transaksi) hanya dipakai bila guru memintanya; selain itu soal tetap soal jurnal biasa.
+    const wantsDocs = body.transaction === true || (bukti && accounting && body.mode === 'extract')
+    if (reply?.items) return { items: wantsDocs ? reply.items : reply.items.map(i => { if (!i || typeof i !== 'object') return i; const { document: _d, ...rest } = i as Record<string, unknown>; return rest }), companyType: reply.company_type ?? '', companyName: reply.company_name ?? '',
       docAccounts: reply.doc_accounts ?? [], opening: reply.opening ?? null, accountMap: reply.account_map ?? [],
       contacts: reply.contacts ?? [], assets: reply.assets ?? [], stock: reply.stock ?? [], meta: { title: reply.title ?? '', instructions: reply.instructions ?? '', overwrite: (body.mode === 'generate' || body.mode === 'material') && fillAll,
         ...(reply.inventory_system ? { inventory: reply.inventory_system } : {}), ...(reply.tax_code ? { tax: reply.tax_code } : {}) } }
