@@ -231,7 +231,6 @@ type Asset = { id: string; code: string; name: string; acquired_on: string; cost
   asset_account: string; accum_account: string; expense_account: string; opening_year: number | null; opening_accum: string }
 type ScheduleRow = { year: number; amount: string; accumulated: string; book_value: string; entry_id: string | null; opening?: boolean }
 type Candidate = { entry_id: string; line_no: number; entry_date: string; memo: string; kind: string; account_code: string; account_name: string; amount: string }
-type YearRow = { year: number; total: string; posted: string; pending: string; pending_assets: number }
 const methodNames: Record<string, [string, string]> = {
   straight_line: ['Garis lurus', 'Straight line'], declining: ['Saldo menurun ganda', 'Double declining'], sum_years: ['Jumlah angka tahun', 'Sum of years'],
 }
@@ -243,7 +242,6 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
   const [assets, setAssets] = useState<Asset[]>([])
   const [selected, setSelected] = useState('')
   const [schedule, setSchedule] = useState<ScheduleRow[]>([])
-  const [years, setYears] = useState<YearRow[]>([])
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [source, setSource] = useState<Candidate | null>(null)
   const [version, setVersion] = useState(0)
@@ -267,7 +265,6 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
   }, [db, company, selected, version])
   useEffect(() => {
     let live = true
-    void db.rpc('kas_asset_years', { target: company }).then(r => { if (live && !r.error) setYears((r.data ?? []) as YearRow[]) })
     void db.rpc('kas_asset_candidates', { target: company }).then(r => { if (live && !r.error) setCandidates((r.data ?? []) as Candidate[]) })
     return () => { live = false }
   }, [db, company, version])
@@ -311,19 +308,6 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
     <DataTable headers={[t('Kode', 'Code'), t('Aset', 'Asset'), t('Tgl perolehan', 'Acquired'), t('Harga perolehan', 'Cost'), t('Umur', 'Life'), t('Metode', 'Method'), '']}
       rows={assets.map(a => ({ key: a.id, cells: [a.code, a.name, a.acquired_on, money(cents(a.cost)), `${a.life_years} ${t('th', 'yr')}`, t(...methodNames[a.method]),
         <button className="link-button" onClick={() => setSelected(a.id)}>{t('Jadwal penyusutan', 'Depreciation schedule')}</button>] }))}/>
-    {years.length > 0 && <section className="stack">
-      <h2>{t('Penyusutan semua aset per tahun', 'Depreciation of all assets by year')}</h2>
-      <p className="muted">{t('Beban penyusutan dihitung otomatis dari jadwal tiap aset. Klik "Posting semua" untuk membukukan penyusutan semua aset tahun itu sekaligus dalam satu jurnal penyesuaian 31 Desember.',
-        'Depreciation is calculated from each asset\'s schedule. Click "Post all" to book every asset\'s depreciation for that year in one December 31 adjusting entry.')}</p>
-      <DataTable headers={[t('Tahun', 'Year'), t('Total beban penyusutan', 'Total depreciation'), t('Sudah diposting', 'Posted'), t('Belum diposting', 'Not posted'), t('Jurnal', 'Journal')]}
-        rows={years.map(y => ({ key: String(y.year), cells: [y.year, money(cents(y.total)), money(cents(y.posted)), money(cents(y.pending)),
-          y.pending_assets === 0 ? <span className="badge good">{t('Sudah diposting', 'Posted')}</span>
-            : canPost ? <button className="link-button" onClick={() => {
-              if (window.confirm(t(`Posting penyusutan ${y.pending_assets} aset untuk tahun ${y.year} sebesar ${money(cents(y.pending))} sebagai jurnal penyesuaian 31 Desember ${y.year}?`,
-                `Post ${money(cents(y.pending))} of depreciation for ${y.pending_assets} asset(s) as the December 31, ${y.year} adjusting entry?`)))
-                void act(() => db.rpc('kas_asset_depreciate_year', { target: company, fiscal_year: y.year }))
-            }}>{t(`Posting semua (${y.pending_assets} aset)`, `Post all (${y.pending_assets})`)}</button> : '—'] }))}/>
-    </section>}
     {asset && <section className="stack">
       <h2>{t('Jadwal penyusutan', 'Depreciation schedule')} · {asset.code} {asset.name}</h2>
       <p className="muted">{t(`Harga perolehan ${money(cents(asset.cost))}, nilai sisa ${money(cents(asset.residual))}, umur ${asset.life_years} tahun, metode ${methodNames[asset.method][0].toLowerCase()}. Tahun pertama dihitung sejak bulan perolehan.`,
@@ -348,7 +332,11 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
           setVersion(v => v + 1)
         }}><p className="muted">{t('Isi tahun terakhir yang sudah disusutkan sebelum aset dicatat di KAS. Bila akumulasinya dikosongkan, KAS memakai akumulasi menurut jadwal. Sisa nilai dibagi ke tahun-tahun berikutnya. Kosongkan tahun untuk menghapus saldo awal.',
           'Enter the last year depreciated before the asset was recorded in KAS. Leave the amount blank to use the scheduled amount. The remaining value is spread over later years. Clear the year to remove the opening balance.')}</p>
-          <div className="fields" key={asset.id}>{openingFields(asset)}</div></ActionForm></details>}
+          <div className="fields" key={`${asset.id}-${asset.opening_year}-${asset.opening_accum}`}>{openingFields(asset)}</div></ActionForm>
+        <div><button type="button" className="secondary" onClick={() => void act(() => db.rpc('kas_asset_opening_from_books', { target: company, asset: asset.id }))}>
+          {t('Ambil dari jurnal saldo awal', 'Take from the opening balance entry')}</button></div>
+        <p className="muted">{t('Untuk aset yang dibeli sebelum tanggal saldo awal: tahunnya diambil dari tanggal saldo awal, akumulasinya dari saldo awal akun akumulasi bila aset ini satu-satunya di akun itu (bila berbagi akun, dihitung dari jadwal).',
+          'For assets bought before the opening date: the year comes from the opening date, and the amount from the accumulated account\'s opening balance when this is its only asset (otherwise from the schedule).')}</p></details>}
       {canPost && !posted && <div><button className="secondary" onClick={() => {
         if (window.confirm(t('Hapus aset ini?', 'Delete this asset?'))) void act(() => db.rpc('kas_asset_delete', { target: company, asset: asset.id }))
       }}><Trash2 size={15}/> {t('Hapus aset', 'Delete asset')}</button></div>}
@@ -356,6 +344,8 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
     {canPost && <details id="asset-form" open={!assets.length || !!source} key={source ? `${source.entry_id}-${source.line_no}` : 'new'}>
       <summary>{source ? t(`Daftarkan aset dari jurnal ${source.entry_date}`, `Register the asset from the ${source.entry_date} entry`) : t('Tambah aset tetap', 'Add a fixed asset')}</summary>
       {source && <p className="muted">{t(`Dari jurnal "${source.memo}" (${money(cents(source.amount))}).`, `From the entry "${source.memo}" (${money(cents(source.amount))}).`)}
+        {source.kind === 'opening' && ' ' + t('Isi tanggal beli sebenarnya (sebelum tanggal saldo awal). Akumulasi penyusutannya diambil otomatis dari saldo awal.',
+          'Enter the real purchase date (before the opening date). Its accumulated depreciation is taken from the opening balance.')}
         {' '}<button className="link-button" type="button" onClick={() => setSource(null)}>{t('Batal', 'Cancel')}</button></p>}
       <ActionForm label={t('Simpan aset', 'Save asset')} onSubmit={async form => {
         const cost = get(form, 'cost'), residual = get(form, 'residual') || '0'
@@ -370,7 +360,7 @@ function FixedAssets({ company, canPost }: { company: string; canPost: boolean }
       }}><div className="fields">
         <Field label={t('Kode', 'Code')}><input name="code" required maxLength={20} pattern="[A-Za-z0-9._\-]{1,20}" placeholder="AT-01" defaultValue={source ? nextCode() : undefined}/></Field>
         <Field label={t('Nama aset', 'Asset name')}><input name="name" required maxLength={120} placeholder={t('Mesin cuci', 'Washing machine')} defaultValue={source?.memo.slice(0, 120)}/></Field>
-        <Field label={t('Tanggal perolehan', 'Acquisition date')}><input name="date" type="date" required defaultValue={source?.entry_date ?? today()}/></Field>
+        <Field label={t('Tanggal perolehan', 'Acquisition date')}><input name="date" type="date" required defaultValue={source?.kind === 'opening' ? undefined : source?.entry_date ?? today()}/></Field>
         <Field label={t('Harga perolehan', 'Cost')}><AmountInput name="cost" required defaultValue={source?.amount}/></Field>
         <Field label={t('Nilai sisa', 'Residual value')}><AmountInput name="residual" placeholder="0"/></Field>
         <Field label={t('Umur ekonomis (tahun)', 'Useful life (years)')}><input name="life" type="number" min={1} max={50} required defaultValue={4}/></Field>

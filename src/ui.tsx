@@ -84,6 +84,8 @@ export function errorText(t: (id: string, en: string) => string, message: string
     invalid_contact: t('Pelanggan atau pemasok tidak ditemukan di perusahaan ini.', 'The customer or supplier does not belong to this company.'),
     already_posted: t('Sudah pernah diposting.', 'Already posted.'),
     nothing_to_post: t('Tidak ada yang perlu diposting.', 'There is nothing to post.'),
+    no_opening: t('Belum ada jurnal saldo awal di buku ini.', 'This book has no opening balance entry yet.'),
+    acquired_after_opening: t('Aset ini dibeli setelah tanggal saldo awal, jadi tidak punya akumulasi awal.', 'This asset was bought after the opening date, so it has no opening accumulation.'),
     insufficient_stock: t('Persediaan tidak cukup untuk dikeluarkan pada tanggal tersebut.', 'Not enough stock on hand to issue on that date.'),
     invalid_amount: t('Nominal tidak valid: gunakan angka positif dengan paling banyak 2 angka desimal.', 'Invalid amount: use a positive number with at most 2 decimals.'),
     invalid_lines: t('Jurnal harus berisi 2 sampai 200 baris akun.', 'A journal must have 2 to 200 account lines.'),

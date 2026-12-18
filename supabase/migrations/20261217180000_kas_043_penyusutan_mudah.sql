@@ -1,12 +1,11 @@
--- Aset tetap: penyusutan lebih mudah.
+-- Aset tetap: nilai aset dan akumulasi penyusutan diambil dari jurnal transaksi dan saldo awal.
 -- 1. Saldo awal akumulasi penyusutan untuk aset lama: "sudah disusutkan sampai tahun X" dengan akumulasi Rp Y.
 --    Akumulasi boleh dikosongkan, maka dipakai akumulasi menurut jadwal. Sisa nilai yang dapat disusutkan
 --    (harga perolehan - nilai sisa - akumulasi awal) dibagi ke tahun-tahun berikutnya mengikuti pola jadwal metode
 --    yang dipilih, sehingga bila akumulasi awal sama dengan jadwal, angka tahun berikutnya tidak berubah.
--- 2. Posting penyusutan semua aset untuk satu tahun dengan satu klik: satu jurnal penyesuaian 31 Desember,
---    baris digabung per akun beban dan per akun akumulasi.
--- 3. Ringkasan penyusutan semua aset per tahun.
--- 4. Aset dari jurnal: jurnal umum atau saldo awal yang mendebit akun aset tetap (kode 1-2..., saldo normal debit)
+--    Untuk aset yang dibeli sebelum saldo awal, akumulasi bisa diambil dari jurnal saldo awal (akun akumulasinya).
+--    Cara menghitung dan memposting penyusutan per aset per tahun tidak berubah.
+-- 2. Aset dari jurnal: jurnal umum atau saldo awal yang mendebit akun aset tetap (kode 1-2..., saldo normal debit)
 --    muncul sebagai usulan aset baru. Tanggal, harga perolehan dan akun terisi dari jurnal; umur, nilai sisa dan metode
 --    tetap diisi pengguna. Usulan bisa diabaikan (misalnya tanah). Jurnalnya tetap ditulis manual.
 
@@ -105,63 +104,17 @@ begin
  return entry;
 end $$;
 
--- Penyusutan semua aset yang belum diposting untuk satu tahun, sebagai satu jurnal penyesuaian.
-create function kas_private.depreciate_year(target uuid, fiscal_year integer)
-returns uuid language plpgsql security definer set search_path='' as $$
-declare entry uuid := gen_random_uuid(); due jsonb; items jsonb;
-begin
- if not kas_private.can_company(target,'post') then raise exception 'not_allowed'; end if;
- perform 1 from public.fixed_assets where company_id=target for update;
- select jsonb_agg(jsonb_build_object('asset',a.id,'expense',a.expense_account,'accum',a.accum_account,'amount',round(s.amount,2)))
-   into due
-   from public.fixed_assets a cross join lateral kas_private.asset_plan(a) s
-   where a.company_id=target and s.year=fiscal_year and not s.opening and s.amount > 0
-     and not exists (select 1 from public.fixed_asset_postings p where p.asset_id=a.id and p.year=fiscal_year);
- if due is null then raise exception 'nothing_to_post'; end if;
- with d as (select x->>'expense' expense, x->>'accum' accum, (x->>'amount')::numeric amount from jsonb_array_elements(due) x)
- select jsonb_agg(y.line order by y.side, y.code) into items from (
-   select 0 side, d.expense code, jsonb_build_object('account_code',d.expense,'debit',sum(d.amount)::numeric(20,2)::text,'credit','0') line
-     from d group by d.expense
-   union all
-   select 1, d.accum, jsonb_build_object('account_code',d.accum,'debit','0','credit',sum(d.amount)::numeric(20,2)::text)
-     from d group by d.accum) y;
- perform kas_private.post(target, entry, make_date(fiscal_year,12,31), 'Penyusutan aset tetap tahun ' || fiscal_year, items, 'adjusting', null);
- insert into public.fixed_asset_postings
-   select target, (x->>'asset')::uuid, fiscal_year, entry, (x->>'amount')::numeric from jsonb_array_elements(due) x;
- return entry;
-end $$;
-
--- Ringkasan semua aset per tahun: total beban, yang sudah dan belum diposting, jumlah aset yang belum.
-create function public.kas_asset_years(target uuid)
-returns table(year integer, total text, posted text, pending text, pending_assets integer)
-language sql stable set search_path='' as $$
- select s.year, sum(s.amount)::numeric(20,2)::text,
-   coalesce(sum(s.amount) filter (where p.asset_id is not null),0)::numeric(20,2)::text,
-   coalesce(sum(s.amount) filter (where p.asset_id is null),0)::numeric(20,2)::text,
-   (count(*) filter (where p.asset_id is null and s.amount > 0))::integer
- from public.fixed_assets a
- cross join lateral kas_private.asset_plan(a) s
- left join public.fixed_asset_postings p on p.asset_id=a.id and p.year=s.year
- where a.company_id=target and not s.opening
- group by s.year
- order by s.year
-$$;
-
 create function public.kas_asset_opening(target uuid, asset uuid, through_year integer, accum numeric)
 returns void language sql set search_path='' as $$ select kas_private.set_asset_opening(target,asset,through_year,accum) $$;
-create function public.kas_asset_depreciate_year(target uuid, fiscal_year integer)
-returns uuid language sql set search_path='' as $$ select kas_private.depreciate_year(target,fiscal_year) $$;
 
 revoke all on function kas_private.asset_plan(numeric,numeric,integer,text,date,integer,numeric), kas_private.asset_plan(public.fixed_assets),
-  kas_private.set_asset_opening(uuid,uuid,integer,numeric), kas_private.depreciate_year(uuid,integer),
-  public.kas_asset_schedule(uuid,uuid), public.kas_asset_years(uuid), public.kas_asset_opening(uuid,uuid,integer,numeric),
-  public.kas_asset_depreciate_year(uuid,integer) from public, anon, authenticated;
+  kas_private.set_asset_opening(uuid,uuid,integer,numeric),
+  public.kas_asset_schedule(uuid,uuid), public.kas_asset_opening(uuid,uuid,integer,numeric) from public, anon, authenticated;
 grant execute on function kas_private.asset_plan(numeric,numeric,integer,text,date,integer,numeric), kas_private.asset_plan(public.fixed_assets),
-  kas_private.set_asset_opening(uuid,uuid,integer,numeric), kas_private.depreciate_year(uuid,integer),
-  public.kas_asset_schedule(uuid,uuid), public.kas_asset_years(uuid), public.kas_asset_opening(uuid,uuid,integer,numeric),
-  public.kas_asset_depreciate_year(uuid,integer) to authenticated;
+  kas_private.set_asset_opening(uuid,uuid,integer,numeric),
+  public.kas_asset_schedule(uuid,uuid), public.kas_asset_opening(uuid,uuid,integer,numeric) to authenticated;
 
--- 4. Aset dari jurnal ----------------------------------------------------------------------------
+-- 2. Aset dari jurnal ----------------------------------------------------------------------------
 alter table public.fixed_assets
   add column source_entry uuid,
   add column source_line integer,
@@ -181,23 +134,62 @@ revoke all on public.fixed_asset_skips from public, anon, authenticated;
 grant select on public.fixed_asset_skips to authenticated;
 create policy tenant_read on public.fixed_asset_skips for select to authenticated using (kas_private.can_company(company_id,'read'));
 
+-- Usulan aset baru. Jurnal umum: satu baris debit akun aset tetap = satu usulan.
+-- Jurnal saldo awal: nominal usulan = saldo awal akun dikurangi harga perolehan aset yang sudah terdaftar di akun itu
+-- dan dibeli sebelum tanggal saldo awal (misalnya aset dari naskah materi), sehingga yang sudah lengkap tidak diusulkan lagi.
 create function public.kas_asset_candidates(target uuid)
 returns table(entry_id uuid, line_no integer, entry_date date, memo text, kind text, account_code text, account_name text, amount text)
 language sql stable set search_path='' as $$
- select l.entry_id, l.line_no, j.entry_date, j.memo, j.kind, l.account_code, c.name, l.debit::text
- from public.journal_lines l
- join public.journal_entries j on j.company_id=l.company_id and j.id=l.entry_id
- join public.chart_of_accounts c on c.company_id=l.company_id and c.code=l.account_code
- where l.company_id=target and l.debit > 0 and j.kind in ('general','opening')
-   and c.code like '1-2%' and c.normal_balance='debit' and not c.is_header
-   and not exists (select 1 from public.journal_entries r where r.company_id=j.company_id and r.reverses=j.id)
-   and not exists (select 1 from public.fixed_assets a where a.company_id=l.company_id and a.source_entry=l.entry_id and a.source_line=l.line_no)
-   and not exists (select 1 from public.fixed_asset_skips k where k.company_id=l.company_id and k.entry_id=l.entry_id and k.line_no=l.line_no)
-   -- aset yang sudah didaftarkan sebelum fitur ini (akun, tanggal dan harga sama) tidak diusulkan lagi
-   and not exists (select 1 from public.fixed_assets a where a.company_id=l.company_id and a.source_entry is null
-                   and a.asset_account=l.account_code and a.acquired_on=j.entry_date and a.cost=l.debit)
- order by j.entry_date, l.entry_id, l.line_no
+ select x.entry_id, x.line_no, x.entry_date, x.memo, x.kind, x.account_code, x.account_name, x.amount::numeric(20,2)::text
+ from (
+   select l.entry_id, l.line_no, j.entry_date, j.memo, j.kind, l.account_code, c.name account_name,
+     case when j.kind = 'opening' then l.debit - coalesce((select sum(a.cost) from public.fixed_assets a
+         where a.company_id=l.company_id and a.asset_account=l.account_code and a.acquired_on < j.entry_date
+           and (a.source_entry is null or a.source_entry=l.entry_id)),0)
+       else l.debit end amount
+   from public.journal_lines l
+   join public.journal_entries j on j.company_id=l.company_id and j.id=l.entry_id
+   join public.chart_of_accounts c on c.company_id=l.company_id and c.code=l.account_code
+   where l.company_id=target and l.debit > 0 and j.kind in ('general','opening')
+     and c.code like '1-2%' and c.normal_balance='debit' and not c.is_header
+     and not exists (select 1 from public.journal_entries r where r.company_id=j.company_id and r.reverses=j.id)
+     and not exists (select 1 from public.fixed_asset_skips k where k.company_id=l.company_id and k.entry_id=l.entry_id and k.line_no=l.line_no)
+     and (j.kind = 'opening' or not exists (select 1 from public.fixed_assets a where a.company_id=l.company_id
+          and ((a.source_entry=l.entry_id and a.source_line=l.line_no)
+               -- aset yang didaftarkan sebelum fitur ini (akun, tanggal dan harga sama) tidak diusulkan lagi
+               or (a.source_entry is null and a.asset_account=l.account_code and a.acquired_on=j.entry_date and a.cost=l.debit))))
+ ) x
+ where x.amount > 0
+ order by x.entry_date, x.entry_id, x.line_no
 $$;
+
+-- Akumulasi awal dari jurnal saldo awal untuk aset yang dibeli sebelum tanggal saldo awal.
+-- Bila aset itu satu-satunya di akun akumulasinya, dipakai saldo awal akun akumulasi; bila berbagi akun, dipakai jadwal.
+create function kas_private.opening_from_books(target uuid, asset uuid)
+returns text language plpgsql security definer set search_path='' as $$
+declare a public.fixed_assets%rowtype; start date; ledger numeric; peers integer; through integer;
+begin
+ if not kas_private.can_company(target,'post') then raise exception 'not_allowed'; end if;
+ select * into a from public.fixed_assets where id=asset and company_id=target;
+ if not found then raise exception 'invalid_input'; end if;
+ select min(j.entry_date) into start from public.journal_entries j where j.company_id=target and j.kind='opening';
+ if start is null then raise exception 'no_opening'; end if;
+ if a.acquired_on >= start then raise exception 'acquired_after_opening'; end if;
+ through := extract(year from start - 1)::integer;
+ select coalesce(sum(l.credit - l.debit),0) into ledger from public.journal_lines l
+   join public.journal_entries j on j.company_id=l.company_id and j.id=l.entry_id
+   where l.company_id=target and j.kind='opening' and l.account_code=a.accum_account;
+ select count(*) into peers from public.fixed_assets f where f.company_id=target and f.accum_account=a.accum_account and f.acquired_on < start;
+ if peers = 1 and ledger >= 0 and ledger <= a.cost - a.residual then
+   perform kas_private.set_asset_opening(target, asset, through, ledger);
+   return 'ledger';
+ end if;
+ perform kas_private.set_asset_opening(target, asset, through, null);
+ return 'schedule';
+end $$;
+
+create function public.kas_asset_opening_from_books(target uuid, asset uuid)
+returns text language sql set search_path='' as $$ select kas_private.opening_from_books(target,asset) $$;
 
 create function kas_private.link_asset(target uuid, asset uuid, entry uuid, line integer)
 returns void language plpgsql security definer set search_path='' as $$
@@ -208,6 +200,12 @@ begin
    raise exception 'invalid_input';
  end if;
  update public.fixed_assets set source_entry=entry, source_line=line where id=asset and company_id=target;
+ -- Aset dari jurnal saldo awal: akumulasinya langsung diambil dari saldo awal.
+ if exists (select 1 from public.journal_entries j where j.company_id=target and j.id=entry and j.kind='opening')
+    and not exists (select 1 from public.fixed_asset_postings where asset_id=asset) then
+   begin perform kas_private.opening_from_books(target, asset);
+   exception when raise_exception then null; end;
+ end if;
 end $$;
 
 create function kas_private.skip_asset_line(target uuid, entry uuid, line integer, skip boolean)
@@ -227,9 +225,9 @@ returns void language sql set search_path='' as $$ select kas_private.link_asset
 create function public.kas_asset_skip(target uuid, entry uuid, line integer, skip boolean)
 returns void language sql set search_path='' as $$ select kas_private.skip_asset_line(target,entry,line,skip) $$;
 
-revoke all on function public.kas_asset_candidates(uuid), kas_private.link_asset(uuid,uuid,uuid,integer),
+revoke all on function public.kas_asset_candidates(uuid), kas_private.opening_from_books(uuid,uuid), public.kas_asset_opening_from_books(uuid,uuid), kas_private.link_asset(uuid,uuid,uuid,integer),
   kas_private.skip_asset_line(uuid,uuid,integer,boolean), public.kas_asset_link(uuid,uuid,uuid,integer),
   public.kas_asset_skip(uuid,uuid,integer,boolean) from public, anon, authenticated;
-grant execute on function public.kas_asset_candidates(uuid), kas_private.link_asset(uuid,uuid,uuid,integer),
+grant execute on function public.kas_asset_candidates(uuid), kas_private.opening_from_books(uuid,uuid), public.kas_asset_opening_from_books(uuid,uuid), kas_private.link_asset(uuid,uuid,uuid,integer),
   kas_private.skip_asset_line(uuid,uuid,integer,boolean), public.kas_asset_link(uuid,uuid,uuid,integer),
   public.kas_asset_skip(uuid,uuid,integer,boolean) to authenticated;

@@ -127,26 +127,6 @@ test('opening accumulated depreciation for an older asset spreads the remaining 
   await db.query('select kas_asset_opening($1,$2,2024,7000000)',[company, old])
 })
 
-test('posting one year for all assets makes a single adjusting entry grouped by account', async () => {
-  await acting('ani')
-  const before = await scalar('select pending from kas_asset_years($1) where year=2026',[company])
-  assert.equal(before, '10500000.00')
-  const entry = await scalar('select kas_asset_depreciate_year($1,2026)',[company])
-  const head = (await rows('select entry_date::text, kind, memo from journal_entries where id=$1',[entry]))[0]
-  assert.deepEqual(head, { entry_date: '2026-12-31', kind: 'adjusting', memo: 'Penyusutan aset tetap tahun 2026' })
-  assert.deepEqual((await rows('select account_code, debit::text, credit::text from journal_lines where entry_id=$1 order by line_no',[entry])),
-    [{ account_code: '6-1400', debit: '10500000.00', credit: '0.00' }, { account_code: '1-2110', debit: '0.00', credit: '10500000.00' }])
-  assert.equal(await balance('1-2110'), '-12750000.00')
-  const year = (await rows('select total, posted, pending, pending_assets from kas_asset_years($1) where year=2026',[company]))[0]
-  assert.deepEqual(year, { total: '12750000.00', posted: '12750000.00', pending: '0.00', pending_assets: 0 })
-  assert.equal(await scalar('select count(*)::int from fixed_asset_postings where entry_id=$1',[entry]), 3)
-  await assert.rejects(db.query('select kas_asset_depreciate_year($1,2026)',[company]), /nothing_to_post/)
-  const old = await scalar("select id from fixed_assets where company_id=$1 and code='AT-05'",[company])
-  await assert.rejects(db.query('select kas_asset_opening($1,$2,2023,null)',[company, old]), /already_posted/)
-  await acting('budi')
-  await assert.rejects(db.query('select kas_asset_depreciate_year($1,2026)',[company]), /not_allowed/)
-})
-
 test('journal lines that debit a fixed asset account are suggested as new assets until registered or skipped', async () => {
   await acting('ani')
   const entry = await post([line('1-2100','6000000'), line('1-2100','2500000'), line('1-1100','0','8500000')], '2026-03-01')
@@ -164,4 +144,27 @@ test('journal lines that debit a fixed asset account are suggested as new assets
   await acting('budi')
   await assert.rejects(db.query('select kas_asset_skip($1,$2,2,true)',[company, entry]), /not_allowed/)
   assert.equal((await rows('select * from kas_asset_candidates($1)',[company])).length, 0)
+})
+
+test('opening balance journal supplies the asset value and its accumulated depreciation', async () => {
+  await acting('guru')
+  const before = new Set((await rows('select id from companies')).map(r => r.id))
+  await db.query("select kas_company_file('UD Saldo Awal','trading',2026,null,'SMK Contoh','','','','')")
+  const own = (await rows('select id from companies')).map(r => r.id).find(id => !before.has(id))
+  const opening = await scalar('select kas_post_entry($1,$2,$3,$4,$5,$6)', [own, '44444444-0000-4000-8000-000000000001', '2026-01-01', 'Saldo awal',
+    JSON.stringify([line('1-2200','40000000'), line('1-2210','0','15000000'), line('3-1000','0','25000000')]), 'opening'])
+  const found = (await rows('select entry_id, line_no, kind, account_code, amount from kas_asset_candidates($1) where entry_id=$2',[own, opening]))
+  assert.deepEqual(found.map(c => [c.kind, c.account_code, c.amount]), [['opening','1-2200','40000000.00']])
+  const truck = await scalar("select kas_asset_save($1,'AT-07','Truk','2023-01-01',40000000,0,8,'straight_line','1-2200','1-2210','6-1400')",[own])
+  await db.query('select kas_asset_link($1,$2,$3,$4)',[own, truck, opening, found[0].line_no])
+  const plan = (await rows('select year, amount, opening from kas_asset_schedule($1,$2)',[own, truck]))
+  assert.deepEqual(plan.slice(0, 2).map(r => [r.year, r.amount, r.opening]), [[2025,'15000000.00',true],[2026,'5000000.00',false]])
+  assert.equal(plan.length, 6)
+  assert.equal((await rows('select * from kas_asset_candidates($1) where entry_id=$2',[own, opening])).length, 0)
+  // aset kedua di akun akumulasi yang sama: akumulasi memakai jadwal karena saldo awal akunnya gabungan
+  const pickup = await scalar("select kas_asset_save($1,'AT-08','Pikap','2024-01-01',10000000,0,5,'straight_line','1-2200','1-2210','6-1400')",[own])
+  assert.equal(await scalar('select kas_asset_opening_from_books($1,$2)',[own, pickup]), 'schedule')
+  assert.equal((await rows('select amount from kas_asset_schedule($1,$2) where opening',[own, pickup]))[0].amount, '4000000.00')
+  const fresh = await scalar("select kas_asset_save($1,'AT-09','Motor','2026-02-01',10000000,0,5,'straight_line','1-2200','1-2210','6-1400')",[own])
+  await assert.rejects(db.query('select kas_asset_opening_from_books($1,$2)',[own, fresh]), /acquired_after_opening/)
 })
