@@ -131,6 +131,10 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const [error, setError] = useState('')
   const [report, setReport] = useState<{ added: number; problems: string[]; filled: boolean; note?: string } | null>(null)
   const [review, setReview] = useState<Review | null>(null)
+  // Saat tabel periksa hasil AI/naskah muncul, tampilkan dari bagian atasnya.
+  const reviewBox = useRef<HTMLDivElement>(null)
+  const reviewOpen = review !== null
+  useEffect(() => { if (reviewOpen) reviewBox.current?.scrollIntoView({ block: 'start' }) }, [reviewOpen])
   const fileInput = useRef<HTMLInputElement>(null)
   const notaInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
@@ -522,9 +526,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
           </div></>}
       </div>}
     </div>}
-    {review && <ConversionReview draft={review.draft} year={year} current={postable} aiMap={review.aiMap} notes={review.notes} busy={!!busy}
+    {review && <div ref={reviewBox} className="review-anchor"><ConversionReview draft={review.draft} year={year} current={postable} aiMap={review.aiMap} notes={review.notes} busy={!!busy}
       canMaterial={!!classroom && !!onMaterial} onChange={draft => setReview({ ...review, draft })} onDownload={() => void downloadDraft(review.draft)}
-      onMaterial={choice => void useDocument(review, choice)} onCurrent={map => void useCurrent(review, map)} onCancel={() => setReview(null)}/>}
+      onMaterial={choice => void useDocument(review, choice)} onCurrent={map => void useCurrent(review, map)} onCancel={() => setReview(null)}/></div>}
     {busy && <p role="status" className="muted">{busy}</p>}
     {error && <Notice error>{error}</Notice>}
     {report && <div className="notice import-report" role="status">

@@ -198,6 +198,14 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
   const t = useT()
   const [title, setTitle] = useState(assignment?.title ?? '')
   const [instructions, setInstructions] = useState(assignment?.instructions ?? '')
+  // Editor dibuka dari atas; soal baru hasil Buat soal otomatis/impor ditampilkan mulai dari soal pertamanya (bukan baris paling bawah).
+  const [jumpTo, setJumpTo] = useState('')
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [])
+  useEffect(() => {
+    if (!jumpTo) return
+    const timer = setTimeout(() => document.getElementById('q-' + jumpTo)?.scrollIntoView({ block: 'start' }), 0)
+    return () => clearTimeout(timer)
+  }, [jumpTo])
   const [due, setDue] = useState(assignment?.due_at ? toLocalInput(assignment.due_at) : '')
   const [finalPoints, setFinalPoints] = useState(assignment ? String(Number(assignment.final_points)) : '10')
   const [mode, setMode] = useState<Assignment['mode']>(assignment?.mode ?? 'task')
@@ -297,7 +305,9 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes} subject={subject} classroom={classroom}
       onMaterial={made => { setMaterials(list => [...list, { id: made.id, title: made.title }]); setAccounts(made.accounts); setYear(made.year); setMaterial(made.id) }}
       onAdd={(items, meta) => {
-        setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...items.map(fromPayload)].slice(0, 100))
+        const added = items.map(fromPayload)
+        setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...added].slice(0, 100))
+        if (added.length) setJumpTo(added[0].key)
         // Soal dari AI juga mengisi judul dan petunjuk siswa (menimpa bila guru mencentang pilihannya, selain itu hanya bila masih kosong).
         if (meta?.title && (meta.overwrite || !title.trim())) setTitle(meta.title.slice(0, 160))
         if (meta?.instructions && (meta.overwrite || !instructions.trim())) setInstructions(meta.instructions.slice(0, 4000))
@@ -369,7 +379,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       {mode === 'exam' && <p className="muted">{t('Waktu siswa dihitung sejak menekan Mulai. Jawaban tersimpan otomatis dan dikumpulkan saat waktu habis atau saat ujian ditutup.',
         'Each student\'s time starts when they press Start. Answers autosave and are submitted when time runs out or when the exam is closed.')}</p>}
       <Field label={t('Petunjuk untuk siswa', 'Instructions for students')}><textarea rows={3} maxLength={4000} value={instructions} onChange={e => setInstructions(e.target.value)}/></Field>
-      {drafts.map((d, index) => <fieldset className="question" key={d.key}>
+      {drafts.map((d, index) => <fieldset className="question" key={d.key} id={'q-' + d.key}>
         <legend>{t('Soal', 'Question')} {index + 1} · {t(...kindNames[d.kind])}</legend>
         <div className="fields">
           <Field label={t('Jenis soal', 'Question type')}><select value={d.kind} onChange={e => change(d.key, { kind: e.target.value as ItemKind })}>

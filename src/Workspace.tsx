@@ -397,6 +397,8 @@ export function Workspace({ user }: { user: string }) {
   useEffect(() => {
     document.title = browserTitle
   }, [browserTitle])
+  // Pindah menu selalu menampilkan halaman dari atas (bukan posisi gulir halaman sebelumnya).
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [section, practiceView])
   if (!profile) return <main className="workspace-main">
     {error
       ? <Notice error>{error} <button className="link-button" onClick={refresh}>{t('Coba lagi','Retry')}</button></Notice>
