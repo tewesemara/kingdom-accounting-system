@@ -1144,3 +1144,13 @@ fieldset.question,.report-group{min-width:0}
 .convert-assets td:nth-child(2) input{min-width:11rem}
 .convert-contacts td:first-child{width:7rem}
 .convert-contacts td:nth-child(3){width:11rem}
+/* Mode Transaksi (KAS v3.0 tahap 1) */
+select.small{font-size:.8rem;padding:.2rem .4rem;min-height:0;width:auto}
+.doc-lines{min-width:760px}
+.doc-lines td{padding:.3rem .35rem;vertical-align:middle}
+.doc-lines input,.doc-lines select{width:100%;min-width:0}
+.doc-lines td:first-child select{min-width:190px}
+.doc-lines td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.doc-totals{max-width:420px;margin-left:auto}
+.doc-totals td{padding:.3rem .5rem}
+.doc-totals input{max-width:160px;text-align:right}

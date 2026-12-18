@@ -94,6 +94,13 @@ export function errorText(t: (id: string, en: string) => string, message: string
     invalid_event: t('Jenis aktivitas tidak dikenal.', 'Unknown activity type.'),
     invalid_student: t('Akun ini bukan akun siswa atau sudah terdaftar sebagai guru/admin di kelas ini.', 'This account cannot be enrolled as a student in this class.'),
     too_many_materials: t('Satu kelas paling banyak punya 20 materi.', 'A class can have at most 20 materials.'),
+    missing_contact: t('Pilih pelanggan atau pemasok untuk bukti ini.', 'Choose a customer or supplier for this document.'),
+    over_settled: t('Jumlah yang dilunasi melebihi sisa tagihan faktur.', 'The amount applied is more than the invoice balance.'),
+    duplicate_number: t('Nomor bukti ini sudah dipakai.', 'This document number is already used.'),
+    document_settled: t('Faktur ini sudah ada pelunasannya. Batalkan dulu penerimaan/pembayarannya.', 'This invoice already has payments. Void them first.'),
+    stock_used: t('Barang dari pembelian ini sudah dikeluarkan, jadi pembelian tidak dapat dibatalkan.', 'Stock from this purchase was already issued.'),
+    follows_material: t('Buku latihan mengikuti pengaturan materi dari guru.', 'A practice book follows the material settings from the teacher.'),
+    invalid_date: t('Tanggal belum diisi atau tidak valid.', 'The date is missing or invalid.'),
     request_conflict: t('Jurnal ini sudah pernah dikirim dengan isi berbeda. Muat ulang halaman lalu coba lagi.', 'This entry was already sent with different content. Reload the page and try again.'),
   }
   if (translated[message]) return translated[message]

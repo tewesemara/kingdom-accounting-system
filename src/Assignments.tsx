@@ -13,8 +13,8 @@ import { StudentLedger, type LedgerEntry } from './StudentLedger'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
-  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null; subject: string | null }
-const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject'
+  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null; subject: string | null; work_mode?: 'journal' | 'transaction' | 'mixed' }
+const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject,work_mode'
 type Material = { id: string; title: string }
 type ItemKind = 'case' | 'choice' | 'short' | 'report'
 type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null }
@@ -130,6 +130,7 @@ const kindNames: Record<ItemKind, [string, string]> = {
   case: ['Studi kasus (jurnal)', 'Case study (journal)'], choice: ['Pilihan ganda', 'Multiple choice'], short: ['Isian singkat', 'Short answer'],
   report: ['Susun laporan keuangan', 'Prepare financial statements'],
 }
+const workModeNames: Record<string, [string, string]> = { journal: ['Mode Jurnal', 'Journal mode'], transaction: ['Mode Transaksi', 'Transaction mode'], mixed: ['Jurnal + Transaksi', 'Journal + Transaction'] }
 const badgeClass = (status: string) => status === 'published' || status === 'submitted' ? 'badge good' : status === 'draft' ? 'badge warn' : 'badge'
 
 function useFailure() {
@@ -776,7 +777,12 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
             onChange={next => void act(() => db.rpc('kas_assignment_subject', { target: a.id, subject_name: next || null }))}/></div>,
         a.mode === 'exam' ? <span className="badge admin"><Clock size={13}/>{t(`Ujian ${a.duration_minutes} mnt`, `Exam ${a.duration_minutes} min`)}</span>
           : a.mode === 'practice' ? <span className="badge good">{t('Latihan mandiri', 'Self-practice')}</span> : t('Tugas', 'Assignment'),
-        <span className={badgeClass(a.status)}>{t(...statusNames[a.status])}</span>,
+        <span className="title-subject"><span className={badgeClass(a.status)}>{t(...statusNames[a.status])}</span>
+          {a.status === 'draft'
+            ? <select className="small" value={a.work_mode ?? 'journal'} aria-label={t('Cara mengerjakan', 'How students work')}
+                onChange={e => void act(() => db.rpc('kas_assignment_work_mode', { target: a.id, new_mode: e.target.value }))}>
+                {Object.entries(workModeNames).map(([k, v]) => <option key={k} value={k}>{t(...v)}</option>)}</select>
+            : <span className="badge">{t(...workModeNames[a.work_mode ?? 'journal'])}</span>}</span>,
         a.due_at ? new Date(a.due_at).toLocaleString() : '—',
         <div className="actions">
           {a.status === 'draft' && <>

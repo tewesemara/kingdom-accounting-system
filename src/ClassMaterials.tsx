@@ -6,7 +6,7 @@ import { ActionForm, DataTable, Field, Notice, errorText, useT } from './ui'
 // Materi kelas: guru menambah materi baru (misalnya perusahaan dagang) di kelas yang sama, tanpa kode kelas baru.
 // Semua siswa kelas langsung mendapat perusahaan latihan baru; siswa yang bergabung nanti juga mendapatkannya.
 type Material = { id: string; class_id: string; title: string; account_template: string; fiscal_year: number
-  company_name: string | null; add_student_name: boolean; created_at: string }
+  company_name: string | null; add_student_name: boolean; created_at: string; inventory_system?: string; tax_code?: string }
 
 const get = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 
@@ -26,10 +26,17 @@ export function ClassMaterials({ classes, templateNames }: { classes: Classroom[
   const [draft, setDraft] = useState({ title: '', company: '', addName: true })
   useEffect(() => {
     let live = true
-    void db.from('class_materials').select('id,class_id,title,account_template,fiscal_year,company_name,add_student_name,created_at')
+    void db.from('class_materials').select('id,class_id,title,account_template,fiscal_year,company_name,add_student_name,created_at,inventory_system,tax_code')
       .order('created_at').then(r => { if (live && !r.error) setMaterials(r.data ?? []) })
     return () => { live = false }
   }, [db, classes, version])
+  async function settings(m: Material, system: string, tax: string) {
+    setMessage(null)
+    const r = await db.rpc('kas_material_settings', { material: m.id, system, tax })
+    if (r.error) setMessage({ text: errorText(t, r.error.message), error: true })
+    else { setVersion(v => v + 1); setMessage({ text: t(`Pengaturan "${m.title}" disimpan: persediaan ${system === 'perpetual' ? 'perpetual' : 'periodik'}, pajak ${tax}.`,
+      `"${m.title}" settings saved: ${system} inventory, tax ${tax}.`), error: false }) }
+  }
   const ids = new Set(classes.map(c => c.id))
   const shown = materials.filter(m => ids.has(m.class_id))
   const className = (id: string) => classes.find(c => c.id === id)?.name ?? '—'
@@ -40,7 +47,7 @@ export function ClassMaterials({ classes, templateNames }: { classes: Classroom[
     <h3><BookPlus size={18} aria-hidden="true"/> {t('Materi kelas', 'Class materials')}</h3>
     <p className="muted">{t('Mulai materi baru (misalnya perusahaan dagang) di kelas yang sama. Kode kelas tetap sama dan siswa tidak perlu diundang lagi: setiap siswa langsung mendapat perusahaan latihan baru, dan siswa yang bergabung nanti juga mendapatkannya. Perusahaan latihan lama tetap tersimpan; siswa berpindah lewat pilihan "Ruang praktik aktif".',
       'Start a new material (for example a trading company) in the same class. The class code stays the same and students need no new invite: every student gets a new practice company right away, and students who join later get it too. Old practice companies are kept; students switch via "Active practice workspace".')}</p>
-    {shown.length > 0 && <DataTable headers={[t('Kelas', 'Class'), t('Materi', 'Material'), t('Jenis', 'Type'), t('Nama perusahaan', 'Company name'), '']}
+    {shown.length > 0 && <DataTable headers={[t('Kelas', 'Class'), t('Materi', 'Material'), t('Jenis', 'Type'), t('Nama perusahaan', 'Company name'), t('Mode Transaksi', 'Transaction mode'), '']}
       rows={shown.map(m => ({ key: m.id, cells: [
         className(m.class_id),
         m.title,
@@ -62,6 +69,14 @@ export function ClassMaterials({ classes, templateNames }: { classes: Classroom[
               <button className="link-button" type="button" onClick={() => setEditing('')}>{t('Batal', 'Cancel')}</button>
             </form>
           : companyLabel(m),
+        <span className="badges">
+          <select className="small" value={m.inventory_system ?? 'periodic'} aria-label={t('Sistem persediaan', 'Inventory system')}
+            onChange={e => void settings(m, e.target.value, m.tax_code ?? 'PPN')}>
+            <option value="periodic">{t('Periodik', 'Periodic')}</option><option value="perpetual">{t('Perpetual', 'Perpetual')}</option></select>
+          <select className="small" value={m.tax_code ?? 'PPN'} aria-label={t('Kode pajak bawaan', 'Default tax code')}
+            onChange={e => void settings(m, m.inventory_system ?? 'periodic', e.target.value)}>
+            <option value="PPN">PPN 12%</option><option value="PPN-DPP">PPN 12% DPP 11/12</option><option value="BEBAS">{t('Bebas PPN', 'VAT exempt')}</option></select>
+        </span>,
         editing === m.id ? '' : <button className="link-button" onClick={() => setEditing(m.id)}>{t('Ubah nama', 'Rename')}</button>,
       ] }))}/>}
     <details><summary>{t('Tambah materi baru (kelas dan kode kelas tetap sama)', 'Add a new material (same class and class code)')}</summary>
