@@ -5,7 +5,7 @@ import { BookOpen, Camera, FileDown, Receipt, Sparkles, Upload, X } from 'lucide
 import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
-import { cleanAccountMap, cleanDocAccounts, cleanOpening, recodeItems } from './docAccounts'
+import { cleanAccountMap, cleanDocAccounts, cleanOpening, mergeOpening, openingAccounts, recodeItems } from './docAccounts'
 import { draftFromExtract, draftToRaw, draftToSheets, openingLinesWithContacts, sheetsToDraft, type Draft } from './conversion'
 import { ConversionReview, type MaterialChoice } from './ConversionReview'
 import { reportPrompts } from './ReportQuestion'
@@ -205,9 +205,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       : await callAi({ mode: 'generate', kinds: used, count: Number(count), level, topic, with_opening: opening })
     if (!opening) { finish(result.items, result.meta); return }
     // Daftar akun perusahaan tujuan dipakai sebagai daftar akun materi baru; guru memeriksa saldo awal di tabel konversi.
-    const list = cleanDocAccounts(postable.map(a => ({ code: a.code, name: a.name, kind: a.kind, normal: a.normal_balance })))
+    const fixed = openingAccounts(result.opening, cleanDocAccounts(postable.map(a => ({ code: a.code, name: a.name, kind: a.kind, normal: a.normal_balance }))))
     const draft = draftFromExtract({ items: result.items, companyType: company, companyName: '', title: result.meta.title, instructions: result.meta.instructions,
-      accounts: list, opening: cleanOpening(result.opening, list, year), contacts: result.contacts, assets: result.assets, stock: result.stock }, year)
+      accounts: fixed.accounts, opening: cleanOpening(fixed.opening, fixed.accounts, year), contacts: result.contacts, assets: result.assets, stock: result.stock }, year)
     if (!draft.items.length) throw new Error(t('Tidak ada soal yang terbuat. Coba lagi.', 'No questions were generated. Try again.'))
     setReview({ draft, notes: [draft.opening ? t('Saldo awal buatan AI ada di tab Saldo awal, Piutang & utang, Persediaan awal, dan Aset tetap. Periksa dulu, lalu pilih "Buat materi dan masukkan soal" agar terpasang di buku setiap murid.',
       'Check the AI-made opening balance, then create a material.') : t('AI tidak menyusun neraca saldo awal. Coba lagi atau isi saldo awal sendiri di tab Saldo awal.', 'The AI did not produce an opening balance.')],
@@ -268,7 +268,9 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         collected.push(...result.items)
         mapping.push(...result.accountMap)
         if (!docAccounts.length && result.docAccounts.length) docAccounts = result.docAccounts
+        // Neraca saldo yang terpotong di dua bagian (halaman) digabung: baris dari bagian berikutnya ditambahkan.
         if (!opening && result.opening) opening = result.opening
+        else if (opening && result.opening) opening = mergeOpening(opening, result.opening)
         if (!contacts.length) contacts.push(...result.contacts)
         if (!assets.length) assets.push(...result.assets)
         if (!stock.length) stock.push(...result.stock)
@@ -290,9 +292,10 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     if (!accounting) { finish(collected, meta, notes, note); return }
     // Soal akuntansi: hasil baca AI diterjemahkan dulu ke draf berformat KAS (daftar akun, saldo awal, soal dan kunci) untuk diperiksa guru.
     const list = cleanDocAccounts(docAccounts)
-    const accountsFound = list.length >= 5 ? list : []
+    const fixed = list.length >= 5 ? openingAccounts(opening, list) : { accounts: [], opening: null }
+    const accountsFound = fixed.accounts
     const draft = draftFromExtract({ items: collected, companyType, companyName, title: meta?.title ?? '', instructions: meta?.instructions ?? '',
-      accounts: accountsFound, opening: accountsFound.length ? cleanOpening(opening, accountsFound, year) : null,
+      accounts: accountsFound, opening: accountsFound.length ? cleanOpening(fixed.opening, accountsFound, year) : null,
       contacts: accountsFound.length ? contacts : [], assets: accountsFound.length ? assets : [], stock: accountsFound.length ? stock : [] }, year)
     if (!draft.items.length) throw new Error(t('Tidak ada soal yang terbaca. Periksa berkas atau coba lagi.', 'No questions found. Check the file or try again.'))
     setReview({ draft, notes: note ? [note, ...notes] : notes, meta, aiMap: cleanAccountMap(mapping, codes) })

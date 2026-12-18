@@ -21,7 +21,7 @@ export type StockMethod = 'fifo' | 'average'
 export type DraftStock = { code: string; name: string; unit: string; method: StockMethod; qty: string; unit_cost: string }
 export type Draft = {
   company: string; companyType: string; template: 'service' | 'trading' | 'manufacturing'; title: string; instructions: string
-  accounts: DocAccount[]; opening: { date: string; label: string; lines: DocLine[] } | null; items: DraftItem[]
+  accounts: DocAccount[]; opening: { date: string; label: string; lines: DocLine[]; printed?: { debit: number; credit: number } } | null; items: DraftItem[]
   contacts?: DraftContact[]; assets?: DraftAsset[]; stock?: DraftStock[]
 }
 export type Issue = { section: 'accounts' | 'opening' | 'contacts' | 'stock' | 'assets' | 'items'; index?: number; text: string }
@@ -85,7 +85,7 @@ export function draftFromExtract(input: { items: unknown[]; companyType: string;
   return {
     company, companyType: input.companyType, template: templateOf(input.companyType),
     title: (input.title || company).trim().slice(0, 160), instructions: input.instructions.trim().slice(0, 4000),
-    accounts: input.accounts, opening: input.opening ? { date: input.opening.date, label: input.opening.label, lines: input.opening.lines } : null,
+    accounts: input.accounts, opening: input.opening ? { date: input.opening.date, label: input.opening.label, lines: input.opening.lines, ...(input.opening.printed ? { printed: input.opening.printed } : {}) } : null,
     items: toDraftItems(input.items, year),
     contacts: cleanContacts(input.contacts), assets: cleanAssets(input.assets), stock: cleanStock(input.stock),
   }
@@ -225,6 +225,10 @@ export function draftIssues(draft: Draft, year: number, currentCodes: string[] =
     })
     const d = sum(o.lines, 'debit'), c = sum(o.lines, 'credit')
     if (d !== c) issues.push({ section: 'opening', text: `Saldo awal belum seimbang: debit ${rupiah(d)}, kredit ${rupiah(c)}, selisih ${rupiah(d > c ? d - c : c - d)}.` })
+    // Total yang tercetak di naskah dibandingkan dengan jumlah baris yang terbaca: beda berarti ada baris terlewat atau angka salah baca.
+    const p = o.printed, pd = p ? BigInt(p.debit) * 100n : 0n, pc = p ? BigInt(p.credit) * 100n : 0n
+    if (p && pd && pd !== d) issues.push({ section: 'opening', text: `Total debit di naskah ${rupiah(pd)}, yang terbaca ${rupiah(d)}. Cocokkan setiap baris dengan naskah (ada baris terlewat atau angka salah baca).` })
+    if (p && pc && pc !== c) issues.push({ section: 'opening', text: `Total kredit di naskah ${rupiah(pc)}, yang terbaca ${rupiah(c)}. Cocokkan setiap baris dengan naskah (ada baris terlewat atau angka salah baca).` })
   }
   const contactCodes = new Map<string, number>()
   ;(draft.contacts ?? []).forEach((c, i) => {

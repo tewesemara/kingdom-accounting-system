@@ -145,3 +145,13 @@ test('akun yang dipakai kunci tetapi tidak ada di daftar akun bisa ditambahkan c
   d.accounts.push(...missingCodes(d).map(accountStub))
   assert.deepEqual(missingCodes(d), [])
 })
+
+test('total neraca saldo di naskah dibandingkan dengan baris yang terbaca', () => {
+  const d = sample()
+  d.opening.printed = { debit: 5000000, credit: 5000000 }
+  assert.deepEqual(draftIssues(d, 2026), [])
+  d.opening.printed = { debit: 7000000, credit: 7000000 }
+  const texts = draftIssues(d, 2026).filter(i => i.section === 'opening').map(i => i.text)
+  assert.equal(texts.length, 2)
+  assert.match(texts[0], /Total debit di naskah Rp7\.000\.000, yang terbaca Rp5\.000\.000/)
+})

@@ -110,10 +110,11 @@ const schema = {
           type: 'ARRAY',
           items: {
             type: 'OBJECT',
-            properties: { account_code: { type: 'STRING' }, debit: { type: 'NUMBER' }, credit: { type: 'NUMBER' } },
-            required: ['account_code', 'debit', 'credit'],
+            properties: { account_code: { type: 'STRING' }, account_name: { type: 'STRING' }, debit: { type: 'NUMBER' }, credit: { type: 'NUMBER' } },
+            required: ['account_code', 'account_name', 'debit', 'credit'],
           },
         },
+        total_debit: { type: 'NUMBER' }, total_credit: { type: 'NUMBER' },
       },
     },
     account_map: {
@@ -267,7 +268,7 @@ Dokumen bisa berupa naskah soal lengkap (misalnya paket Uji Kompetensi): identit
 7. "tx_date" = tanggal dokumen; bila tahunnya berbeda dari tahun buku tujuan, ganti tahunnya menjadi ${year} (tanggal dan bulan tetap). Urutkan soal sesuai tanggal.
 8. Soal pilihan ganda atau isian di dokumen disalin sebagai "choice" atau "short". Bila kunci tertulis, pakai kunci itu; bila tidak ada, buat kunci yang benar.
 9. Daftar akun dokumen: salin SEMUA akun detail ke "doc_accounts" dengan kode berformat seperti 1-1110 (angka pertama, tanda hubung, sisa angka), nama akun persis, "kind" (asset, liability, equity, revenue, cost_of_sales, expense, other_income, other_expense) dan "normal" (saldo normal). Akun kontra: akumulasi penyusutan dan cadangan kerugian piutang = asset normal credit; potongan dan retur penjualan = revenue normal debit; potongan dan retur pembelian = cost_of_sales normal credit; prive = equity normal debit. Bila kode di daftar akun ganda atau salah ketik, pakai kode dari neraca saldo agar setiap kode unik. Kosongkan bila dokumen tidak memuat daftar akun.
-10. Neraca saldo / saldo awal: bila dokumen memuat neraca saldo atau daftar saldo awal, isi "opening": "date" = tanggal neraca saldo itu (YYYY-MM-DD, tahun diganti ${year}), "label" = judulnya (misalnya "Neraca saldo per 1 Desember"), "lines" = setiap akun yang bersaldo, dengan kode akun DOKUMEN yang ada di "doc_accounts" (bila kode di neraca saldo berbeda format atau berbeda nomor dari daftar akun, cocokkan dengan nama akunnya; bila akunnya belum ada, tambahkan ke "doc_accounts"), debit atau kredit sesuai kolomnya (yang lain 0, angka bulat tanpa titik). Total debit wajib sama dengan total kredit. Neraca saldo awal BUKAN soal. Kosongkan bila tidak ada.
+10. Neraca saldo / saldo awal: bila dokumen memuat neraca saldo atau daftar saldo awal, isi "opening": "date" = tanggal neraca saldo itu (YYYY-MM-DD, tahun diganti ${year}), "label" = judulnya (misalnya "Neraca saldo per 1 Desember"), "lines" = setiap akun yang bersaldo, dengan kode akun DOKUMEN yang ada di "doc_accounts" (bila kode di neraca saldo berbeda format atau berbeda nomor dari daftar akun, cocokkan dengan nama akunnya; bila akunnya belum ada, tambahkan ke "doc_accounts"), debit atau kredit sesuai kolomnya (yang lain 0, angka bulat tanpa titik), dan "account_name" = nama akun persis seperti tertulis. Salin SEMUA baris berurutan dari atas sampai bawah, termasuk akun pengurang di kolom kredit (akumulasi penyusutan, cadangan kerugian piutang) dan prive/beban di kolom debit; jangan melewatkan baris dan jangan menggabungkan dua akun. Baca setiap angka digit demi digit (perhatikan jumlah nol). "total_debit" dan "total_credit" = angka baris JUMLAH/TOTAL yang tercetak di naskah (0 bila tidak ada). Sebelum menjawab, jumlahkan sendiri kolom debit dan kredit yang kamu salin; bila tidak sama dengan baris jumlah di naskah, baca ulang neraca saldo dan betulkan angka atau baris yang terlewat. Neraca saldo awal BUKAN soal. Kosongkan bila tidak ada.
 11. "company_name" = nama perusahaan di dokumen (misalnya "PT Maju Jaya"), atau kosong.
 12. Daftar saldo piutang / utang: bila dokumen memuat daftar pelanggan (debitur) atau daftar saldo piutang per nama, isi "contacts" dengan kind "customer"; daftar pemasok (kreditur) atau saldo utang per nama dengan kind "supplier". "code" = kode di dokumen (atau kosong), "name" = nama, "amount" = saldonya (0 bila hanya daftar nama). Kosongkan bila tidak ada.
 13. Daftar aktiva tetap: bila dokumen memuat daftar aset tetap, isi "assets": "code", "name", "acquired_on" (tanggal perolehan YYYY-MM-DD, tahun ASLI dari dokumen, jangan diganti), "cost" (harga perolehan), "residual" (nilai residu, 0 bila tidak ada), "life_years" (umur ekonomis), "method" (straight_line = garis lurus, declining = saldo menurun, sum_years = jumlah angka tahun), dan kode akun DOKUMEN untuk akun aset, akumulasi penyusutan, dan beban penyusutannya ("asset_account", "accum_account", "expense_account"). Kosongkan bila tidak ada.
@@ -335,7 +336,7 @@ Aturan soal nota:
         if (Array.isArray(parsed?.items)) return json({ items: parsed.items.slice(0, 40), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60),
           company_name: clean(parsed.company_name, 100),
           doc_accounts: Array.isArray(parsed.doc_accounts) ? parsed.doc_accounts.slice(0, 300) : [],
-          opening: parsed.opening && typeof parsed.opening === 'object' && Array.isArray(parsed.opening.lines) ? { date: clean(parsed.opening.date, 10), label: clean(parsed.opening.label, 120), lines: parsed.opening.lines.slice(0, 300) } : null,
+          opening: parsed.opening && typeof parsed.opening === 'object' && Array.isArray(parsed.opening.lines) ? { date: clean(parsed.opening.date, 10), label: clean(parsed.opening.label, 120), lines: parsed.opening.lines.slice(0, 300), total_debit: Number(parsed.opening.total_debit) || 0, total_credit: Number(parsed.opening.total_credit) || 0 } : null,
           account_map: Array.isArray(parsed.account_map) ? parsed.account_map.slice(0, 300) : [],
           contacts: Array.isArray(parsed.contacts) ? parsed.contacts.slice(0, 200) : [],
           assets: Array.isArray(parsed.assets) ? parsed.assets.slice(0, 100) : [],
