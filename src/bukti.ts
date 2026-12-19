@@ -436,10 +436,13 @@ export function settleDocuments(input: SettleItem[], ctx: MaterialContext): Sett
           : `jurnal dari nota berbeda dengan kunci naskah pada akun ${list([...new Set(diff.map(k => k.split('|')[0]))])}`
       }
       // Pelunasan dengan denda/biaya lain: coba sebagai bukti kas keluar/masuk dengan pemasok/pelanggannya (utang/piutang tetap per kontak).
-      if (reason && !blocking.length && (doc.kind === 'customer_receipt' || doc.kind === 'supplier_payment') && !converted.has(index)) {
+      // Juga untuk pembayaran ke akun kewajiban lain (mis. kartu kredit, pinjaman bank) yang pihaknya bukan pemasok: kas keluar tanpa pemasok.
+      if (reason && !/dipakai dua kali/.test(reason) && (doc.kind === 'customer_receipt' || doc.kind === 'supplier_payment') && !converted.has(index)) {
         converted.add(index)
-        const { settles: _s, lines: _l, ...head } = doc
-        items[index] = { ...it, document: repairBukti({ ...head, kind: doc.kind === 'customer_receipt' ? 'cash_in' : 'cash_out' }, it, ctx) }
+        const { settles: _s, lines: _l, party, party_code, ...head } = doc
+        const side = doc.kind === 'customer_receipt' ? 'customer' : 'supplier'
+        const contact = (ctx.contacts ?? []).some(c => c.kind === side && (same(c.name, party) || same(c.code, party_code)))
+        items[index] = { ...it, document: repairBukti({ ...head, ...(contact ? { party, ...(party_code ? { party_code } : {}) } : {}), kind: doc.kind === 'customer_receipt' ? 'cash_in' : 'cash_out' }, it, ctx) }
         changed = true
         return
       }

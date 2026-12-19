@@ -60,3 +60,14 @@ test('only notas whose KAS journal equals the paper key are kept; the rest stay 
   docs.forEach((it, n) => assert.deepEqual(keys[n].lines.map(l => [l.account_code, Number(l.debit), Number(l.credit)]).sort(),
     it.lines.map(l => [l.account_code, Number(l.debit), Number(l.credit)]).sort(), it.document.number))
 })
+
+test('paying a credit card or other liability needs no supplier: it becomes a cash-out nota', () => {
+  const s = soal[5]
+  // AI menganggapnya pelunasan utang pemasok "Hokky Bank" (bukan pemasok di daftar).
+  const doc = b.cleanBukti({ kind: 'supplier_payment', number: 'BKK12-2', date: s.date, party: 'Hokky Bank', settles: [{ invoice: 'Master Card', amount: 4200000 }] }, 2026)
+  const r = b.settleDocuments([{ prompt: s.prompt, lines: s.lines, document: doc }], ctx)
+  assert.equal(r.items[0].document.kind, 'cash_out')
+  assert.equal(r.items[0].document.party, undefined)
+  assert.deepEqual(r.items[0].document.lines.map(l => [l.account_code, l.price]), [['2-1110', '4200000']])
+  assert.deepEqual(b.buktiKeys([r.items[0].document], ctx)[0].problems, [])
+})
