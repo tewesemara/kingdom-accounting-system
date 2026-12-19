@@ -1265,3 +1265,6 @@ td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywh
   .people-table .row-actions{justify-content:flex-start}
   .people-table .row-actions .icon-button{min-height:40px;min-width:40px}
 }
+.check-email{text-align:left}
+.check-email-icon{color:#1f74d0;filter:drop-shadow(0 0 6px #2bb3f055)}
+.check-email-steps{margin:0;padding-left:1.25rem;display:grid;gap:.35rem}
