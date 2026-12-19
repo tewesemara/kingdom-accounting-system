@@ -404,8 +404,9 @@ function CashForm({ company, book, canPost, reload }: FormProps) {
 
 // ------------------------------------------------------------------ Daftar bukti
 type DocRow = { id: string; kind: string; number: string; doc_date: string; contact_name: string | null; is_cash: boolean; total: string
-  outstanding: string | null; status: 'posted' | 'void'; reference: string; memo: string }
-function Documents({ company, canPost, reload }: FormProps) {
+  outstanding: string | null; status: 'posted' | 'void'; reference: string; memo: string; entry_id: string | null; void_entry_id: string | null }
+type DocJournalLine = { entry_id: string; line_no: number; account_code: string; debit: string; credit: string }
+function Documents({ company, book, canPost, reload }: FormProps) {
   const db = supabase!
   const t = useT()
   const money = useMoney()
@@ -420,6 +421,37 @@ function Documents({ company, canPost, reload }: FormProps) {
     return () => { live = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, company, version])
+  // Jurnal bukti tampil tepat di bawah barisnya saat nomor bukti diklik (guru dan murid bisa mengecek bukti beserta jurnalnya).
+  const [openDoc, setOpenDoc] = useState('')
+  const [docLines, setDocLines] = useState<{ doc: string; lines: DocJournalLine[]; error: string } | null>(null)
+  useEffect(() => {
+    const d = docs.find(x => x.id === openDoc)
+    if (!d) { setDocLines(null); return }
+    const ids = [d.entry_id, d.void_entry_id].filter((x): x is string => !!x)
+    if (!ids.length) { setDocLines({ doc: d.id, lines: [], error: '' }); return }
+    let live = true
+    setDocLines(null)
+    void db.from('journal_lines').select('entry_id,line_no,account_code,debit::text,credit::text').eq('company_id', company).in('entry_id', ids).order('line_no')
+      .then(r => { if (live) setDocLines({ doc: d.id, lines: (r.data ?? []) as DocJournalLine[], error: r.error ? message(t, r.error.message) : '' }) })
+    return () => { live = false }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, company, openDoc, docs])
+  const accountName = (code: string) => { const a = book.accounts.find(x => x.code === code); return a?.name ?? '' }
+  const docDetail = (d: DocRow) => {
+    if (openDoc !== d.id) return undefined
+    if (!docLines || docLines.doc !== d.id) return <p role="status">{t('Memuat…', 'Loading…')}</p>
+    if (docLines.error) return <Notice error>{docLines.error}</Notice>
+    const part = (entry: string | null, title: string) => {
+      const lines = docLines.lines.filter(l => l.entry_id === entry)
+      return entry && lines.length ? <div className="stack" key={entry}><strong>{title}</strong>
+        <DataTable headers={[t('Kode', 'Code'), t('Akun', 'Account'), t('Debit', 'Debit'), t('Kredit', 'Credit')]}
+          rows={lines.map(l => ({ key: l.entry_id + ':' + l.line_no, cells: [l.account_code, accountName(l.account_code),
+            money0(l.debit) ? money(money0(l.debit)) : '', money0(l.credit) ? money(money0(l.credit)) : ''] }))}/></div> : null
+    }
+    const main = part(d.entry_id, t(`Jurnal bukti ${d.number}`, `Journal for ${d.number}`))
+    return <div className="stack">{main ?? <p className="muted">{t('Bukti ini belum punya jurnal.', 'This document has no journal yet.')}</p>}
+      {part(d.void_entry_id, t('Jurnal pembatalan', 'Void entry'))}</div>
+  }
   const shown = docs.filter(d => !filter || d.kind === filter)
   async function voidDoc() {
     if (!voiding) return
@@ -435,7 +467,8 @@ function Documents({ company, canPost, reload }: FormProps) {
       <Field label={t('Jenis', 'Type')}><select value={filter} onChange={e => setFilter(e.target.value)}><option value="">{t('Semua', 'All')}</option>
         {Object.entries(kindNames).map(([k, v]) => <option key={k} value={k}>{t(...v)}</option>)}</select></Field></div>
     <DataTable headers={[t('Tanggal', 'Date'), t('Nomor', 'Number'), t('Jenis', 'Type'), t('Kontak', 'Contact'), t('Total', 'Total'), t('Sisa', 'Balance'), t('Status', 'Status'), '']}
-      rows={shown.map(d => ({ key: d.id, cells: [d.doc_date, d.number, t(...(kindNames[d.kind] ?? [d.kind, d.kind])) + (d.is_cash && d.kind.endsWith('invoice') ? t(' · tunai', ' · cash') : ''),
+      rows={shown.map(d => ({ key: d.id, detail: docDetail(d), cells: [d.doc_date,
+        <button className="link-button" aria-expanded={openDoc === d.id} onClick={() => setOpenDoc(v => v === d.id ? '' : d.id)}>{d.number}</button>, t(...(kindNames[d.kind] ?? [d.kind, d.kind])) + (d.is_cash && d.kind.endsWith('invoice') ? t(' · tunai', ' · cash') : ''),
         d.contact_name ?? '—', money(money0(d.total)), d.outstanding === null ? '' : money(money0(d.outstanding)),
         d.status === 'void' ? <span className="badge">{t('Dibatalkan', 'Void')}</span> : d.outstanding !== null && money0(d.outstanding) === 0n
           ? <span className="badge good">{t('Lunas', 'Paid')}</span> : <span className="badge">{t('Diposting', 'Posted')}</span>,

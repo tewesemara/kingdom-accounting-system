@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
 import { CircleAlert, Eye, EyeOff } from 'lucide-react'
 
 export const Language = createContext<'id' | 'en'>('id')
@@ -164,13 +164,15 @@ const compact = /^[\s\d.,:/%()+\-−Rp]{1,40}$/
 // Tanggal ISO (2026-01-31) ditampilkan 31/01/2026 pada bahasa Indonesia.
 const showDate = (cell: ReactNode, language: 'id' | 'en') =>
   language === 'id' && typeof cell === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cell) ? cell.split('-').reverse().join('/') : cell
-export function DataTable({ headers, rows }: { headers: string[]; rows: { key: string; cells: ReactNode[] }[] }) {
+// detail: isi tambahan yang tampil tepat di bawah barisnya (mis. rincian jurnal saat baris diklik).
+export function DataTable({ headers, rows }: { headers: string[]; rows: { key: string; cells: ReactNode[]; detail?: ReactNode }[] }) {
   const t = useT()
   const language = useContext(Language)
   if (!rows.length) return <p className="empty">{t('Belum ada data.', 'No records yet.')}</p>
   return <div className="table-scroll" tabIndex={0} role="region" aria-label={headers[0]}>
     <table><thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.key}>{row.cells.map((cell, index) => <td key={index}
-        className={(typeof cell === 'string' || typeof cell === 'number') && compact.test(String(cell)) ? 'nowrap' : undefined}>{showDate(cell, language)}</td>)}</tr>)}</tbody>
+      <tbody>{rows.map(row => <Fragment key={row.key}><tr className={row.detail ? 'row-open' : undefined}>{row.cells.map((cell, index) => <td key={index}
+        className={(typeof cell === 'string' || typeof cell === 'number') && compact.test(String(cell)) ? 'nowrap' : undefined}>{showDate(cell, language)}</td>)}</tr>
+        {row.detail && <tr className="row-detail"><td colSpan={headers.length}>{row.detail}</td></tr>}</Fragment>)}</tbody>
     </table></div>
 }

@@ -296,14 +296,16 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
           transactionKinds.find(k => k[0] === entry.kind)?.[language === 'id' ? 1 : 2] ?? entry.kind,
           canPost && (entry.kind === 'general' || entry.kind === 'adjusting') && !entries.some(e => e.reverses === entry.id)
             ? <button className="secondary" onClick={() => { setReverse(entry); setReverseRequest(crypto.randomUUID()) }}>{t('Balik jurnal', 'Reverse')}</button> : '—'],
+        // Rincian jurnal tampil tepat di bawah baris yang diklik, supaya soal dan jawabannya bisa dicek berdampingan.
+        detail: expanded === entry.id ? <div className="stack">
+          <strong>{entry.memo}</strong>
+          {lineError ? <Notice error>{lineError}</Notice> : !postedLines.length ? <p role="status">{t('Memuat…', 'Loading…')}</p>
+            : <DataTable headers={[code,label,debit,credit]} rows={postedLines.map(line => {
+              const account = accounts.find(item => item.code === line.account_code)
+              return { key: String(line.line_no), cells: [line.account_code,account ? t(account.name,account.name_en) : '',money(line.debit),money(line.credit)] }
+            })}/>}
+        </div> : undefined,
       }))}/></>}
-      {expanded && <section className="stack">
-        <h2>{t('Rincian jurnal', 'Journal details')}</h2>
-        {lineError ? <Notice error>{lineError}</Notice> : <DataTable headers={[code,label,debit,credit]} rows={postedLines.map(line => {
-          const account = accounts.find(item => item.code === line.account_code)
-          return { key: String(line.line_no), cells: [line.account_code,account ? t(account.name,account.name_en) : '',money(line.debit),money(line.credit)] }
-        })}/>}
-      </section>}
     </>}
     {section === 'ledger' && !loading && !error && validRange && <DataTable headers={[date,memo,debit,credit,t('Saldo berjalan (D−K)', 'Running balance (D−C)')]}
       rows={ledger.map(line => ({ key: line.entry_id + ':' + line.line_no, cells: [line.entry_date,line.memo,money(line.debit),money(line.credit),money(line.running)] }))}/>}

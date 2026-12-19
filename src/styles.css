@@ -1168,3 +1168,7 @@ select.small{font-size:.8rem;padding:.2rem .4rem;min-height:0;width:auto}
 .bukti-editor summary{cursor:pointer;font-weight:600}
 .bukti-form{border-left:3px solid var(--blue);padding-left:.75rem}
 .warn-text{color:#a35a00}
+/* Rincian di bawah baris tabel (jurnal yang diklik) */
+tr.row-open td{background:color-mix(in srgb, var(--accent, #2563eb) 7%, transparent)}
+tr.row-detail > td{padding:.6rem .9rem 1rem 1.6rem;border-left:3px solid var(--accent, #2563eb);background:color-mix(in srgb, var(--accent, #2563eb) 4%, transparent)}
+tr.row-detail .table-scroll table{min-width:0}
