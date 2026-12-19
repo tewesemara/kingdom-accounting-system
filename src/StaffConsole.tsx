@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, LayoutDashboard, School as SchoolIcon, ShieldCheck, UserCheck, Users } from 'lucide-react'
+import { BookOpen, CreditCard, LayoutDashboard, School as SchoolIcon, ShieldCheck, UserCheck, Users } from 'lucide-react'
 import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { SchoolTeachers } from './Approvals'
 import { SchoolStaffPanel } from './SchoolList'
@@ -7,6 +7,7 @@ import { leaveOwner } from './OwnerGate'
 import { supabase } from './data'
 import { BookLinks, usePracticeBooks } from './StudentBooks'
 import { DataTable, Field, Notice, useT } from './ui'
+import { MySubscription, SchoolSubscription } from './Subscription'
 
 // Konsol per peran (keputusan Tewe, 16 Des 2026): admin sekolah mendapat Konsol Admin Sekolah untuk sekolahnya sendiri,
 // guru mendapat Konsol Guru untuk kelas yang ia ajar. Owner/admin KAS tetap memakai Konsol Owner; murid tidak punya konsol.
@@ -81,6 +82,8 @@ function SchoolAdminConsole({ user }: { user: string }) {
     ] : [{ key: 'persetujuan', label: t('Sekolah Anda', 'Your school'), icon: SchoolIcon }]),
     ...(taught.length ? [{ key: 'kelas-saya', label: t('Kelas yang saya ajar', 'Classes I teach'), icon: BookOpen,
       sub: taught.length > 1 ? taught.map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) : undefined }] : []),
+    ...(own.length ? [{ key: 'langganan-sekolah', label: t('Langganan sekolah', 'School subscription'), icon: CreditCard }] : []),
+    { key: 'langganan', label: t('Langganan saya', 'My subscription'), icon: CreditCard },
   ]
   const section = shownSection(items, rawSection)
   const picked = section.startsWith('orang:') ? own.filter(s => 'orang:' + s.id === section) : own
@@ -94,6 +97,8 @@ function SchoolAdminConsole({ user }: { user: string }) {
           ? <section className="panel"><p className="muted">{t('Anda belum memiliki sekolah. Buat sekolah di ruang kerja, menu Sekolah dan kelas.',
             'You have no school yet. Create one in the workspace under Schools and classes.')}</p></section>
           : <section className="panel stack"><SchoolTeachers schools={own}/></section>
+        : section === 'langganan-sekolah' ? <SchoolSubscription schools={own}/>
+        : section === 'langganan' ? <MySubscription/>
         : section === 'orang' || section.startsWith('orang:')
           ? <section className="panel"><SchoolStaffPanel schools={picked} onChanged={() => setVersion(v => v + 1)}/></section>
         : <TaughtClasses classes={pickedClasses} title={section === 'kelas-saya' ? t('Semua kelas yang saya ajar', 'All classes I teach') : pickedClasses[0]?.name ?? ''}
@@ -119,13 +124,14 @@ function TeacherConsole() {
   }, [db])
   const total = useMemo(() => new Set((classes ?? []).flatMap(c => c.students.map(s => s.user_id))).size, [classes])
   const items: ConsoleItem[] = [{ key: 'ringkasan', label: t('Semua kelas', 'All classes'), icon: LayoutDashboard,
-    sub: (classes ?? []).map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) }]
+    sub: (classes ?? []).map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) },
+    { key: 'langganan', label: t('Langganan saya', 'My subscription'), icon: CreditCard }]
   const section = shownSection(items, rawSection)
   const one = (classes ?? []).filter(c => 'kelas:' + c.class_id === section)
   return <ConsoleLayout icon={BookOpen} name={consoleName(t, 'teacher')} eyebrow="KAS EDUCATION" items={items} section={section} onSection={setSection}>
     <div className="stack">
       {error && <Notice error>{error}</Notice>}
-      {classes === null ? <p role="status">{t('Memuat…', 'Loading…')}</p> : section === 'ringkasan' ? <>
+      {section === 'langganan' ? <MySubscription/> : classes === null ? <p role="status">{t('Memuat…', 'Loading…')}</p> : section === 'ringkasan' ? <>
         <section className="kpis" aria-label={t('Ringkasan', 'Summary')}>
           <div className="kpi"><BookOpen/><span>{t('Kelas yang Anda ajar', 'Classes you teach')}</span><strong>{classes.length}</strong></div>
           <div className="kpi"><Users/><span>{t('Murid', 'Students')}</span><strong>{total}</strong></div>
