@@ -22,7 +22,7 @@ type Assignment = { id: string; class_id: string; title: string; instructions: s
 const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject,work_mode,key_after_submit'
 type Material = { id: string; title: string; self_setup?: boolean }
 type ItemKind = 'case' | 'choice' | 'short' | 'report' | 'setup'
-// Bagian soal "Siapkan data awal" (kas_050).
+// Bagian soal "Siapkan data awal" (kas_051).
 type SetupSection = 'accounts' | 'opening' | 'contacts' | 'stock' | 'assets'
 const setupSections: [SetupSection, string, string][] = [
   ['accounts', 'Daftar akun (kode, nama, jenis)', 'Chart of accounts'], ['opening', 'Neraca saldo awal (tanggal dan saldo tiap akun)', 'Opening trial balance'],

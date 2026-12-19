@@ -9,7 +9,7 @@ export type PackageItem = {
   tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec; document?: Bukti
   answer: { lines?: Line[]; choice?: number; choices?: number[]; accepted?: string[] }
 } | {
-  // Soal "Siapkan data awal" (kas_050): dinilai dari data awal yang murid isi sendiri.
+  // Soal "Siapkan data awal" (kas_051): dinilai dari data awal yang murid isi sendiri.
   kind: 'setup'; prompt: string; points: string; cp_element: string | null; answer: Record<string, never>
   setup: { sections: ('accounts' | 'opening' | 'contacts' | 'stock' | 'assets')[] }
 }

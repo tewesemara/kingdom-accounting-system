@@ -323,7 +323,7 @@ export function Workspace({ user }: { user: string }) {
   const current = companies.find(c => c.id === currentId)
   const role = members.find(m => m.company_id === currentId)?.role_id
   const canManage = role === 'school_admin'
-  // Murid boleh menyusun daftar akun sendiri hanya di buku latihan dari materi "data awal diisi sendiri" (kas_050).
+  // Murid boleh menyusun daftar akun sendiri hanya di buku latihan dari materi "data awal diisi sendiri" (kas_051).
   const canSetup = canManage || Boolean(current?.self_setup && current.practice_student === user)
   const canPost = Boolean(role)
   const taughtClasses = classes.filter(room => room.teacher_id === user).length

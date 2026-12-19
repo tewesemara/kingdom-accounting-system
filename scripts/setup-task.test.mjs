@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
-// kas_050: murid menyiapkan sendiri data awal (akun, saldo awal per 1 Desember, piutang/utang per nama, persediaan, aset),
+// kas_051: murid menyiapkan sendiri data awal (akun, saldo awal per 1 Desember, piutang/utang per nama, persediaan, aset),
 // lalu soal "Siapkan data awal" menilainya terhadap data awal materi.
 const db = new PGlite()
 const guru = '00000000-0000-4000-a952-000000000001', rina = '00000000-0000-4000-a952-000000000003', budi = '00000000-0000-4000-a952-000000000004'

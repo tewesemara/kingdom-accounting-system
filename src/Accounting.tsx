@@ -7,7 +7,7 @@ import { AmountInput } from './AmountInput'
 import { makeControlKind, type ControlKind } from './opening'
 
 type Section = 'accounts' | 'journal' | 'jr-general' | 'jr-adjusting' | 'jr-closing' | 'ledger' | 'trial' | 'income' | 'balance' | 'periods' | 'audit'
-// canSetup: boleh mengubah daftar akun (admin sekolah, atau murid pada buku latihan "data awal diisi sendiri", kas_050).
+// canSetup: boleh mengubah daftar akun (admin sekolah, atau murid pada buku latihan "data awal diisi sendiri", kas_051).
 type Props = { company: string; section: Section; canPost: boolean; canManage: boolean; canSetup?: boolean }
 // Menu Mode jurnal: tiap halaman mencatat satu jenis jurnal dan menampilkan jurnal jenis itu.
 const entryPages: Record<string, string[]> = { 'jr-general': ['general'], 'jr-adjusting': ['adjusting'], 'jr-closing': ['closing', 'reversal'] }

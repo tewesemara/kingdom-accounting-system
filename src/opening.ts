@@ -12,7 +12,7 @@ export type ControlKind = (code: string) => 'customer' | 'supplier' | null
 export const controlKind: ControlKind = code => code.startsWith('1-13') ? 'customer' : code.startsWith('2-11') ? 'supplier' : null
 export const receivableName = (name: string) => /^(piutang (usaha|dagang)|accounts receivable|trade receivable)/i.test(name.trim())
 export const payableName = (name: string) => /^(h?utang (usaha|dagang)|accounts payable|trade payable)/i.test(name.trim())
-// Sama dengan kas_private.control_kind (kas_050): akun terhubung, nama akun (piutang/utang usaha atau dagang),
+// Sama dengan kas_private.control_kind (kas_051): akun terhubung, nama akun (piutang/utang usaha atau dagang),
 // atau kode 1-13xx / 2-11xx yang bernama piutang/utang. Jadi naskah dengan kode lain (1-1200 Piutang Dagang) tetap dikenali.
 export function makeControlKind(accounts: { code: string; name: string; kind: string }[], links: { receivable?: string | null; payable?: string | null } = {}): ControlKind {
   const byCode = new Map(accounts.map(a => [a.code, a]))

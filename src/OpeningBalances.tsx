@@ -1,6 +1,6 @@
 // Menu Data awal (Setup > Balances ala MYOB): neraca saldo awal per akun, rincian piutang per pelanggan,
 // utang per pemasok, persediaan awal per barang, dan cek aset tetap. Disimpan sebagai satu jurnal saldo awal bertanggal
-// awal bulan (RPC kas_opening_save, kas_050) yang boleh disimpan ulang selama bulannya belum dikunci dan belum ada jurnal sebelumnya.
+// awal bulan (RPC kas_opening_save, kas_051) yang boleh disimpan ulang selama bulannya belum dikunci dan belum ada jurnal sebelumnya.
 // Persediaan awal disimpan terpisah sebagai barang masuk "Saldo awal" (RPC kas_opening_stock_save).
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, CircleAlert, Plus, Trash2 } from 'lucide-react'

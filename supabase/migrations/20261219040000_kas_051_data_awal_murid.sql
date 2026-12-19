@@ -143,7 +143,7 @@ begin
    return null;
  end if;
 
- -- kas_050: saldo awal boleh bertanggal awal bulan mana pun (mis. per 1 Desember seperti naskah UKK), tidak harus 1 Januari.
+ -- kas_051: saldo awal boleh bertanggal awal bulan mana pun (mis. per 1 Desember seperti naskah UKK), tidak harus 1 Januari.
  if booked_on is null or extract(day from booked_on)<>1 then raise exception 'invalid_opening'; end if;
  if description is null or length(btrim(description)) not between 1 and 240 then raise exception 'invalid_input'; end if;
  select locked into period_locked from public.accounting_periods where company_id=target
@@ -163,7 +163,7 @@ begin
    left join public.chart_of_accounts a on a.company_id=target and a.code=x->>'account_code'
    where a.code is null or a.is_header or not a.is_active
      or a.kind in ('revenue','cost_of_sales','expense','other_income','other_expense')) then raise exception 'invalid_opening'; end if;
- -- Pelanggan hanya pada akun piutang usaha, pemasok hanya pada akun utang usaha (dikenali dari akun terhubung / nama akun, kas_050).
+ -- Pelanggan hanya pada akun piutang usaha, pemasok hanya pada akun utang usaha (dikenali dari akun terhubung / nama akun, kas_051).
  if exists (select 1 from jsonb_array_elements(items) x
    where nullif(x->>'contact_id','') is not null and (x->>'contact_id' !~ '^[0-9a-fA-F-]{36}$'
      or not exists (select 1 from public.contacts c where c.company_id=target and c.id=(x->>'contact_id')::uuid
@@ -250,7 +250,7 @@ begin
  join public.schools s on s.id=c.school_id join public.organizations o on o.id=s.organization_id where c.id=classroom;
  if not found then raise exception 'invalid_input'; end if;
  if material is not null then select * into item from public.class_materials m where m.id = material; end if;
- -- kas_050: materi "murid mengisi data awal sendiri": buku murid dimulai kosong (tanpa akun, saldo awal, kontak, aset, barang);
+ -- kas_051: materi "murid mengisi data awal sendiri": buku murid dimulai kosong (tanpa akun, saldo awal, kontak, aset, barang);
  -- data awal materi menjadi kunci soal "Siapkan data awal".
  own := coalesce(item.self_setup, false);
  insert into public.companies(organization_id,name,template,practice_class,practice_student,practice_material,self_setup)
@@ -518,7 +518,7 @@ begin
        then jsonb_build_object('choices', (select jsonb_agg(distinct (c #>> '{}')::integer order by (c #>> '{}')::integer) from jsonb_array_elements(x->'answer'->'choices') c))
        else jsonb_build_object('choice', (x->'answer'->>'choice')::integer) end);
    elsif kind_name = 'setup' then
-     -- kas_050: soal "Siapkan data awal" (dinilai dari data awal di buku murid, kuncinya data materi).
+     -- kas_051: soal "Siapkan data awal" (dinilai dari data awal di buku murid, kuncinya data materi).
      setup_spec := kas_private.clean_setup(x->'setup');
      if setup_spec is null then raise exception 'invalid_item' using detail = n::text; end if;
      insert into public.assignment_items(assignment_id,item_no,kind,prompt,tx_date,options,points,cp_element,setup)
@@ -589,7 +589,7 @@ begin
      earned := round(item.points * ratio, 2);
      insert into public.submission_items values (target, student, item.item_no, earned, item.points, ratio = 1, result);
    elsif item.kind = 'setup' then
-     -- kas_050: data awal yang murid isi sendiri dibandingkan dengan data awal materi.
+     -- kas_051: data awal yang murid isi sendiri dibandingkan dengan data awal materi.
      result := kas_private.setup_score(material, practice, item.setup);
      ratio := case when (result->>'possible')::numeric > 0 then (result->>'ok')::numeric / (result->>'possible')::numeric else 0 end;
      earned := round(item.points * ratio, 2);

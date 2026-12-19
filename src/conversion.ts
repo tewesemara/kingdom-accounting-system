@@ -210,7 +210,7 @@ export function recodeDraft(draft: Draft, map: Map<string, string>): Draft {
 // Akun kontrol di KAS: piutang usaha 1-13xx (pelanggan), utang usaha 2-11xx (pemasok).
 export const controlPrefix = (kind: DraftContact['kind']) => kind === 'customer' ? '1-13' : '2-11'
 // Baris saldo awal akun kontrol yang dirinci per kontak: hanya bila tepat satu baris akun kontrol.
-// Akun kontrol dikenali dari kode 1-13xx/2-11xx atau namanya (Piutang Usaha/Dagang, Utang Usaha/Dagang), seperti di server (kas_050).
+// Akun kontrol dikenali dari kode 1-13xx/2-11xx atau namanya (Piutang Usaha/Dagang, Utang Usaha/Dagang), seperti di server (kas_051).
 export function controlLine(draft: Draft, kind: DraftContact['kind']): DocLine | null {
   const names = new Map(draft.accounts.map(a => [a.code, a.name.trim()]))
   const byName = kind === 'customer' ? /^(piutang (usaha|dagang)|accounts receivable|trade receivable)/i : /^(h?utang (usaha|dagang)|accounts payable|trade payable)/i
