@@ -20,7 +20,7 @@ export const faq: FaqItem[] = [
   { cat: 'Memulai', q: 'Mengapa akun guru saya masih menunggu persetujuan?', who: 'teacher', tags: 'pending approval kode sekolah admin',
     a: 'Akun guru perlu disetujui agar bisa membuat kelas. Di Beranda, masukkan kode sekolah yang Anda dapat dari admin sekolah, lalu admin sekolah akan menyetujui Anda. Owner KAS juga bisa menyetujui guru.\n\nAkun admin sekolah disetujui oleh owner KAS. Setelah disetujui, admin sekolah bisa membuat sekolah, kelas, dan menyetujui guru.' },
   { cat: 'Memulai', q: 'Menu apa saja yang ada di KAS?', tags: 'menu panel kiri navigasi',
-    a: 'Menu ada di panel kiri. Klik menu inti untuk membuka submenunya:\n- Beranda\n- Kelas: Tugas dan penilaian, Panduan, Sekolah dan kelas\n- Akuntansi: Daftar akun, Jurnal, Buku besar, Neraca saldo, Kertas kerja\n- Dagang: Buku pembantu, Jurnal khusus, Kartu persediaan\n- Kas dan bank: Kas kecil, Rekonsiliasi bank, Aset tetap, Utang jangka panjang\n- Akuntansi khusus: Manufaktur, Perpajakan, Instansi pemerintah\n- Laporan: Laba rugi, Perubahan ekuitas, Neraca, Arus kas\n- Pengaturan: Informasi perusahaan, Buat perusahaan baru, Periode, Jejak audit\n\nDi HP, panel menu muncul lewat tombol Menu.' },
+    a: 'Menu ada di panel kiri. Klik menu inti untuk membuka submenunya:\n- Beranda\n- Kelas & Tugas: Tugas dan penilaian, Panduan, Sekolah dan kelas, Daftar murid\n- Data awal: Daftar akun, Neraca saldo awal, Piutang per pelanggan, Utang per pemasok, Persediaan awal, Aset tetap\n- Mode Jurnal: Jurnal umum, Jurnal penyesuaian, Jurnal penutup dan pembalik\n- Mode Transaksi: Penjualan, Terima dari pelanggan, Pembelian, Bayar pemasok, Kas masuk & keluar, Daftar bukti, Kartu, Akun terhubung\n- Akuntansi (lihat hasil): Jurnal, Jurnal khusus, Buku besar, Buku pembantu, Kartu persediaan, Neraca saldo, Kertas kerja\n- Kas dan bank: Kas kecil, Rekonsiliasi bank, Aset tetap, Utang jangka panjang\n- Akuntansi khusus: Manufaktur, Perpajakan, Instansi pemerintah\n- Laporan: Laba rugi, Perubahan ekuitas, Neraca, Arus kas\n- Pengaturan: Informasi perusahaan, Buat perusahaan baru, Periode, Jejak audit\n\nDi HP, panel menu muncul lewat tombol Menu.' },
   { cat: 'Memulai', q: 'Apa itu "Ruang praktik aktif"?', tags: 'perusahaan latihan pilih ganti company',
     a: 'Ruang praktik adalah perusahaan latihan yang sedang Anda kerjakan. Pilihannya ada di bagian atas panel kiri. Semua menu akuntansi (Jurnal, Buku besar, laporan, dan lainnya) menampilkan data perusahaan yang dipilih di sini. Bila Anda punya beberapa perusahaan latihan (misalnya jasa dan dagang), pindah lewat pilihan ini.' },
   { cat: 'Memulai', q: 'Bisakah KAS dipasang di HP?', tags: 'android iphone install aplikasi layar utama',
@@ -28,7 +28,7 @@ export const faq: FaqItem[] = [
 
   // ---------- Kelas dan murid ----------
   { cat: 'Kelas dan murid', q: 'Bagaimana cara membuat kelas?', who: 'teacher', tags: 'buat kelas sekolah',
-    a: 'Bila belum punya sekolah, buka Pengaturan, Buat perusahaan baru, pilih Sekolah baru dan isi nama sekolah. Lalu buka Kelas, Sekolah dan kelas, Buat kelas: pilih sekolah, isi nama kelas (misalnya XI AKL 1), tingkat, dan tahun ajaran. Kosongkan email guru bila Anda sendiri yang mengajar.' },
+    a: 'Buka Kelas & Tugas, Sekolah dan kelas.\n- Bila sekolah Anda sudah ada di KAS: masukkan kode sekolah dari admin sekolah, lalu tunggu disetujui.\n- Bila sekolah Anda belum ada: setelah akun guru disetujui, isi nama sekolah saja lalu klik Buat sekolah. Anda tidak perlu membuat perusahaan; perusahaan latihan dibuat otomatis untuk tiap murid.\n\nSetelah itu isi formulir Buat kelas: nama kelas (misalnya XI AKL 1), tingkat, tahun ajaran, dan mata pelajaran. Kosongkan email guru bila Anda sendiri yang mengajar.' },
   { cat: 'Kelas dan murid', q: 'Bagaimana murid bergabung ke kelas dengan kode kelas?', tags: 'kode kelas join gabung undang link tautan',
     a: 'Guru membuka Sekolah dan kelas, lalu membagikan kode kelas atau tautan undangan (berisi ?kode=) ke murid.\n\nMurid bisa:\n- mengisi kode kelas saat mendaftar, atau\n- membuka tautan undangan, atau\n- membuka Beranda, Gabung kelas, lalu mengetik kode.\n\nSetiap murid otomatis mendapat perusahaan latihan sesuai pengaturan kode kelas (jenis perusahaan dan tahun buku).' },
   { cat: 'Kelas dan murid', q: 'Bagaimana jika kode kelas tersebar ke orang lain?', who: 'teacher', tags: 'kode baru ganti reset',
@@ -70,7 +70,7 @@ export const faq: FaqItem[] = [
 
   // ---------- Daftar akun ----------
   { cat: 'Daftar akun', q: 'Jenis perusahaan apa saja yang tersedia?', tags: 'template jenis perusahaan jasa dagang manufaktur pemerintah',
-    a: 'Saat membuat perusahaan atau kode kelas, pilih daftar akun: Perusahaan jasa, Perusahaan dagang, Perusahaan manufaktur, atau Instansi pemerintah (SAP). Daftar akun bisa dilihat dan ditambah di Akuntansi, Daftar akun.' },
+    a: 'Saat membuat perusahaan atau kode kelas, pilih daftar akun: Perusahaan jasa, Perusahaan dagang, Perusahaan manufaktur, atau Instansi pemerintah (SAP). Daftar akun bisa dilihat dan ditambah di Data awal, Daftar akun.' },
   { cat: 'Daftar akun', q: 'Bagaimana pola kode akun di KAS?', tags: 'kode akun nomor penomoran',
     a: '- 1-xxxx Aset (1-1100 Kas, 1-1110 Kas Kecil, 1-1200 Bank, 1-1300 Piutang Usaha, 1-1400 Perlengkapan, 1-2100 Peralatan)\n- 2-xxxx Kewajiban (2-1100 Utang Usaha, 2-2100 Utang Bank)\n- 3-xxxx Ekuitas (3-1000 Modal Pemilik, 3-2000 Prive, 3-9000 Ikhtisar Laba Rugi)\n- 4-xxxx Pendapatan\n- 5-xxxx Harga pokok (dagang dan manufaktur)\n- 6-xxxx Beban\n- 8-xxxx Pendapatan lain-lain, 9-xxxx Beban lain-lain\n\nAkun berakhiran 0000 adalah akun induk dan tidak bisa diposting.' },
   { cat: 'Daftar akun', q: 'Akun apa saja di perusahaan jasa?', tags: 'jasa pendapatan jasa',
@@ -82,7 +82,7 @@ export const faq: FaqItem[] = [
   { cat: 'Daftar akun', q: 'Mengapa manufaktur tidak punya akun Pembelian Bahan Baku?', tags: 'pembelian bahan baku perpetual',
     a: 'Template manufaktur memakai metode perpetual. Pembelian bahan baku langsung dicatat ke 1-1710 Persediaan Bahan Baku (D) / Kas atau Utang Usaha (K), sehingga akun Pembelian Bahan Baku tidak diperlukan. Laporan harga pokok produksi tetap menampilkan baris pembelian bahan baku sebagai perhitungan.' },
   { cat: 'Daftar akun', q: 'Bisakah menambah akun sendiri?', tags: 'tambah akun baru nonaktif',
-    a: 'Bisa, di Akuntansi, Daftar akun (bila peran Anda mengizinkan mengelola akun). Ikuti pola kode kelompoknya, misalnya beban baru di 6-xxxx. Akun yang tidak dipakai bisa dinonaktifkan.' },
+    a: 'Bisa, di Data awal, Daftar akun (bila peran Anda mengizinkan mengelola akun). Ikuti pola kode kelompoknya, misalnya beban baru di 6-xxxx. Akun yang tidak dipakai bisa dinonaktifkan.' },
 
   // ---------- Dagang dan persediaan ----------
   { cat: 'Dagang dan persediaan', q: 'Bagaimana memakai buku pembantu piutang dan utang?', tags: 'buku pembantu pelanggan pemasok piutang utang',
