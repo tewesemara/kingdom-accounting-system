@@ -1298,3 +1298,8 @@ td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywh
 .danger-solid:disabled{opacity:.5;cursor:not-allowed}
 /* Daftar sekolah owner: ikon tombol sebaris dengan labelnya. */
 .school-list .link-button{display:inline-flex;align-items:center;gap:.25rem}
+/* Panel di dalam panel (Gabung sekolah di langkah guru, Siapkan sekolah di Sekolah dan kelas) tampil datar. */
+.setup-steps .panel,.panel .panel.school-setup{background:none;border:0;box-shadow:none;padding:0;margin:0}
+.setup-steps .panel::before,.setup-steps .panel::after,.panel .panel.school-setup::before,.panel .panel.school-setup::after{display:none}
+.setup-steps .panel>h2{display:none}
+.school-setup>h2{display:flex;align-items:center;gap:.45rem}

@@ -23,7 +23,7 @@ import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
 import { JoinSchool, SchoolTeachers } from './Approvals'
 import { SchoolStaffPanel } from './SchoolList'
-import { CreateClassForm, SchoolSetup, SubjectsField, currentYearLabel, gradeOptions, subjectLines } from './SchoolSetup'
+import { CreateClassForm, SchoolSetup, TeacherStart, SubjectsField, currentYearLabel, gradeOptions, subjectLines } from './SchoolSetup'
 import { consolePath } from './StaffConsole'
 import { navigateTo } from './OwnerGate'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
@@ -152,7 +152,8 @@ function SchoolManage({ schools, classes, refresh }: { schools: School[]; classe
   </details>
 }
 
-function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { user: string; schools: School[]; teachingSchools: School[]; classes: Classroom[]; refresh: () => void }) {
+function SchoolTools({ user, schools, teachingSchools, classes, refresh, teacher, approved, schoolAdmin }: { user: string; schools: School[]; teachingSchools: School[]; classes: Classroom[]; refresh: () => void
+  teacher: boolean; approved: boolean; schoolAdmin: boolean }) {
   const classSchools = [...schools, ...teachingSchools]
   const db = supabase!
   const t = useT()
@@ -186,19 +187,24 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
   const teacherOf = (room: Classroom) => room.teacher_id === user ? t('Saya', 'Me')
     : teachers[room.id] ? `${teachers[room.id].name} (${teachers[room.id].email})` : '—'
   return <section className="panel stack">
-    <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('Guru','Teacher'),'']}
+    {classSchools.length === 0 && schoolAdmin && approved && <SchoolSetup schools={[]} classCount={0} onChanged={refresh}/>}
+    {classes.length > 0 && <DataTable headers={[t('Kelas','Class'),t('Tingkat','Grade'),t('Tahun ajaran','Academic year'),t('Guru','Teacher'),'']}
       rows={classes.map(room => ({ key: room.id, cells: [room.name, room.grade ?? '—', room.academic_year ?? '—', teacherOf(room),
         manageable.some(m => m.id === room.id)
           ? <button className="icon-button danger" title={t('Hapus kelas', 'Delete class')} aria-label={t('Hapus kelas ', 'Delete class ') + room.name} onClick={() => void removeClass(room)}><Trash2 size={15}/></button>
-          : ''] }))}/>
+          : ''] }))}/>}
     {classError && <Notice error>{classError}</Notice>}
     {manageable.length > 0 && <ClassCodes classes={manageable} templateNames={templateNames}/>}
     {manageable.length > 0 && <ClassMaterials classes={manageable} templateNames={templateNames}/>}
     <SchoolTeachers schools={schools}/>
     <SchoolStaffPanel schools={schools} onChanged={refresh}/>
     {schools.length > 0 && <SchoolManage schools={schools} classes={classes} refresh={refresh}/>}
-    {classSchools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
-      <CreateClassForm schools={classSchools} canPickTeacher={schools.length > 0} onSaved={refresh}/></details>}
+    {classSchools.length === 0 && teacher && <TeacherStart approved={approved} onChanged={refresh} join={<JoinSchool onChanged={refresh}/>}/>}
+    {classSchools.length > 0 && (classes.length === 0
+      ? <section className="stack"><h3>{t('Buat kelas','Create class')}</h3>
+        <CreateClassForm schools={classSchools} canPickTeacher={schools.length > 0} onSaved={refresh}/></section>
+      : <details><summary>{t('Buat kelas','Create class')}</summary>
+        <CreateClassForm schools={classSchools} canPickTeacher={schools.length > 0} onSaved={refresh}/></details>)}
     {manageable.length > 0 && <details><summary>{t('Ubah nama, tingkat, tahun ajaran dan mata pelajaran kelas','Edit class name, grade, academic year and subjects')}</summary>
       <EditClass classes={manageable} onSaved={refresh}/></details>}
     {manageable.length > 0 && <details><summary>{t('Daftarkan banyak siswa sekaligus (dari daftar email)','Enroll many students at once (from an email list)')}</summary>
@@ -515,7 +521,8 @@ export function Workspace({ user }: { user: string }) {
       {!loading && section === 'tasks' && <Assignments user={user} classes={classes} schools={schools}/>}
       {!loading && section === 'guide' && <Guide student={studentCompanies.length > 0 && taughtClasses === 0 && schools.length === 0}/>}
       {!loading && section === 'roster' && <ClassRoster classes={classes} books={shownBooks(tree)}/>}
-      {!loading && section === 'school' && <SchoolTools user={user} schools={schools} teachingSchools={teachingSchools} classes={classes} refresh={refresh}/>}
+      {!loading && section === 'school' && <SchoolTools user={user} schools={schools} teachingSchools={teachingSchools} classes={classes} refresh={refresh}
+        teacher={profile.account_role === 'teacher'} approved={profile.approval === 'approved'} schoolAdmin={profile.account_role === 'school_admin'}/>}
       {blockedReport && <Notice>{t('Laporan keuangan sedang Anda kerjakan di tugas, jadi laporan otomatis di buku ini dikunci sampai tugas dikumpulkan. Jurnal, buku besar, dan neraca saldo tetap bisa dibuka.',
         'You are preparing the financial statements in an assignment, so the automatic statements in this book are locked until you submit. Journal, general ledger and trial balance stay open.')}</Notice>}
       {cycleSections.includes(section) && current && !blockedReport && <CycleReports key={currentId + ':' + section} company={currentId} section={section as CycleSection}/>}
