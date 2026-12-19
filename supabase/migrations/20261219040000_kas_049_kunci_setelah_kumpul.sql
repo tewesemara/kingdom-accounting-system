@@ -1,6 +1,6 @@
--- KAS 048: kunci jawaban terbuka untuk murid segera setelah ia mengumpulkan tugas (bahan belajar), tidak perlu menunggu guru
--- menutup tugas. Pilihan per tugas (assignments.key_after_submit, bawaan mati). Editor tugas mencentangnya untuk tugas baru;
--- tugas lama tetap seperti dulu sampai guru menyalakannya. Ujian berwaktu tidak terpengaruh: kunci ujian tetap terbuka setelah ujian ditutup.
+-- KAS 049: kunci jawaban terbuka untuk murid segera setelah ia mengumpulkan tugas (bahan belajar), tidak perlu menunggu guru
+-- menutup tugas. Pilihan per tugas (assignments.key_after_submit, bawaan mati). Kunci hanya terkirim bila
+-- guru menyalakannya (permintaan Tewe: jangan otomatis agar tidak dipakai teman yang belum mengerjakan). Ujian berwaktu tidak terpengaruh: kunci ujian tetap terbuka setelah ujian ditutup.
 -- Hanya menambah satu kolom, satu fungsi pembantu, satu RPC, dan mengganti kebijakan baca kunci + kas_private.report_key.
 
 alter table public.assignments add column key_after_submit boolean not null default false;

@@ -243,8 +243,8 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
   const [mode, setMode] = useState<Assignment['mode']>(assignment?.mode ?? 'task')
   const [minutes, setMinutes] = useState(String(assignment?.duration_minutes ?? 60))
   const [shuffle, setShuffle] = useState(assignment?.shuffle ?? false)
-  // Kunci jawaban terbuka bagi murid segera setelah ia mengumpulkan (bahan belajar). Tugas baru: aktif.
-  const [keyAfter, setKeyAfter] = useState(assignment ? Boolean(assignment.key_after_submit) : true)
+  // Kunci jawaban terbuka bagi murid segera setelah ia mengumpulkan (bahan belajar). Hanya bila guru memilihnya; bawaan mati.
+  const [keyAfter, setKeyAfter] = useState(Boolean(assignment?.key_after_submit))
   const [material, setMaterial] = useState(assignment?.material_id ?? '')
   const [subject, setSubject] = useState(assignment?.subject ?? '')
   const [materials, setMaterials] = useState<Material[]>([])
