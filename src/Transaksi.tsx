@@ -422,34 +422,50 @@ function Documents({ company, book, canPost, reload }: FormProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, company, version])
   // Jurnal bukti tampil tepat di bawah barisnya saat nomor bukti diklik (guru dan murid bisa mengecek bukti beserta jurnalnya).
-  const [openDoc, setOpenDoc] = useState('')
-  const [docLines, setDocLines] = useState<{ doc: string; lines: DocJournalLine[]; error: string } | null>(null)
+  const [openDocs, setOpenDocs] = useState<Set<string>>(() => new Set())
+  const [docLines, setDocLines] = useState<Record<string, DocJournalLine[]>>({})
+  const [linesError, setLinesError] = useState('')
+  useEffect(() => { setDocLines({}) }, [docs])
   useEffect(() => {
-    const d = docs.find(x => x.id === openDoc)
-    if (!d) { setDocLines(null); return }
-    const ids = [d.entry_id, d.void_entry_id].filter((x): x is string => !!x)
-    if (!ids.length) { setDocLines({ doc: d.id, lines: [], error: '' }); return }
+    const entries = docs.filter(d => openDocs.has(d.id)).flatMap(d => [d.entry_id, d.void_entry_id]).filter((x): x is string => !!x && !docLines[x])
+    if (!entries.length) return
     let live = true
-    setDocLines(null)
-    void db.from('journal_lines').select('entry_id,line_no,account_code,debit::text,credit::text').eq('company_id', company).in('entry_id', ids).order('line_no')
-      .then(r => { if (live) setDocLines({ doc: d.id, lines: (r.data ?? []) as DocJournalLine[], error: r.error ? message(t, r.error.message) : '' }) })
+    setLinesError('')
+    void (async () => {
+      const got: Record<string, DocJournalLine[]> = Object.fromEntries(entries.map(id => [id, []]))
+      for (let i = 0; i < entries.length; i += 100) {
+        const ids = entries.slice(i, i + 100)
+        for (let from = 0; ; from += 1000) {
+          const r = await db.from('journal_lines').select('entry_id,line_no,account_code,debit::text,credit::text').eq('company_id', company).in('entry_id', ids)
+            .order('entry_id').order('line_no').range(from, from + 999)
+          if (!live) return
+          if (r.error) { setLinesError(message(t, r.error.message)); return }
+          const rows = (r.data ?? []) as DocJournalLine[]
+          for (const l of rows) got[l.entry_id]?.push(l)
+          if (rows.length < 1000) break
+        }
+      }
+      if (live) setDocLines(old => ({ ...old, ...got }))
+    })()
     return () => { live = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, company, openDoc, docs])
+  }, [db, company, openDocs, docs, docLines])
+  const toggleDoc = (id: string) => setOpenDocs(old => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const accountName = (code: string) => { const a = book.accounts.find(x => x.code === code); return a?.name ?? '' }
   const docDetail = (d: DocRow) => {
-    if (openDoc !== d.id) return undefined
-    if (!docLines || docLines.doc !== d.id) return <p role="status">{t('Memuat…', 'Loading…')}</p>
-    if (docLines.error) return <Notice error>{docLines.error}</Notice>
+    if (!openDocs.has(d.id)) return undefined
+    if (linesError) return <Notice error>{linesError}</Notice>
+    const ids = [d.entry_id, d.void_entry_id].filter((x): x is string => !!x)
+    if (ids.some(id => !docLines[id])) return <p role="status">{t('Memuat…', 'Loading…')}</p>
     const part = (entry: string | null, title: string) => {
-      const lines = docLines.lines.filter(l => l.entry_id === entry)
+      const lines = entry ? docLines[entry] ?? [] : []
       return entry && lines.length ? <div className="stack" key={entry}><strong>{title}</strong>
         <DataTable headers={[t('Kode', 'Code'), t('Akun', 'Account'), t('Debit', 'Debit'), t('Kredit', 'Credit')]}
           rows={lines.map(l => ({ key: l.entry_id + ':' + l.line_no, cells: [l.account_code, accountName(l.account_code),
             money0(l.debit) ? money(money0(l.debit)) : '', money0(l.credit) ? money(money0(l.credit)) : ''] }))}/></div> : null
     }
     const main = part(d.entry_id, t(`Jurnal bukti ${d.number}`, `Journal for ${d.number}`))
-    return <div className="stack">{main ?? <p className="muted">{t('Bukti ini belum punya jurnal.', 'This document has no journal yet.')}</p>}
+    return <div className="stack journal-detail">{main ?? <p className="muted">{t('Bukti ini belum punya jurnal.', 'This document has no journal yet.')}</p>}
       {part(d.void_entry_id, t('Jurnal pembatalan', 'Void entry'))}</div>
   }
   const shown = docs.filter(d => !filter || d.kind === filter)
@@ -466,9 +482,12 @@ function Documents({ company, book, canPost, reload }: FormProps) {
     <div className="actions spread"><h2>{t('Daftar bukti', 'Documents')}</h2>
       <Field label={t('Jenis', 'Type')}><select value={filter} onChange={e => setFilter(e.target.value)}><option value="">{t('Semua', 'All')}</option>
         {Object.entries(kindNames).map(([k, v]) => <option key={k} value={k}>{t(...v)}</option>)}</select></Field></div>
+    {shown.length > 0 && <div className="actions spread"><p className="muted">{t('Klik nomor bukti untuk melihat jurnalnya.', 'Click a document number to see its journal.')}</p>
+      <button className="secondary" onClick={() => setOpenDocs(old => shown.every(d => old.has(d.id)) ? new Set() : new Set(shown.map(d => d.id)))}>
+        {shown.every(d => openDocs.has(d.id)) ? t('Tutup semua jurnal', 'Collapse all') : t('Tampilkan semua jurnal', 'Expand all')}</button></div>}
     <DataTable headers={[t('Tanggal', 'Date'), t('Nomor', 'Number'), t('Jenis', 'Type'), t('Kontak', 'Contact'), t('Total', 'Total'), t('Sisa', 'Balance'), t('Status', 'Status'), '']}
       rows={shown.map(d => ({ key: d.id, detail: docDetail(d), cells: [d.doc_date,
-        <button className="link-button" aria-expanded={openDoc === d.id} onClick={() => setOpenDoc(v => v === d.id ? '' : d.id)}>{d.number}</button>, t(...(kindNames[d.kind] ?? [d.kind, d.kind])) + (d.is_cash && d.kind.endsWith('invoice') ? t(' · tunai', ' · cash') : ''),
+        <button className="link-button" aria-expanded={openDocs.has(d.id)} onClick={() => toggleDoc(d.id)}>{d.number}</button>, t(...(kindNames[d.kind] ?? [d.kind, d.kind])) + (d.is_cash && d.kind.endsWith('invoice') ? t(' · tunai', ' · cash') : ''),
         d.contact_name ?? '—', money(money0(d.total)), d.outstanding === null ? '' : money(money0(d.outstanding)),
         d.status === 'void' ? <span className="badge">{t('Dibatalkan', 'Void')}</span> : d.outstanding !== null && money0(d.outstanding) === 0n
           ? <span className="badge good">{t('Lunas', 'Paid')}</span> : <span className="badge">{t('Diposting', 'Posted')}</span>,

@@ -1172,3 +1172,7 @@ select.small{font-size:.8rem;padding:.2rem .4rem;min-height:0;width:auto}
 tr.row-open td{background:color-mix(in srgb, var(--accent, #2563eb) 7%, transparent)}
 tr.row-detail > td{padding:.6rem .9rem 1rem 1.6rem;border-left:3px solid var(--accent, #2563eb);background:color-mix(in srgb, var(--accent, #2563eb) 4%, transparent)}
 tr.row-detail .table-scroll table{min-width:0}
+/* Keterangan jurnal dibungkus agar tampil lengkap dan tabel pas dengan layar */
+td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywhere}
+.journal-detail .table-scroll table{min-width:0}
+.journal-detail td:nth-child(n+3),.journal-detail th:nth-child(n+3){text-align:right;white-space:nowrap}

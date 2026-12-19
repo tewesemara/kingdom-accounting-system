@@ -158,8 +158,9 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
   const [account, setAccount] = useState('')
   const [through, setThrough] = useState(today)
   const [from, setFrom] = useState(() => today().slice(0, 4) + '-01-01')
-  const [expanded, setExpanded] = useState('')
-  const [postedLines, setPostedLines] = useState<PostedLine[]>([])
+  // Jurnal yang dibuka (boleh lebih dari satu) dan baris jurnal yang sudah dimuat per jurnal.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const [postedLines, setPostedLines] = useState<Record<string, PostedLine[]>>({})
   const [lineError, setLineError] = useState('')
   const [reverse, setReverse] = useState<Entry | null>(null)
   const [reverseRequest, setReverseRequest] = useState('')
@@ -186,8 +187,9 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
           if (section === 'ledger' && !account && first) setAccount(first.code)
         }
         if (section === 'journal') {
-          const data = unwrap(await db.from('journal_entries').select('id,entry_date,memo,kind,reverses').eq('company_id', company).order('entry_date', { ascending: false }).order('created_at', { ascending: false }).limit(100))
-          if (active) setEntries(data)
+          const data = await allRows<Entry>((start,end) => db.from('journal_entries').select('id,entry_date,memo,kind,reverses').eq('company_id', company)
+            .order('entry_date', { ascending: false }).order('created_at', { ascending: false }).order('id').range(start,end), () => active)
+          if (active) { setEntries(data); setPostedLines({}) }
         }
         if (section === 'periods') {
           const data = unwrap(await db.from('accounting_periods').select('year,month,locked').eq('company_id', company).order('year', { ascending: false }).order('month'))
@@ -217,21 +219,27 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
   }, [db, company, section, version, through, from, account, validRange])
 
   useEffect(() => {
-    if (!expanded) return
+    const missing = [...expanded].filter(id => !postedLines[id])
+    if (!missing.length) return
     let active = true
-    setPostedLines([])
     setLineError('')
     void (async () => {
       try {
-        const lines = unwrap(await db.from('journal_lines').select('line_no,account_code,debit::text,credit::text')
-          .eq('company_id',company).eq('entry_id',expanded).order('line_no')) as PostedLine[]
-        if (active) setPostedLines(lines)
+        const got: Record<string, PostedLine[]> = Object.fromEntries(missing.map(id => [id, []]))
+        for (let i = 0; i < missing.length; i += 100) {
+          const ids = missing.slice(i, i + 100)
+          const lines = await allRows<PostedLine & { entry_id: string }>((start,end) => db.from('journal_lines').select('entry_id,line_no,account_code,debit::text,credit::text')
+            .eq('company_id',company).in('entry_id',ids).order('entry_id').order('line_no').range(start,end), () => active)
+          for (const line of lines) got[line.entry_id]?.push(line)
+        }
+        if (active) setPostedLines(old => ({ ...old, ...got }))
       } catch (error) {
         if (active) setLineError(error instanceof Error ? error.message : String(error))
       }
     })()
     return () => { active = false }
-  }, [company, db, expanded])
+  }, [company, db, expanded, postedLines])
+  const toggleEntry = (id: string) => setExpanded(old => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next })
 
   const code = t('Kode', 'Code')
   const label = t('Nama akun', 'Account name')
@@ -289,18 +297,19 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
         <Field label={date}><input name="date" type="date" min={reverse.entry_date} defaultValue={today()} required/></Field>
         <Field label={memo}><input name="memo" defaultValue={t('Pembalik: ', 'Reversal: ') + reverse.memo.slice(0, 225)} maxLength={240} required/></Field>
       </div><button type="button" className="secondary" onClick={() => setReverse(null)}>{t('Batal', 'Cancel')}</button></ActionForm>}
-      {!loading && !error && <><p className="muted">{t('Maksimal 100 jurnal terakhir.', 'Up to 100 recent journal entries.')}</p>
+      {!loading && !error && <><div className="actions spread"><p className="muted">{t(`${entries.length} jurnal, terbaru di atas. Klik keterangan untuk melihat jurnalnya.`, `${entries.length} journal entries, newest first. Click a description to see its lines.`)}</p>
+        {entries.length > 0 && <button className="secondary" onClick={() => setExpanded(old => old.size === entries.length ? new Set() : new Set(entries.map(e => e.id)))}>
+          {expanded.size === entries.length ? t('Tutup semua jurnal', 'Collapse all') : t('Tampilkan semua jurnal', 'Expand all')}</button>}</div>
       <DataTable headers={[date,memo,type,t('Koreksi', 'Correction')]} rows={entries.map(entry => ({
-        key: entry.id, cells: [entry.entry_date, <button className="link-button" aria-expanded={expanded === entry.id}
-          onClick={() => setExpanded(value => value === entry.id ? '' : entry.id)}>{entry.memo}</button>,
+        key: entry.id, cells: [entry.entry_date, <button className="link-button wrap-text" aria-expanded={expanded.has(entry.id)}
+          onClick={() => toggleEntry(entry.id)}>{entry.memo}</button>,
           transactionKinds.find(k => k[0] === entry.kind)?.[language === 'id' ? 1 : 2] ?? entry.kind,
           canPost && (entry.kind === 'general' || entry.kind === 'adjusting') && !entries.some(e => e.reverses === entry.id)
             ? <button className="secondary" onClick={() => { setReverse(entry); setReverseRequest(crypto.randomUUID()) }}>{t('Balik jurnal', 'Reverse')}</button> : '—'],
         // Rincian jurnal tampil tepat di bawah baris yang diklik, supaya soal dan jawabannya bisa dicek berdampingan.
-        detail: expanded === entry.id ? <div className="stack">
-          <strong>{entry.memo}</strong>
-          {lineError ? <Notice error>{lineError}</Notice> : !postedLines.length ? <p role="status">{t('Memuat…', 'Loading…')}</p>
-            : <DataTable headers={[code,label,debit,credit]} rows={postedLines.map(line => {
+        detail: expanded.has(entry.id) ? <div className="stack journal-detail">
+          {lineError ? <Notice error>{lineError}</Notice> : !postedLines[entry.id] ? <p role="status">{t('Memuat…', 'Loading…')}</p>
+            : <DataTable headers={[code,label,debit,credit]} rows={postedLines[entry.id].map(line => {
               const account = accounts.find(item => item.code === line.account_code)
               return { key: String(line.line_no), cells: [line.account_code,account ? t(account.name,account.name_en) : '',money(line.debit),money(line.credit)] }
             })}/>}
