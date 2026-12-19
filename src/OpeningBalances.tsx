@@ -16,7 +16,7 @@ export type OpeningTab = 'trial' | 'customer' | 'supplier' | 'stock' | 'assets'
 type Tab = OpeningTab
 const profitKinds = ['revenue', 'cost_of_sales', 'expense', 'other_income', 'other_expense']
 
-export function OpeningBalances({ company, canPost, onNavigate, initialTab = 'trial' }: { company: string; canPost: boolean; onNavigate: (section: 'assets' | 'accounts') => void; initialTab?: Tab }) {
+export function OpeningBalances({ company, canPost, onNavigate, initialTab = 'trial', onTab }: { company: string; canPost: boolean; onNavigate: (section: 'assets' | 'accounts') => void; initialTab?: Tab; onTab?: (tab: Tab) => void }) {
   const db = supabase!
   const t = useT()
   const language = useContext(Language)
@@ -149,7 +149,7 @@ export function OpeningBalances({ company, canPost, onNavigate, initialTab = 'tr
     {!canPost && <Notice>{t('Peran Anda hanya bisa melihat saldo awal.', 'Your role can only view opening balances.')}</Notice>}
 
     <div className="convert-tabs" role="tablist">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key}
-      className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
+      className={tab === key ? 'active' : ''} onClick={() => { setTab(key); onTab?.(key) }}>{label}</button>)}</div>
 
     {tab === 'trial' && <div className="convert-scroll"><table className="convert-table opening-table opening-trial">
       <thead><tr><th>{t('Kode', 'Code')}</th><th>{t('Nama akun', 'Account')}</th><th className="num">{t('Debit', 'Debit')}</th><th className="num">{t('Kredit', 'Credit')}</th></tr></thead>
@@ -159,7 +159,7 @@ export function OpeningBalances({ company, canPost, onNavigate, initialTab = 'tr
         const value = net[a.code] ?? 0n
         return <tr key={a.code}>
           <td>{a.code}</td>
-          <td>{name(a)}{linked && <button type="button" className="link-button opening-from" onClick={() => setTab(kind!)}>{kind === 'customer' ? t('dari rincian pelanggan', 'from customer details') : t('dari rincian pemasok', 'from supplier details')}</button>}</td>
+          <td>{name(a)}{linked && <button type="button" className="link-button opening-from" onClick={() => { setTab(kind!); onTab?.(kind!) }}>{kind === 'customer' ? t('dari rincian pelanggan', 'from customer details') : t('dari rincian pemasok', 'from supplier details')}</button>}</td>
           {linked
             ? <><td className="num">{value > 0n ? money(value) : ''}</td><td className="num">{value < 0n ? money(-value) : ''}</td></>
             : <><td><AmountInput aria-label={a.code + ' debit'} readOnly={!editable} value={amounts[a.code]?.debit ?? ''} onChange={v => setAmount(a.code, 'debit', v)} placeholder={a.normal_balance !== 'credit' ? '0' : ''}/></td>

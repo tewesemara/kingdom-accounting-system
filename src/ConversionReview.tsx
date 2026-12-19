@@ -10,7 +10,7 @@ import { Field } from './ui'
 import { accountStub, controlLine, draftIssues, editOpeningLines, kindLabels, matchCurrent, methodLabels, missingCodes, rupiah, stockLines, stockMethodLabels, stockValue, sum, type AssetMethod, type Draft, type DraftAsset, type DraftContact, type DraftItem, type DraftLine, type DraftStock, type Issue, type StockMethod } from './conversion'
 
 type Tab = Issue['section'] | 'summary'
-export type MaterialChoice = { title: string; addName: boolean; withReport: boolean }
+export type MaterialChoice = { title: string; addName: boolean; withReport: boolean; selfSetup: boolean }
 const debitKinds = new Set(['asset', 'cost_of_sales', 'expense', 'other_expense'])
 const emptyLine = (): DraftLine => ({ account_code: '', debit: '0', credit: '0' })
 const typeLabels: Record<DraftItem['kind'], string> = { case: 'Jurnal', choice: 'Pilihan ganda', short: 'Isian' }
@@ -24,6 +24,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
   const [title, setTitle] = useState(() => (draft.company || draft.title || 'Materi dari naskah').slice(0, 80))
   const [addName, setAddName] = useState(true)
   const [withReport, setWithReport] = useState(!!draft.opening)
+  const [selfSetup, setSelfSetup] = useState(false)
   const issues = useMemo(() => draftIssues(draft, year, current.map(a => a.code)), [draft, year, current])
   const map = useMemo(() => matchCurrent(draft, current, aiMap), [draft, current, aiMap])
   const count = (section: Issue['section']) => issues.filter(i => i.section === section).length
@@ -79,7 +80,7 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
       <strong>{kind === 'customer' ? 'Piutang per pelanggan' : 'Utang per pemasok'}</strong>
       <p className="muted">{control
         ? `Rincian ini menjadi buku pembantu ${kind === 'customer' ? 'piutang' : 'utang'}. Totalnya harus sama dengan saldo akun ${control.account_code}.`
-        : `Daftar ${who} dibuat di buku murid. Saldonya hanya masuk buku pembantu bila akun ${kind === 'customer' ? 'piutang berkode 1-13xx' : 'utang usaha berkode 2-11xx'} ada di saldo awal.`}</p>
+        : `Daftar ${who} dibuat di buku murid. Saldonya hanya masuk buku pembantu bila akun ${kind === 'customer' ? 'Piutang Usaha/Dagang' : 'Utang Usaha/Dagang'} ada di saldo awal.`}</p>
       {mine.length > 0 && <div className="convert-scroll"><table className="convert-lines convert-contacts">
         <thead><tr><th>Kode</th><th>Nama {who}</th><th>Saldo</th><th/></tr></thead>
         <tbody>{mine.map((c, i) => <tr key={i}>
@@ -279,8 +280,9 @@ export function ConversionReview({ draft, year, current, aiMap, notes, busy, can
         <div className="fields"><Field label="Nama materi"><input maxLength={80} value={title} onChange={e => setTitle(e.target.value)}/></Field></div>
         <label className="choice"><input type="checkbox" checked={addName} onChange={e => setAddName(e.target.checked)}/>Tambahkan nama murid di belakang nama perusahaan</label>
         {draft.opening && <label className="choice"><input type="checkbox" checked={withReport} onChange={e => setWithReport(e.target.checked)}/>Tambah soal laporan keuangan (laba rugi, perubahan modal, neraca)</label>}
+        <label className="choice"><input type="checkbox" checked={selfSetup} onChange={e => setSelfSetup(e.target.checked)}/>Murid mengisi data awal sendiri (daftar akun, saldo awal, piutang, utang, persediaan, aset tetap), dinilai otomatis dengan soal "Siapkan data awal"</label>
         <div className="actions"><button type="button" className="primary" disabled={busy || !canMaterial || issues.length > 0 || !title.trim()}
-          onClick={() => onMaterial({ title: title.trim(), addName, withReport: withReport && !!draft.opening })}>Buat materi dan masukkan soal</button>
+          onClick={() => onMaterial({ title: title.trim(), addName, withReport: withReport && !!draft.opening, selfSetup })}>Buat materi dan masukkan soal</button>
           {issues.length > 0 && <span className="muted">Betulkan catatan di atas dulu.</span>}
           {!canMaterial && <span className="muted">Simpan tugas di kelas dulu.</span>}</div>
       </div>}

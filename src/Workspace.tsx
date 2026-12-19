@@ -2,7 +2,7 @@ import { openBookKey } from './ConsoleLayout'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, ChevronDown, Settings, type LucideIcon, ClipboardCheck, ClipboardList, FileChartColumn, GraduationCap, LayoutDashboard, List, Plus, Scale, ScrollText, Package, Users, Building2, Receipt, Banknote, Landmark, Factory, Percent, School as SchoolIcon, CircleHelp, Trash2, Armchair, Wallet, ShoppingCart, HandCoins, Truck, Files, Contact, Link2 } from 'lucide-react'
 import { Accounting } from './Accounting'
-import { OpeningBalances } from './OpeningBalances'
+import { OpeningBalances, type OpeningTab } from './OpeningBalances'
 import { Assignments } from './Assignments'
 import { CycleReports, type CycleSection } from './CycleReports'
 import { Ledgers, type LedgerSection } from './Ledgers'
@@ -30,16 +30,22 @@ const links = [
   ['home','Beranda','Home',LayoutDashboard,'main'],
   ['tasks','Tugas dan penilaian','Assignments and grading',ClipboardCheck,'education'], ['guide','Panduan','Guide',CircleHelp,'education'],
   ['school','Sekolah dan kelas','Schools and classes',GraduationCap,'education'], ['roster','Daftar murid','Students',Armchair,'education'],
-  ['accounts','Daftar akun','Accounts list',List,'accounts'], ['opening','Saldo awal','Opening balances',Wallet,'accounts'],
-  ['journal','Jurnal','Journal',BookOpen,'accounts'],
-  ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['trial','Neraca saldo','Trial balance',Scale,'accounts'],
-  ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'accounts'],
+  // Data awal: disiapkan sebelum mencatat transaksi (oleh guru lewat materi, atau oleh murid pada materi "data awal diisi sendiri").
+  ['accounts','Daftar akun','Accounts list',List,'setup'], ['opening','Neraca saldo awal','Opening trial balance',Wallet,'setup'],
+  ['op-customer','Piutang per pelanggan','Customer balances',Users,'setup'], ['op-supplier','Utang per pemasok','Supplier balances',Users,'setup'],
+  ['op-stock','Persediaan awal','Opening stock',Package,'setup'], ['op-assets','Aset tetap','Fixed assets',Building2,'setup'],
+  // Mode jurnal: murid mencatat jurnal sendiri (setara Mode transaksi yang mencatat lewat formulir bukti).
+  ['jr-general','Jurnal umum','General journal',BookOpen,'journalmode'], ['jr-adjusting','Jurnal penyesuaian','Adjusting entries',BookOpen,'journalmode'],
+  ['jr-closing','Jurnal penutup dan pembalik','Closing and reversing',BookOpen,'journalmode'],
   ['tx-sales','Penjualan','Sales',ShoppingCart,'transaction'], ['tx-receipts','Terima dari pelanggan','Customer receipts',HandCoins,'transaction'],
   ['tx-purchases','Pembelian','Purchases',Truck,'transaction'], ['tx-payments','Bayar pemasok','Supplier payments',Banknote,'transaction'],
   ['tx-cashdocs','Kas masuk & keluar','Cash in & out',Wallet,'transaction'], ['tx-documents','Daftar bukti','Documents',Files,'transaction'],
   ['tx-cards','Kartu pelanggan, pemasok, barang','Cards',Contact,'transaction'], ['tx-links','Akun terhubung','Linked accounts',Link2,'transaction'],
-  ['contacts','Buku pembantu','Subsidiary ledgers',Users,'trading'], ['specialjournal','Jurnal khusus','Special journals',BookOpen,'trading'],
-  ['inventory','Kartu persediaan','Stock cards',Package,'trading'],
+  // Akuntansi: hanya melihat hasil kerja (sama dengan yang dilihat guru di konsol).
+  ['journal','Jurnal','Journal',BookOpen,'accounts'], ['specialjournal','Jurnal khusus','Special journals',BookOpen,'accounts'],
+  ['ledger','Buku besar','General ledger',ClipboardList,'accounts'], ['contacts','Buku pembantu','Subsidiary ledgers',Users,'accounts'],
+  ['inventory','Kartu persediaan','Stock cards',Package,'accounts'],
+  ['trial','Neraca saldo','Trial balance',Scale,'accounts'], ['worksheet','Kertas kerja','Worksheet',FileChartColumn,'accounts'],
   ['pettycash','Kas kecil','Petty cash',Receipt,'cash'], ['bankrec','Rekonsiliasi bank','Bank reconciliation',Banknote,'cash'],
   ['assets','Aset tetap','Fixed assets',Building2,'cash'], ['longterm','Utang jangka panjang','Long-term liabilities',Landmark,'cash'],
   ['costing','Manufaktur','Manufacturing',Factory,'special'], ['tax','Perpajakan','Taxation',Percent,'special'],
@@ -51,13 +57,14 @@ const links = [
 ] as const
 // Panel kiri: 8 menu inti; menu dengan submenu terbuka ke bawah saat diklik.
 const groups: Record<string, [string, string, LucideIcon]> = {
-  main: ['Beranda', 'Home', LayoutDashboard], education: ['Kelas & Tugas', 'Classes & Assignments', GraduationCap], accounts: ['Akuntansi', 'Accounting', BookOpen],
-  transaction: ['Mode Transaksi', 'Transaction mode', ShoppingCart],
-  trading: ['Dagang', 'Trading', Package], cash: ['Kas dan bank', 'Cash and bank', Banknote], special: ['Akuntansi khusus', 'Specialised', Factory],
+  main: ['Beranda', 'Home', LayoutDashboard], education: ['Kelas & Tugas', 'Classes & Assignments', GraduationCap],
+  setup: ['Data awal', 'Opening data', Wallet], journalmode: ['Mode Jurnal', 'Journal mode', BookOpen],
+  transaction: ['Mode Transaksi', 'Transaction mode', ShoppingCart], accounts: ['Akuntansi', 'Accounting', ClipboardList],
+  cash: ['Kas dan bank', 'Cash and bank', Banknote], special: ['Akuntansi khusus', 'Specialised', Factory],
   reports: ['Laporan', 'Reports', FileChartColumn], settings: ['Pengaturan', 'Settings', Settings],
 }
 type Section = typeof links[number][0] | 'practice' | 'mybooks'
-type Company = { id: string; name: string; organization_id: string; template: string; practice_class: string | null; practice_student: string | null; practice_material: string | null }
+type Company = { id: string; name: string; organization_id: string; template: string; practice_class: string | null; practice_student: string | null; practice_material: string | null; self_setup?: boolean }
 type Membership = { company_id: string; role_id: string }
 type Profile = { display_name: string; student_number: string | null; account_role: 'teacher' | 'student' | 'school_admin' | null; approval: 'pending' | 'approved' | 'rejected' | null }
 const reports: Section[] = ['trial', 'income', 'balance', 'ledger', 'worksheet', 'equity', 'cashflow']
@@ -66,6 +73,8 @@ const ledgerSections: Section[] = ['contacts', 'specialjournal', 'inventory']
 const financeSections: Section[] = ['pettycash', 'bankrec', 'assets', 'longterm']
 const tahap5Sections: Section[] = ['costing', 'tax']
 const transaksiSection = (section: string) => section.startsWith('tx-')
+// Halaman Data awal selain Daftar akun memakai OpeningBalances dengan tab yang sesuai.
+const openingTabs: Record<string, OpeningTab> = { opening: 'trial', 'op-customer': 'customer', 'op-supplier': 'supplier', 'op-stock': 'stock', 'op-assets': 'assets' }
 const get = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 export const roleNames: Record<string, [string,string]> = {
   school_admin: ['Admin Sekolah','School Admin'], teacher: ['Guru','Teacher'], student: ['Siswa','Student'],
@@ -314,6 +323,8 @@ export function Workspace({ user }: { user: string }) {
   const current = companies.find(c => c.id === currentId)
   const role = members.find(m => m.company_id === currentId)?.role_id
   const canManage = role === 'school_admin'
+  // Murid boleh menyusun daftar akun sendiri hanya di buku latihan dari materi "data awal diisi sendiri" (kas_050).
+  const canSetup = canManage || Boolean(current?.self_setup && current.practice_student === user)
   const canPost = Boolean(role)
   const taughtClasses = classes.filter(room => room.teacher_id === user).length
   const studentCompanies = companies.filter(company =>
@@ -355,7 +366,7 @@ export function Workspace({ user }: { user: string }) {
       try {
         const [person, available, membership, campus, grade, owned, practice] = await Promise.all([
           db.from('profiles').select('display_name,account_role,approval,student_number').eq('id',user).single(),
-          db.from('companies').select('id,name,organization_id,template,practice_class,practice_student,practice_material').order('name'),
+          db.from('companies').select('id,name,organization_id,template,practice_class,practice_student,practice_material,self_setup').order('name'),
           db.from('company_members').select('company_id,role_id').eq('user_id',user),
           db.from('schools').select('id,name,organization_id,join_code').order('name'), db.from('classes').select('id,name,teacher_id,school_id,grade,academic_year,subjects').order('name'),
           db.from('organizations').select('id'),
@@ -421,7 +432,7 @@ export function Workspace({ user }: { user: string }) {
   const visible = links.filter(link => !(reportsHidden && hiddenReports.includes(link[0])) &&
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole) && (link[0] !== 'roster' || classes.length > 0))
   const activeGroup = links.find(link => link[0] === section)?.[4] ?? null
-  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice','mybooks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && !transaksiSection(section) && section !== 'government' && section !== 'opening'
+  const accountingSection = !['home','company','companyinfo','school','roster','tasks','guide','practice','mybooks'].includes(section) && !cycleSections.includes(section) && !ledgerSections.includes(section) && !financeSections.includes(section) && !tahap5Sections.includes(section) && !transaksiSection(section) && section !== 'government' && !openingTabs[section]
   return <div className="workspace" data-edition="education">
     <aside className="sidebar">
       <div className="edition-identity"><GraduationCap size={22} aria-hidden="true"/><strong>KAS Education</strong></div>
@@ -531,11 +542,12 @@ export function Workspace({ user }: { user: string }) {
       {financeSections.includes(section) && current && <Finance key={currentId + ':' + section} company={currentId} section={section as FinanceSection} canPost={canPost}/>}
       {tahap5Sections.includes(section) && current && <Tahap5 key={currentId + ':' + section} company={currentId} section={section as Tahap5Section} canPost={canPost}/>}
       {transaksiSection(section) && current && <Transaksi key={currentId + ':' + section} company={currentId} section={section.slice(3) as TransaksiSection} canPost={canPost}/>}
-      {section === 'opening' && current && <OpeningBalances key={currentId} company={currentId} canPost={canPost} onNavigate={target => setSection(target)}/>}
+      {openingTabs[section] && current && <OpeningBalances key={currentId} company={currentId} canPost={canPost} initialTab={openingTabs[section]}
+        onTab={tab => setSection((Object.keys(openingTabs) as Section[]).find(key => openingTabs[key] === tab) ?? 'opening')} onNavigate={target => setSection(target)}/>}
       {section === 'government' && current && <Government key={currentId} company={currentId} template={current.template} canPost={canPost}/>}
-      {(cycleSections.includes(section) || transaksiSection(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government' || section === 'opening') && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
+      {(cycleSections.includes(section) || transaksiSection(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government' || Boolean(openingTabs[section])) && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
       {accountingSection && !blockedReport && (current
-        ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canPost={canPost}/>
+        ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canSetup={canSetup} canPost={canPost}/>
         : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat perusahaan baru.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>)}
     </main>
     <FaqPanel staff={staffRole || educator}/>

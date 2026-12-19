@@ -190,26 +190,36 @@ export function kasControlCodes(draft: Draft): { draft: Draft; swaps: [string, s
     map.set(own.code, r.target); swaps.push([own.code, r.target, own.name])
     if (other) { map.set(r.target, own.code); swaps.push([r.target, own.code, other.name]) }
   }
-  if (!map.size) return { draft, swaps }
+  return { draft: recodeDraft(draft, map), swaps }
+}
+
+// Ganti kode akun di seluruh draf (daftar akun, saldo awal, kunci soal, nota, aset).
+export function recodeDraft(draft: Draft, map: Map<string, string>): Draft {
+  if (!map.size) return draft
   const re = (code: string) => map.get(code) ?? code
   const lines = <T extends { account_code: string }>(ls: T[]) => ls.map(l => ({ ...l, account_code: re(l.account_code) }))
   return {
-    swaps,
-    draft: {
       ...draft,
       accounts: draft.accounts.map(a => ({ ...a, code: re(a.code) })).sort((x, y) => x.code.localeCompare(y.code)),
       opening: draft.opening ? { ...draft.opening, lines: lines(draft.opening.lines).sort((x, y) => x.account_code.localeCompare(y.account_code)) } : null,
       items: draft.items.map(i => ({ ...i, lines: lines(i.lines), ...(i.document ? { document: recodeBukti(i.document, re) } : {}) })),
       assets: draft.assets?.map(a => ({ ...a, asset_account: re(a.asset_account), accum_account: re(a.accum_account), expense_account: re(a.expense_account) })),
-    },
   }
 }
 
 // Akun kontrol di KAS: piutang usaha 1-13xx (pelanggan), utang usaha 2-11xx (pemasok).
 export const controlPrefix = (kind: DraftContact['kind']) => kind === 'customer' ? '1-13' : '2-11'
 // Baris saldo awal akun kontrol yang dirinci per kontak: hanya bila tepat satu baris akun kontrol.
+// Akun kontrol dikenali dari kode 1-13xx/2-11xx atau namanya (Piutang Usaha/Dagang, Utang Usaha/Dagang), seperti di server (kas_050).
 export function controlLine(draft: Draft, kind: DraftContact['kind']): DocLine | null {
-  const lines = (draft.opening?.lines ?? []).filter(l => l.account_code.startsWith(controlPrefix(kind)))
+  const names = new Map(draft.accounts.map(a => [a.code, a.name.trim()]))
+  const byName = kind === 'customer' ? /^(piutang (usaha|dagang)|accounts receivable|trade receivable)/i : /^(h?utang (usaha|dagang)|accounts payable|trade payable)/i
+  const loose = kind === 'customer' ? /piutang|receivable/i : /(^| )h?utang|payable/i
+  const lines = (draft.opening?.lines ?? []).filter(l => {
+    const name = names.get(l.account_code)
+    if (name === undefined) return l.account_code.startsWith(controlPrefix(kind))
+    return byName.test(name) || (l.account_code.startsWith(controlPrefix(kind)) && loose.test(name))
+  })
   return lines.length === 1 ? lines[0] : null
 }
 const contactTotal = (draft: Draft, kind: DraftContact['kind']) => (draft.contacts ?? []).filter(c => c.kind === kind).reduce((t, c) => t + cents(c.amount), 0n)

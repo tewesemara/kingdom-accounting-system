@@ -8,6 +8,10 @@ export type PackageItem = {
   kind: 'case' | 'choice' | 'short' | 'report'; prompt: string; points: string; cp_element: string | null
   tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec; document?: Bukti
   answer: { lines?: Line[]; choice?: number; choices?: number[]; accepted?: string[] }
+} | {
+  // Soal "Siapkan data awal" (kas_050): dinilai dari data awal yang murid isi sendiri.
+  kind: 'setup'; prompt: string; points: string; cp_element: string | null; answer: Record<string, never>
+  setup: { sections: ('accounts' | 'opening' | 'contacts' | 'stock' | 'assets')[] }
 }
 const pair = (debit: string, credit: string, amount: string): Line[] => [
   { account_code: debit, debit: amount, credit: '0' }, { account_code: credit, debit: '0', credit: amount },

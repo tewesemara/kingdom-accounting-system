@@ -61,7 +61,7 @@ export function CompanyWizard({ schools, onCreated, onNavigate }: {
       `The ${template.en[0].toLowerCase()} accounts list is installed and fiscal year ${draft.year} (January–December) is open.`)}</p>
     <ol className="wizard-next">
       <li><button className="link-button" onClick={() => onNavigate('accounts')}>{t('Periksa daftar akun', 'Review the accounts list')}</button> — {t('tambah atau nonaktifkan akun sesuai kebutuhan.', 'add or deactivate accounts as needed.')}</li>
-      <li><button className="link-button" onClick={() => onNavigate('opening')}>{t('Isi saldo awal', 'Enter opening balances')}</button> — {t(`menu Akuntansi > Saldo awal: neraca saldo awal, piutang per pelanggan, dan utang per pemasok per 1 Januari ${draft.year}.`, `Accounting > Opening balances, as of January 1, ${draft.year}.`)}</li>
+      <li><button className="link-button" onClick={() => onNavigate('opening')}>{t('Isi saldo awal', 'Enter opening balances')}</button> — {t(`menu Data awal: neraca saldo awal, piutang per pelanggan, utang per pemasok, dan persediaan awal per 1 Januari ${draft.year}.`, `Opening data, as of January 1, ${draft.year}.`)}</li>
       <li><button className="link-button" onClick={() => onNavigate('school')}>{t('Buat kelas dan daftarkan siswa', 'Create classes and enroll students')}</button></li>
     </ol>
     <div><button className="secondary" onClick={() => { setCreated(''); setStep(0); setDraft(d => ({ ...d, name: '', address: '', phone: '', email: '', tax: '' })) }}>{t('Buat perusahaan lain', 'Create another company')}</button></div>
