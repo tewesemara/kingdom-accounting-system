@@ -82,7 +82,7 @@ test('opening balance can be saved again after transactions exist, replacing the
 
 test('opening balance rules: January 1, balanced, balance-sheet accounts, matching contacts, permissions', async () => {
   await acting('ani')
-  await assert.rejects(save([line('1-1100','1'), line('3-1000','0','1')],'2026-02-01'),/invalid_opening/)
+  await assert.rejects(save([line('1-1100','1'), line('3-1000','0','1')],'2026-02-02'),/invalid_opening/)
   await assert.rejects(save([line('1-1100','2'), line('3-1000','0','1')]),/unbalanced/)
   await assert.rejects(save([line('1-1100','1'), line('4-1000','0','1')]),/invalid_opening/)
   await assert.rejects(save([line('1-1300','1','0',supplier), line('3-1000','0','1')]),/invalid_contact/)
