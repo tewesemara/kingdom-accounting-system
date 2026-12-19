@@ -1,4 +1,4 @@
--- KAS 050: murid menyiapkan sendiri data awal perusahaan latihannya, lalu dinilai otomatis.
+-- KAS 051: murid menyiapkan sendiri data awal perusahaan latihannya, lalu dinilai otomatis.
 -- 1. Materi bisa ditandai "murid mengisi data awal sendiri" (class_materials.self_setup): buku murid dimulai kosong,
 --    sedangkan daftar akun, saldo awal, pelanggan/pemasok, persediaan, dan aset tetap materi menjadi kunci.
 -- 2. Di buku seperti itu (companies.self_setup) murid boleh menambah, mengubah, menonaktifkan, dan menghapus akun.
