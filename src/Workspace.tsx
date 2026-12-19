@@ -23,6 +23,9 @@ import { FaqPanel } from './Faq'
 import { nisKey, roleKey } from './Auth'
 import { JoinSchool, SchoolTeachers } from './Approvals'
 import { SchoolStaffPanel } from './SchoolList'
+import { CreateClassForm, SchoolSetup, SubjectsField, currentYearLabel, gradeOptions, subjectLines } from './SchoolSetup'
+import { consolePath } from './StaffConsole'
+import { navigateTo } from './OwnerGate'
 import { supabase, today, unwrap, type Classroom, type School } from './data'
 import { ActionForm, DataTable, Field, Notice, useT, errorText } from './ui'
 
@@ -89,7 +92,6 @@ function Templates() {
   return <Field label={t('Jenis perusahaan / template akun', 'Company type / account template')}><select name="template">
     {Object.keys(templateNames).map(key => <option key={key} value={key}>{t(...templateNames[key])}</option>)}</select></Field>
 }
-const gradeOptions = ['X', 'XI', 'XII'] as const
 
 // Ubah nama, tingkat dan tahun ajaran satu kelas. Isian terisi dari kelas yang dipilih.
 function EditClass({ classes, onSaved }: { classes: Classroom[]; onSaved: () => void }) {
@@ -109,18 +111,6 @@ function EditClass({ classes, onSaved }: { classes: Classroom[]; onSaved: () => 
     <Field label={t('Tingkat','Grade')}><select name="grade" defaultValue={room?.grade ?? 'X'}>{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
     <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={room?.academic_year ?? currentYearLabel()}/></Field>
   </div><SubjectsField defaultValue={room?.subjects}/></ActionForm>
-}
-// Mata pelajaran kelas diketik guru, satu per baris.
-const subjectLines = (text: string) => [...new Set(text.split('\n').map(x => x.trim()).filter(Boolean))]
-function SubjectsField({ defaultValue }: { defaultValue?: string[] }) {
-  const t = useT()
-  return <div className="subjects-field"><Field label={t('Mata pelajaran kelas ini (ketik satu per baris)','Subjects for this class (one per line)')}>
-    <textarea name="subjects" rows={5} defaultValue={(defaultValue ?? []).join('\n')}
-      placeholder={t('Contoh:\nAkuntansi Dasar\nSpreadsheet\nPerbankan Dasar','Example:\nBasic Accounting\nSpreadsheet\nBasic Banking')}/></Field></div>
-}
-function currentYearLabel() {
-  const now = new Date(), year = now.getFullYear()
-  return now.getMonth() >= 6 ? `${year}/${year + 1}` : `${year - 1}/${year}`
 }
 type EnrollResult = { email: string; status: string; user_id: string | null }
 const enrollStatus: Record<string, [string, string]> = {
@@ -208,19 +198,7 @@ function SchoolTools({ user, schools, teachingSchools, classes, refresh }: { use
     <SchoolStaffPanel schools={schools} onChanged={refresh}/>
     {schools.length > 0 && <SchoolManage schools={schools} classes={classes} refresh={refresh}/>}
     {classSchools.length > 0 && <details><summary>{t('Buat kelas','Create class')}</summary>
-      <ActionForm label={t('Simpan kelas','Save class')} onSubmit={async form => {
-        const id = unwrap(await db.rpc('kas_class_by_email', { school: get(form,'school'), teacher_email: get(form,'teacher'), class_name: get(form,'name') }))
-        unwrap(await db.rpc('kas_class_details', { classroom: id, class_grade: get(form,'grade') || null, year_label: get(form,'year') || null }))
-        const names = subjectLines(get(form,'subjects'))
-        if (names.length) unwrap(await db.rpc('kas_class_subjects', { classroom: id, names }))
-        refresh()
-      }}><div className="fields">
-        <Field label={t('Sekolah','School')}><select name="school">{classSchools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-        <Field label={t('Nama kelas','Class name')}><input name="name" required maxLength={120} placeholder="XI AKL 1"/></Field>
-        <Field label={t('Tingkat','Grade')}><select name="grade">{gradeOptions.map(g => <option key={g} value={g}>{g}</option>)}</select></Field>
-        <Field label={t('Tahun ajaran','Academic year')}><input name="year" required pattern="[0-9]{4}/[0-9]{4}" defaultValue={currentYearLabel()}/></Field>
-        {schools.length > 0 && <Field label={t('Email guru (kosongkan = saya sendiri)','Teacher email (empty = me)')}><input name="teacher" type="email" placeholder={t('saya sendiri','me')}/></Field>}
-      </div><SubjectsField/></ActionForm></details>}
+      <CreateClassForm schools={classSchools} canPickTeacher={schools.length > 0} onSaved={refresh}/></details>}
     {manageable.length > 0 && <details><summary>{t('Ubah nama, tingkat, tahun ajaran dan mata pelajaran kelas','Edit class name, grade, academic year and subjects')}</summary>
       <EditClass classes={manageable} onSaved={refresh}/></details>}
     {manageable.length > 0 && <details><summary>{t('Daftarkan banyak siswa sekaligus (dari daftar email)','Enroll many students at once (from an email list)')}</summary>
@@ -490,7 +468,10 @@ export function Workspace({ user }: { user: string }) {
           }}>{value === 'student' ? t('Saya murid', 'I am a student') : value === 'teacher' ? t('Saya guru', 'I am a teacher') : t('Saya admin sekolah', 'I am a school admin')}</button>)}</div>
         </section>}
         {(!current || pendingInviteCode() || profile.account_role === 'student' || !educator) && !staffRole && <JoinClass autoJoin={profile.account_role === 'student'} onJoined={company => { if (company) setSelected(company); refresh() }}/>}
-        {!current && canOpenSchool && schools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
+        {canOpenSchool && profile.account_role === 'school_admin' && (schools.length === 0 || !classes.some(c => schools.some(sc => sc.id === c.school_id))) &&
+          <SchoolSetup schools={schools} classCount={classes.filter(c => schools.some(sc => sc.id === c.school_id)).length} onChanged={refresh}
+            onOpenConsole={() => navigateTo(consolePath)}/>}
+        {!current && canOpenSchool && profile.account_role !== 'school_admin' && schools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
           'Start by creating a company together with your school name. Then create classes under Schools and classes and share the class code with students.')}</p>
           <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
         {current && <CommandCentre key={currentId} company={currentId} onNavigate={target => setSection(target)}/>}

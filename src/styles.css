@@ -1265,3 +1265,22 @@ td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywh
   .people-table .row-actions{justify-content:flex-start}
   .people-table .row-actions .icon-button{min-height:40px;min-width:40px}
 }
+/* Konsol Admin Sekolah › Ringkasan: kotak angka bisa diklik untuk membuka menunya; daftar "Perlu perhatian". */
+.kpi-link{font:inherit;align-content:start;text-align:left;color:inherit;justify-items:start;transition:transform .12s,box-shadow .12s}
+.kpi-link:hover,.kpi-link:focus-visible{transform:translateY(-2px);box-shadow:0 0 0 2px #42dbe9aa,inset 0 0 12px #2f8ad633}
+.attention-list{list-style:none;margin:0;padding:0;display:grid;gap:.55rem}
+.attention-list li{display:flex;gap:.55rem;align-items:flex-start;padding:.6rem .75rem;border:1px solid #f1d9a6;border-left:3px solid #e0a020;border-radius:9px;background:#fffaf0;line-height:1.45}
+.attention-list li svg{flex:none;margin-top:.15rem;color:#b47a0a}
+.kpis.kpis-five{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+/* Langkah awal admin sekolah: nama sekolah → kelas → guru. */
+.setup-steps{list-style:none;margin:0;padding:0;display:grid;gap:.7rem}
+.setup-steps>li{border:1px solid var(--border);border-radius:12px;padding:.85rem 1rem;background:#fff;display:grid;gap:.6rem}
+.setup-steps>li[data-state=now]{border-color:#42dbe9;box-shadow:0 0 0 2px #42dbe933}
+.setup-steps>li[data-state=later]{opacity:.6}
+.setup-steps>li[data-state=done] .setup-head svg:first-child{color:#1d8a4a}
+.setup-head{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem}
+.setup-head strong{display:inline-flex;align-items:center;gap:.3rem}
+.setup-num{display:inline-grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:#0a2241;color:#fff;font-size:.8rem;font-weight:700;font-family:var(--mono)}
+.school-code-chip{display:inline-flex;align-items:center;gap:.45rem;padding:.4rem .75rem;border:1px dashed #42a5d9;border-radius:9px;background:#f2f9ff;font-weight:600}
+.school-code-chip .code{font-family:var(--mono);font-size:1.05rem;letter-spacing:.08em}
+.school-code-chip .link-button{display:inline-flex;align-items:center;gap:.25rem}
