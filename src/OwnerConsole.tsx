@@ -1,8 +1,9 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
 import { OwnerAiBrain } from './OwnerAiBrain'
 import { OwnerSchoolList } from './SchoolList'
+import { OwnerSubscriptions } from './Subscription'
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Activity, Ban, BrainCircuit, BookOpen, FileSpreadsheet, GraduationCap, LayoutDashboard, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, School as SchoolIcon, ShieldCheck, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
+import { Activity, Ban, BrainCircuit, BookOpen, CreditCard, FileSpreadsheet, GraduationCap, LayoutDashboard, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, School as SchoolIcon, ShieldCheck, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
 import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { supabase, unwrap } from './data'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
@@ -217,6 +218,7 @@ export function OwnerConsole({ me }: { me: string }) {
     { key: 'pengguna', label: t('Pengguna aplikasi', 'App users'), icon: Users, count: unconfirmed, countLabel: t('belum konfirmasi email', 'email unconfirmed') },
     { key: 'aktivitas', label: t('Aktivitas', 'Activity'), icon: Activity },
     { key: 'admin', label: t('Admin KAS', 'KAS admins'), icon: ShieldCheck },
+    { key: 'langganan', label: t('Langganan & tagihan', 'Subscriptions & billing'), icon: CreditCard },
     { key: 'otak-ai', label: t('Otak AI', 'AI brain'), icon: BrainCircuit },
   ]
   const section = shownSection(items, rawSection)
@@ -255,6 +257,7 @@ export function OwnerConsole({ me }: { me: string }) {
     </>}
     {section === 'sekolah' && <OwnerSchoolList/>}
     {section === 'otak-ai' && <OwnerAiBrain level={level}/>}
+    {section === 'langganan' && <OwnerSubscriptions/>}
     {section === 'persetujuan' && <><OwnerApprovals/><OwnerSchoolAdmins/></>}
     {section === 'pengguna' && <>
     <section className="panel stack">
