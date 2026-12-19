@@ -1,0 +1,12 @@
+Options -Indexes
+DirectoryIndex index.html
+AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
+<FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+<FilesMatch "\.bat$">
+Header set Content-Disposition "attachment"
+Header set Content-Type "application/octet-stream"
+</FilesMatch>
+</IfModule>
