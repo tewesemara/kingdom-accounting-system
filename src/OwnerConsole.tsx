@@ -1,4 +1,4 @@
-import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
+import { OwnerApprovals, OwnerSchoolAdmins, accountRoleNames } from './Approvals'
 import { OwnerRemovedStaff } from './RemovedStaff'
 import { DeleteBlockersNotice, hasBlockers, type Blockers } from './DeleteBlockers'
 import { OwnerAiBrain } from './OwnerAiBrain'
@@ -22,6 +22,11 @@ type PlatformUser = {
   journals: number; is_admin: boolean; admin_level: 'super_admin' | 'admin' | null; roles: string[]
   blocked: boolean; manageable: boolean
 }
+type AccountInfo = { account_role: string | null; approval: string | null }
+// Jenis akun yang dipilih saat mendaftar (profiles.account_role); 'none' = belum memilih.
+const accountKinds = ['student', 'teacher', 'school_admin', 'none'] as const
+const kindOf = (info?: AccountInfo) => info?.account_role && info.account_role in accountRoleNames ? info.account_role : 'none'
+
 type ActivityRow = {
   occurred_at: string; user_id: string; email: string | null; display_name: string | null; source: string
   action: string; company_name: string | null; details: Record<string, unknown>
@@ -98,6 +103,8 @@ export function OwnerConsole({ me }: { me: string }) {
   const [level, setLevel] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
+  const [kind, setKind] = useState('all')
+  const [accounts, setAccounts] = useState<Record<string, AccountInfo>>({})
   const [focus, setFocus] = useState<string>('')
   const [days, setDays] = useState(30)
   const [editing, setEditing] = useState<PlatformUser | null>(null)
@@ -117,13 +124,16 @@ export function OwnerConsole({ me }: { me: string }) {
     async function load() {
       setError('')
       try {
-        const [o, d, u, a, l] = await Promise.all([
+        const [o, d, u, a, l, r] = await Promise.all([
           db.rpc('kas_admin_overview'), db.rpc('kas_admin_daily', { days }), db.rpc('kas_admin_users'),
           db.rpc('kas_admin_activity', { max_rows: 300, only_user: focus || null }), db.rpc('kas_admin_level'),
+          db.from('profiles').select('id,account_role,approval'),
         ])
         if (!live) return
         setOverview(unwrap(o) as Overview); setDaily(unwrap(d) as Daily[]); setPeople(unwrap(u) as PlatformUser[])
         setActivity(unwrap(a) as ActivityRow[]); setLevel((l.data as string | null) ?? null); setUpdated(new Date())
+        // Jenis akun hanya pelengkap: bila gagal dibaca, daftar tetap tampil tanpa label jenis.
+        if (!r.error) setAccounts(Object.fromEntries((r.data ?? []).map(x => [x.id as string, { account_role: x.account_role as string | null, approval: x.approval as string | null }])))
       } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
       finally { if (live) setLoading(false) }
     }
@@ -147,8 +157,12 @@ export function OwnerConsole({ me }: { me: string }) {
     if (status === 'unconfirmed' && person.confirmed) return false
     if (status === 'inactive' && person.last_activity && Date.now() - new Date(person.last_activity).getTime() < 14 * 86400000) return false
     if (status === 'admin' && !person.is_admin) return false
+    const info = accounts[person.user_id]
+    if (kind === 'pending' ? info?.approval !== 'pending' : kind !== 'all' && kindOf(info) !== kind) return false
     return true
-  }), [people, query, status])
+  }), [people, query, status, kind, accounts])
+  const kindCount = (key: string) => people.filter(p => key === 'pending' ? accounts[p.user_id]?.approval === 'pending' : kindOf(accounts[p.user_id]) === key).length
+  const kindLabel = (key: string) => key === 'none' ? t('Belum memilih jenis akun', 'No account type yet') : t(...accountRoleNames[key])
   const focused = people.find(person => person.user_id === focus)
 
   const date = (value: string | null) => value ? new Date(value) : null
@@ -170,10 +184,11 @@ export function OwnerConsole({ me }: { me: string }) {
       const bytes = workbook([
         { name: t('Pengguna', 'Users'), header: [t('Nama', 'Name'), 'Email', t('Email terkonfirmasi', 'Email confirmed'),
             t('Login diblokir', 'Sign-in blocked'), t('Terdaftar', 'Registered'), t('Login terakhir', 'Last sign-in'), t('Aktivitas terakhir', 'Last activity'),
-            t('Perusahaan', 'Companies'), t('Jurnal', 'Journals'), t('Peran', 'Roles'), 'Admin KAS'],
+            t('Perusahaan', 'Companies'), t('Jurnal', 'Journals'), t('Jenis akun', 'Account type'), t('Persetujuan', 'Approval'), t('Peran di buku', 'Book roles'), 'Admin KAS'],
           rows: filtered.map(p => [p.display_name, p.email, p.confirmed ? yes : no,
             p.blocked ? yes : no, date(p.created_at), date(p.last_sign_in_at), date(p.last_activity), Number(p.companies), Number(p.journals),
-            p.roles.join(', '), p.admin_level === 'super_admin' ? 'Super Admin' : p.admin_level === 'admin' ? 'Admin' : '']) },
+            kindLabel(kindOf(accounts[p.user_id])), accounts[p.user_id]?.approval === 'pending' ? t('Menunggu', 'Pending')
+              : accounts[p.user_id]?.approval === 'rejected' ? t('Ditolak', 'Rejected') : '', p.roles.join(', '), p.admin_level === 'super_admin' ? 'Super Admin' : p.admin_level === 'admin' ? 'Admin' : '']) },
         { name: t('Aktivitas', 'Activity'), header: [t('Waktu', 'Time'), t('Nama', 'Name'), 'Email', t('Jenis', 'Type'), t('Aktivitas', 'Action'), t('Perusahaan', 'Company')],
           rows: activity.map(row => [date(row.occurred_at), row.display_name, row.email,
             row.action === 'admin_action' ? 'Admin' : row.source === 'sesi' ? t('Sesi', 'Session') : t('Transaksi', 'Transaction'), describe(row), row.company_name]) },
@@ -310,6 +325,10 @@ export function OwnerConsole({ me }: { me: string }) {
         <Field label="Status"><select value={status} onChange={e => setStatus(e.target.value)}>
           <option value="all">{t('Semua', 'All')}</option><option value="unconfirmed">{t('Email belum dikonfirmasi', 'Email unconfirmed')}</option>
           <option value="inactive">{t('Tidak aktif 14 hari', 'Inactive 14 days')}</option><option value="admin">Admin KAS</option></select></Field>
+        <Field label={t('Jenis akun', 'Account type')}><select value={kind} onChange={e => setKind(e.target.value)}>
+          <option value="all">{t('Semua jenis', 'All types')}</option>
+          {accountKinds.map(key => <option key={key} value={key}>{kindLabel(key)} ({kindCount(key)})</option>)}
+          <option value="pending">{t('Menunggu persetujuan', 'Awaiting approval')} ({kindCount('pending')})</option></select></Field>
       </div>
       {sent && <Notice error={sent.error}>{sent.text}</Notice>}
       {!filtered.length ? <p className="empty">{t('Belum ada data.', 'No records yet.')}</p> :
@@ -318,12 +337,15 @@ export function OwnerConsole({ me }: { me: string }) {
           <th scope="col" className="num">{t('Perusahaan', 'Companies')}</th><th scope="col" className="num">{t('Jurnal', 'Journals')}</th><th scope="col"><span className="sr-only">{t('Aksi', 'Actions')}</span></th></tr></thead>
         <tbody>{filtered.map(person => <tr key={person.user_id}>
           <td className="pt-user"><div className="pt-user-in"><span className="user-cell"><strong>{person.display_name}</strong><small>{person.email ?? '—'}</small></span>
-            <span className="badges">{person.confirmed
+            <span className="badges">{person.user_id in accounts && !(person.is_admin && kindOf(accounts[person.user_id]) === 'none') && <span className={'badge kind kind-' + kindOf(accounts[person.user_id])}>
+                {kindOf(accounts[person.user_id]) === 'student' ? <GraduationCap size={13}/> : kindOf(accounts[person.user_id]) === 'school_admin' ? <SchoolIcon size={13}/> : kindOf(accounts[person.user_id]) === 'teacher' ? <BookOpen size={13}/> : null}
+                {kindLabel(kindOf(accounts[person.user_id]))}{accounts[person.user_id].approval === 'pending' ? ' · ' + t('menunggu', 'pending') : accounts[person.user_id].approval === 'rejected' ? ' · ' + t('ditolak', 'rejected') : ''}</span>}
+              {person.confirmed
               ? <span className="badge good">{t('Terkonfirmasi', 'Confirmed')}</span>
               : <span className="badge warn">{t('Belum konfirmasi', 'Unconfirmed')}</span>}
               {person.blocked && <span className="badge danger"><Ban size={13}/>{t('Diblokir', 'Blocked')}</span>}
               {person.admin_level && <span className="badge admin"><ShieldCheck size={13}/>{person.admin_level === 'super_admin' ? 'Super Admin' : 'Admin'}</span>}</span>
-            {person.roles.length > 0 && <small className="pt-roles">{t('Peran', 'Roles')}: {person.roles.join(', ')}</small>}</div></td>
+</div></td>
           <td className="pt-time"><dl>
             <div><dt>{t('Aktivitas', 'Activity')}</dt><dd>{ago(person.last_activity)}</dd></div>
             <div><dt>Login</dt><dd>{ago(person.last_sign_in_at)}</dd></div>
