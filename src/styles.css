@@ -1176,3 +1176,7 @@ tr.row-detail .table-scroll table{min-width:0}
 td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywhere}
 .journal-detail .table-scroll table{min-width:0}
 .journal-detail td:nth-child(n+3),.journal-detail th:nth-child(n+3){text-align:right;white-space:nowrap}
+/* Pilihan Mode Jurnal / Mode Transaksi di Impor soal */
+.question-tools .mode-pick{border:2px solid var(--blue);border-radius:10px;padding:.6rem .9rem .75rem;background:var(--sky);display:grid;gap:.45rem;margin:0}
+.question-tools .mode-pick legend{font-weight:750;color:var(--navy);padding:0 .35rem}
+.question-tools .mode-pick .choice{align-items:flex-start}

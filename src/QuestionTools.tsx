@@ -548,11 +548,19 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     {open === 'file' && <div className="stack">
       <p className="muted">{t('Foto soal (JPG/PNG), PDF, dan Word (.docx) dibaca dengan AI. PDF dibaca seluruhnya; PDF hasil scan dibaca 10 halaman per kali. Naskah akuntansi (mis. soal UKK) diterjemahkan dulu ke format KAS dan ditampilkan untuk diperiksa; hasilnya bisa disimpan sebagai templat Excel KAS. Excel (.xlsx) atau CSV dibaca langsung tanpa AI bila memakai template.',
         'Photos, PDF and Word files are read with AI (whole PDF; scanned pages 10 at a time). Excel/CSV in the template format is read directly without AI.')}</p>
-      {accounting && <label className="choice"><input type="checkbox" checked={bukti} onChange={e => setBukti(e.target.checked)}/>
-        <span>{t('Mode Transaksi: setiap bukti transaksi di naskah (faktur, nota, bukti kas) menjadi soal input bukti. Murid menginputnya di Mode Transaksi seperti di MYOB; kunci jurnal dihitung otomatis dari nota. Retur dan jurnal penyesuaian tetap soal jurnal biasa.',
-          'Transaction Mode: every source document in the paper becomes a document-entry question; students enter it in Transaction Mode and the key is computed from the document. Returns and adjustments stay journal questions.')}</span></label>}
+      <label className="choice"><input type="checkbox" checked={accounting} onChange={e => setAccountingChoice(e.target.checked)}/>
+        {t('Soal akuntansi (ada soal jurnal dan memakai daftar akun)', 'Accounting questions (journal entries and chart of accounts)')}</label>
+      {/* Pilihan cara mengerjakan dibuat menonjol dan dipilih sebelum memilih berkas. */}
+      {accounting && <fieldset className="mode-pick">
+        <legend>{t('Mode soal transaksi: pilih sebelum memilih berkas', 'How students answer: choose before picking the file')}</legend>
+        <label className="choice"><input type="radio" name="impor-mode" checked={!bukti} onChange={() => setBukti(false)}/>
+          <span><strong>{t('Mode Jurnal', 'Journal Mode')}</strong> {t('— murid menulis jurnal untuk setiap transaksi (seperti biasa).', '— students write a journal entry for each transaction (as before).')}</span></label>
+        <label className="choice"><input type="radio" name="impor-mode" checked={bukti} onChange={() => setBukti(true)}/>
+          <span><strong>{t('Mode Transaksi', 'Transaction Mode')}</strong> {t('— setiap faktur, nota, dan bukti kas di naskah menjadi nota yang diinput murid di Mode Transaksi; kunci jurnal dihitung otomatis. Retur dan penyesuaian tetap soal jurnal.',
+            '— every invoice, receipt and cash voucher becomes a document students enter in Transaction Mode; the key is computed automatically. Returns and adjustments stay journal questions.')}</span></label>
+      </fieldset>}
       <div className="actions">
-        <button type="button" className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}><Upload size={16}/>{busy || t('Pilih berkas', 'Choose file')}</button>
+        <button type="button" className="primary" disabled={!!busy} onClick={() => fileInput.current?.click()}><Upload size={16}/>{busy || (accounting && bukti ? t('Pilih berkas (Mode Transaksi)', 'Choose file (Transaction Mode)') : t('Pilih berkas', 'Choose file'))}</button>
         <button type="button" className="secondary" onClick={() => void downloadTemplate()}><FileDown size={16}/>{t('Unduh template Excel', 'Download Excel template')}</button>
         <input ref={fileInput} type="file" hidden accept=".xlsx,.csv,.docx,.pdf,application/pdf,image/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }}/>
       </div>
