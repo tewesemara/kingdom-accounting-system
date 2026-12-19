@@ -1,10 +1,11 @@
-import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
+import { OwnerApprovals, OwnerSchoolAdmins, accountRoleNames } from './Approvals'
 import { OwnerRemovedStaff } from './RemovedStaff'
 import { DeleteBlockersNotice, hasBlockers, type Blockers } from './DeleteBlockers'
 import { OwnerAiBrain } from './OwnerAiBrain'
 import { OwnerSchoolList } from './SchoolList'
+import { loadMemberships, roleOrder, type Membership, type SchoolInfo } from './userSchools'
 import { OwnerSubscriptions } from './Subscription'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { Fragment, useContext, useEffect, useMemo, useState } from 'react'
 import { Activity, Ban, BrainCircuit, BookOpen, CreditCard, FileSpreadsheet, GraduationCap, LayoutDashboard, Mail, MailCheck, Pencil, RefreshCw, RotateCcw, School as SchoolIcon, ShieldCheck, Trash2, UserCheck, UserPlus, Users } from 'lucide-react'
 import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { supabase, unwrap } from './data'
@@ -22,6 +23,11 @@ type PlatformUser = {
   journals: number; is_admin: boolean; admin_level: 'super_admin' | 'admin' | null; roles: string[]
   blocked: boolean; manageable: boolean
 }
+type AccountInfo = { account_role: string | null; approval: string | null }
+// Jenis akun yang dipilih saat mendaftar (profiles.account_role); 'none' = belum memilih.
+const accountKinds = ['student', 'teacher', 'school_admin', 'none'] as const
+const kindOf = (info?: AccountInfo) => info?.account_role && info.account_role in accountRoleNames ? info.account_role : 'none'
+
 type ActivityRow = {
   occurred_at: string; user_id: string; email: string | null; display_name: string | null; source: string
   action: string; company_name: string | null; details: Record<string, unknown>
@@ -98,6 +104,12 @@ export function OwnerConsole({ me }: { me: string }) {
   const [level, setLevel] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
+  const [kind, setKind] = useState('all')
+  const [accounts, setAccounts] = useState<Record<string, AccountInfo>>({})
+  const [schoolList, setSchoolList] = useState<SchoolInfo[]>([])
+  const [memberships, setMemberships] = useState<Record<string, Membership[]>>({})
+  const [school, setSchool] = useState('all')
+  const [grouped, setGrouped] = useState(true)
   const [focus, setFocus] = useState<string>('')
   const [days, setDays] = useState(30)
   const [editing, setEditing] = useState<PlatformUser | null>(null)
@@ -117,13 +129,16 @@ export function OwnerConsole({ me }: { me: string }) {
     async function load() {
       setError('')
       try {
-        const [o, d, u, a, l] = await Promise.all([
+        const [o, d, u, a, l, r] = await Promise.all([
           db.rpc('kas_admin_overview'), db.rpc('kas_admin_daily', { days }), db.rpc('kas_admin_users'),
           db.rpc('kas_admin_activity', { max_rows: 300, only_user: focus || null }), db.rpc('kas_admin_level'),
+          db.from('profiles').select('id,account_role,approval'),
         ])
         if (!live) return
         setOverview(unwrap(o) as Overview); setDaily(unwrap(d) as Daily[]); setPeople(unwrap(u) as PlatformUser[])
         setActivity(unwrap(a) as ActivityRow[]); setLevel((l.data as string | null) ?? null); setUpdated(new Date())
+        // Jenis akun hanya pelengkap: bila gagal dibaca, daftar tetap tampil tanpa label jenis.
+        if (!r.error) setAccounts(Object.fromEntries((r.data ?? []).map(x => [x.id as string, { account_role: x.account_role as string | null, approval: x.approval as string | null }])))
       } catch (error) { if (live) setError(error instanceof Error ? error.message : String(error)) }
       finally { if (live) setLoading(false) }
     }
@@ -131,6 +146,13 @@ export function OwnerConsole({ me }: { me: string }) {
     const timer = window.setInterval(load, 60_000)
     return () => { live = false; window.clearInterval(timer) }
   }, [db, days, focus, version])
+
+  // Sekolah tiap pengguna (pelengkap: bila gagal, daftar tetap tampil tanpa sekolah).
+  useEffect(() => {
+    let live = true
+    loadMemberships(db).then(x => { if (live) { setSchoolList(x.schools); setMemberships(x.memberships) } }).catch(() => {})
+    return () => { live = false }
+  }, [db, version])
 
   const time = (value: string | null) => value ? new Date(value).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
   const ago = (value: string | null) => {
@@ -147,8 +169,25 @@ export function OwnerConsole({ me }: { me: string }) {
     if (status === 'unconfirmed' && person.confirmed) return false
     if (status === 'inactive' && person.last_activity && Date.now() - new Date(person.last_activity).getTime() < 14 * 86400000) return false
     if (status === 'admin' && !person.is_admin) return false
+    const info = accounts[person.user_id]
+    if (kind === 'pending' ? info?.approval !== 'pending' : kind !== 'all' && kindOf(info) !== kind) return false
+    const mine = memberships[person.user_id] ?? []
+    if (school === 'none' ? mine.length > 0 : school !== 'all' && !mine.some(m => m.school_id === school)) return false
     return true
-  }), [people, query, status])
+  }), [people, query, status, kind, accounts, memberships, school])
+  // Dikelompokkan per sekolah: admin sekolah, lalu guru, lalu murid; yang belum punya sekolah di akhir.
+  const groups = useMemo(() => {
+    if (!grouped) return [{ id: 'all', name: '', rows: filtered.map(person => ({ person, role: undefined as Membership['role'] | undefined })) }]
+    const list = schoolList.filter(s => school === 'all' || s.id === school).map(s => ({ id: s.id, name: s.name,
+      rows: filtered.flatMap(person => (memberships[person.user_id] ?? []).filter(m => m.school_id === s.id).map(m => ({ person, role: m.role as Membership['role'] | undefined })))
+        .sort((a, b) => roleOrder[a.role!] - roleOrder[b.role!] || a.person.display_name.localeCompare(b.person.display_name)) }))
+    const none = filtered.filter(person => !(memberships[person.user_id] ?? []).length).map(person => ({ person, role: undefined as Membership['role'] | undefined }))
+    return [...list.filter(g => g.rows.length), ...(none.length ? [{ id: 'none', name: t('Belum punya sekolah', 'No school yet'), rows: none }] : [])]
+  }, [grouped, filtered, schoolList, memberships, school, t])
+  const schoolText = (m: Membership) => m.school_name + (m.role === 'student' ? (m.classes?.length ? ' · ' + m.classes.join(', ') : '')
+    : ' · ' + (m.role === 'school_admin' ? t('Admin sekolah', 'School admin') : t('Guru', 'Teacher') + (m.pending ? ' (' + t('menunggu', 'pending') + ')' : '')))
+  const kindCount = (key: string) => people.filter(p => key === 'pending' ? accounts[p.user_id]?.approval === 'pending' : kindOf(accounts[p.user_id]) === key).length
+  const kindLabel = (key: string) => key === 'none' ? t('Belum memilih jenis akun', 'No account type yet') : t(...accountRoleNames[key])
   const focused = people.find(person => person.user_id === focus)
 
   const date = (value: string | null) => value ? new Date(value) : null
@@ -170,10 +209,12 @@ export function OwnerConsole({ me }: { me: string }) {
       const bytes = workbook([
         { name: t('Pengguna', 'Users'), header: [t('Nama', 'Name'), 'Email', t('Email terkonfirmasi', 'Email confirmed'),
             t('Login diblokir', 'Sign-in blocked'), t('Terdaftar', 'Registered'), t('Login terakhir', 'Last sign-in'), t('Aktivitas terakhir', 'Last activity'),
-            t('Perusahaan', 'Companies'), t('Jurnal', 'Journals'), t('Peran', 'Roles'), 'Admin KAS'],
+            t('Perusahaan', 'Companies'), t('Jurnal', 'Journals'), t('Jenis akun', 'Account type'), t('Persetujuan', 'Approval'), t('Sekolah', 'School'), t('Peran di buku', 'Book roles'), 'Admin KAS'],
           rows: filtered.map(p => [p.display_name, p.email, p.confirmed ? yes : no,
             p.blocked ? yes : no, date(p.created_at), date(p.last_sign_in_at), date(p.last_activity), Number(p.companies), Number(p.journals),
-            p.roles.join(', '), p.admin_level === 'super_admin' ? 'Super Admin' : p.admin_level === 'admin' ? 'Admin' : '']) },
+            kindLabel(kindOf(accounts[p.user_id])), accounts[p.user_id]?.approval === 'pending' ? t('Menunggu', 'Pending')
+              : accounts[p.user_id]?.approval === 'rejected' ? t('Ditolak', 'Rejected') : '',
+            (memberships[p.user_id] ?? []).map(schoolText).join('; '), p.roles.join(', '), p.admin_level === 'super_admin' ? 'Super Admin' : p.admin_level === 'admin' ? 'Admin' : '']) },
         { name: t('Aktivitas', 'Activity'), header: [t('Waktu', 'Time'), t('Nama', 'Name'), 'Email', t('Jenis', 'Type'), t('Aktivitas', 'Action'), t('Perusahaan', 'Company')],
           rows: activity.map(row => [date(row.occurred_at), row.display_name, row.email,
             row.action === 'admin_action' ? 'Admin' : row.source === 'sesi' ? t('Sesi', 'Session') : t('Transaksi', 'Transaction'), describe(row), row.company_name]) },
@@ -310,20 +351,38 @@ export function OwnerConsole({ me }: { me: string }) {
         <Field label="Status"><select value={status} onChange={e => setStatus(e.target.value)}>
           <option value="all">{t('Semua', 'All')}</option><option value="unconfirmed">{t('Email belum dikonfirmasi', 'Email unconfirmed')}</option>
           <option value="inactive">{t('Tidak aktif 14 hari', 'Inactive 14 days')}</option><option value="admin">Admin KAS</option></select></Field>
+        <Field label={t('Jenis akun', 'Account type')}><select value={kind} onChange={e => setKind(e.target.value)}>
+          <option value="all">{t('Semua jenis', 'All types')}</option>
+          {accountKinds.map(key => <option key={key} value={key}>{kindLabel(key)} ({kindCount(key)})</option>)}
+          <option value="pending">{t('Menunggu persetujuan', 'Awaiting approval')} ({kindCount('pending')})</option></select></Field>
+        <Field label={t('Sekolah', 'School')}><select value={school} onChange={e => setSchool(e.target.value)}>
+          <option value="all">{t('Semua sekolah', 'All schools')}</option>
+          {schoolList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          <option value="none">{t('Belum punya sekolah', 'No school yet')}</option></select></Field>
       </div>
+      <label className="check pt-group-toggle"><input type="checkbox" checked={grouped} onChange={e => setGrouped(e.target.checked)}/>
+        {t('Kelompokkan per sekolah (admin sekolah, guru, lalu murid)', 'Group by school (school admin, teachers, then students)')}</label>
       {sent && <Notice error={sent.error}>{sent.text}</Notice>}
       {!filtered.length ? <p className="empty">{t('Belum ada data.', 'No records yet.')}</p> :
       <div className="people-table" role="region" aria-label={t('Daftar pengguna', 'User list')}>
         <table><thead><tr><th scope="col">{t('Pengguna', 'User')}</th><th scope="col">{t('Waktu', 'Time')}</th>
           <th scope="col" className="num">{t('Perusahaan', 'Companies')}</th><th scope="col" className="num">{t('Jurnal', 'Journals')}</th><th scope="col"><span className="sr-only">{t('Aksi', 'Actions')}</span></th></tr></thead>
-        <tbody>{filtered.map(person => <tr key={person.user_id}>
+        <tbody>{groups.map(group => <Fragment key={group.id}>
+          {grouped && <tr className="pt-group"><th colSpan={5} scope="colgroup"><span className="pt-group-in"><SchoolIcon size={16}/><span>{group.name}</span>
+            <small>{group.id === 'none' ? `${group.rows.length} ${t('pengguna', 'users')}` : ([['school_admin', t('admin sekolah', 'school admin')], ['teacher', t('guru', 'teachers')], ['student', t('murid', 'students')]] as const)
+              .map(([key, label]) => `${group.rows.filter(row => row.role === key).length} ${label}`).join(' · ')}</small></span></th></tr>}
+          {group.rows.map(({ person }) => <tr key={group.id + person.user_id}>
           <td className="pt-user"><div className="pt-user-in"><span className="user-cell"><strong>{person.display_name}</strong><small>{person.email ?? '—'}</small></span>
-            <span className="badges">{person.confirmed
+            <span className="badges">{person.user_id in accounts && !(person.is_admin && kindOf(accounts[person.user_id]) === 'none') && <span className={'badge kind kind-' + kindOf(accounts[person.user_id])}>
+                {kindOf(accounts[person.user_id]) === 'student' ? <GraduationCap size={13}/> : kindOf(accounts[person.user_id]) === 'school_admin' ? <SchoolIcon size={13}/> : kindOf(accounts[person.user_id]) === 'teacher' ? <BookOpen size={13}/> : null}
+                {kindLabel(kindOf(accounts[person.user_id]))}{accounts[person.user_id].approval === 'pending' ? ' · ' + t('menunggu', 'pending') : accounts[person.user_id].approval === 'rejected' ? ' · ' + t('ditolak', 'rejected') : ''}</span>}
+              {person.confirmed
               ? <span className="badge good">{t('Terkonfirmasi', 'Confirmed')}</span>
               : <span className="badge warn">{t('Belum konfirmasi', 'Unconfirmed')}</span>}
               {person.blocked && <span className="badge danger"><Ban size={13}/>{t('Diblokir', 'Blocked')}</span>}
               {person.admin_level && <span className="badge admin"><ShieldCheck size={13}/>{person.admin_level === 'super_admin' ? 'Super Admin' : 'Admin'}</span>}</span>
-            {person.roles.length > 0 && <small className="pt-roles">{t('Peran', 'Roles')}: {person.roles.join(', ')}</small>}</div></td>
+            {(memberships[person.user_id] ?? []).length > 0 && <span className="pt-schools">{(memberships[person.user_id] ?? []).map(m =>
+              <small key={m.school_id + m.role}><SchoolIcon size={13}/>{schoolText(m)}</small>)}</span>}</div></td>
           <td className="pt-time"><dl>
             <div><dt>{t('Aktivitas', 'Activity')}</dt><dd>{ago(person.last_activity)}</dd></div>
             <div><dt>Login</dt><dd>{ago(person.last_sign_in_at)}</dd></div>
@@ -355,7 +414,7 @@ export function OwnerConsole({ me }: { me: string }) {
               onClick={() => void deleteUser(person)}><Trash2 size={15}/></button>
           </>}
         </span></td>
-        </tr>)}</tbody></table></div>}
+        </tr>)}</Fragment>)}</tbody></table></div>}
     </section>
     </>}
     {section === 'aktivitas' && <>

@@ -1306,3 +1306,24 @@ td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywh
 .delete-blockers{border:1px solid #f0c4c0;background:#fff7f6}
 .delete-blockers h3{margin:0;color:#8f241e}
 .delete-blockers ul,.delete-blockers ol{margin:.35rem 0 0;padding-left:1.3rem;display:grid;gap:.3rem}
+/* Konsol Owner > Daftar pengguna: label jenis akun (murid, guru, admin sekolah). */
+.badge.kind{font-weight:700}
+.badge.kind-student{background:#e6f6f3;color:#0b5e52}
+.badge.kind-teacher{background:#efe8fd;color:#4b2a9a}
+.badge.kind-school_admin{background:#fff0e0;color:#8a4300}
+.badge.kind-none{background:#eef1f5;color:#52647b}
+/* Konsol Owner > Daftar pengguna: sekolah tiap pengguna dan baris judul per sekolah. */
+.people-table .pt-schools{display:grid;gap:.15rem}
+.people-table .pt-schools small{display:flex;align-items:center;gap:.3rem;color:#33475f;font-size:.8rem}
+.people-table .pt-schools svg{flex:none;color:#0e7490}
+.people-table tr.pt-group th{font-family:inherit;font-weight:700;background:#eaf3fb;color:#0f2740;text-align:left;font-size:.95rem;padding:.6rem .7rem;letter-spacing:0;text-transform:none;border-top:2px solid #9cc7e6}
+.people-table tr.pt-group th svg{display:inline-block;vertical-align:-3px;color:#0e7490;margin-right:.2rem}
+.people-table tr.pt-group small{margin-left:.6rem;font-weight:500;color:#52647b;font-size:.8rem}
+.pt-group-toggle{display:flex;align-items:center;gap:.45rem;font-size:.9rem}
+@container (max-width:780px){
+  .people-table tr.pt-group{display:block;border:none;box-shadow:none;background:transparent;padding:.4rem 0 0}
+  .people-table tr.pt-group th{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;border-radius:10px}
+  .people-table tr.pt-group small{display:block;margin:.15rem 0 0}
+}
+.people-table .pt-group-in{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .45rem}
+.people-table .pt-group-in small{margin-left:.2rem}
