@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, CreditCard, LayoutDashboard, School as SchoolIcon, ShieldCheck, UserCheck, Users } from 'lucide-react'
+import { BookMarked, BookOpen, CreditCard, GraduationCap, LayoutDashboard, School as SchoolIcon, ShieldCheck, UserCheck, Users } from 'lucide-react'
 import { ConsoleLayout, shownSection, useConsoleSection, type ConsoleItem } from './ConsoleLayout'
 import { SchoolTeachers } from './Approvals'
 import { SchoolStaffPanel } from './SchoolList'
@@ -8,6 +8,8 @@ import { supabase } from './data'
 import { BookLinks, usePracticeBooks } from './StudentBooks'
 import { DataTable, Field, Notice, useT } from './ui'
 import { MySubscription, SchoolSubscription, useBillingVisible } from './Subscription'
+import { SchoolSetup } from './SchoolSetup'
+import { SchoolClassesPanel, SchoolOverviewPanel, SchoolSubjectsPanel, useSchoolOverview } from './SchoolAdminOverview'
 
 // Konsol per peran (keputusan Tewe, 16 Des 2026): admin sekolah mendapat Konsol Admin Sekolah untuk sekolahnya sendiri,
 // guru mendapat Konsol Guru untuk kelas yang ia ajar. Owner/admin KAS tetap memakai Konsol Owner; murid tidak punya konsol.
@@ -48,7 +50,8 @@ export function StaffConsoleHome({ user }: { user: string }) {
 
 type OwnedSchool = { id: string; name: string; organization_id: string; join_code: string | null }
 
-// Admin sekolah: hanya sekolahnya sendiri. Menu: persetujuan guru, guru dan murid (per sekolah), kelas yang ia ajar.
+// Admin sekolah: hanya sekolahnya sendiri. Menu (19 Des 2026, seperti Konsol Owner): ringkasan, persetujuan guru,
+// guru dan murid, kelas di sekolah, mata pelajaran, kelas yang ia ajar, langganan.
 function SchoolAdminConsole({ user }: { user: string }) {
   const db = supabase!
   const t = useT()
@@ -56,7 +59,7 @@ function SchoolAdminConsole({ user }: { user: string }) {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const [taught, setTaught] = useState<TeacherClass[]>([])
-  const [rawSection, setSection] = useConsoleSection('persetujuan')
+  const [rawSection, setSection] = useConsoleSection('ringkasan')
   useEffect(() => {
     let live = true
     void db.rpc('kas_teacher_classes').then(r => { if (live && !r.error) setTaught((r.data ?? []) as TeacherClass[]) })
@@ -73,15 +76,21 @@ function SchoolAdminConsole({ user }: { user: string }) {
       })
     return () => { live = false }
   }, [db, user, version])
-  const own = schools ?? []
+  const own = useMemo(() => schools ?? [], [schools])
   const billing = useBillingVisible()
+  const watch = useSchoolOverview(own, version)
+  const { totals } = watch.overview
   const items: ConsoleItem[] = [
     ...(own.length ? [
-      { key: 'persetujuan', label: t('Persetujuan guru', 'Teacher approvals'), icon: UserCheck },
+      { key: 'ringkasan', label: t('Ringkasan', 'Overview'), icon: LayoutDashboard },
+      { key: 'persetujuan', label: t('Persetujuan guru', 'Teacher approvals'), icon: UserCheck,
+        count: totals.pending, countLabel: t('guru menunggu', 'teachers waiting') },
       { key: 'orang', label: t('Guru dan murid', 'Teachers and students'), icon: Users,
         sub: own.length > 1 ? own.map(s => ({ key: 'orang:' + s.id, label: s.name })) : undefined },
-    ] : [{ key: 'persetujuan', label: t('Sekolah Anda', 'Your school'), icon: SchoolIcon }]),
-    ...(taught.length ? [{ key: 'kelas-saya', label: t('Kelas yang saya ajar', 'Classes I teach'), icon: BookOpen,
+      { key: 'kelas-sekolah', label: t('Kelas', 'Classes'), icon: BookOpen, count: totals.classes, countLabel: t('kelas', 'classes') },
+      { key: 'mapel', label: t('Mata pelajaran', 'Subjects'), icon: BookMarked, count: totals.subjects, countLabel: t('mata pelajaran', 'subjects') },
+    ] : [{ key: 'mulai', label: t('Siapkan sekolah', 'Set up your school'), icon: SchoolIcon }]),
+    ...(taught.length ? [{ key: 'kelas-saya', label: t('Kelas yang saya ajar', 'Classes I teach'), icon: GraduationCap,
       sub: taught.length > 1 ? taught.map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) : undefined }] : []),
     ...(billing && own.length ? [{ key: 'langganan-sekolah', label: t('Langganan sekolah', 'School subscription'), icon: CreditCard }] : []),
     ...(billing ? [{ key: 'langganan', label: t('Langganan saya', 'My subscription'), icon: CreditCard }] : []),
@@ -94,10 +103,12 @@ function SchoolAdminConsole({ user }: { user: string }) {
     <div className="stack">
       {error && <Notice error>{error}</Notice>}
       {schools === null ? <p role="status">{t('Memuat…', 'Loading…')}</p>
-        : section === 'persetujuan' ? own.length === 0
-          ? <section className="panel"><p className="muted">{t('Anda belum memiliki sekolah. Buat sekolah di ruang kerja, menu Sekolah dan kelas.',
-            'You have no school yet. Create one in the workspace under Schools and classes.')}</p></section>
-          : <section className="panel stack"><SchoolTeachers schools={own}/></section>
+        : section === 'mulai' || (section === 'ringkasan' && watch.loaded && totals.classes === 0)
+          ? <SchoolSetup schools={own} classCount={totals.classes} teacherCount={totals.teachers} onChanged={() => setVersion(v => v + 1)}/>
+        : section === 'ringkasan' ? <SchoolOverviewPanel {...watch} onGo={setSection}/>
+        : section === 'kelas-sekolah' ? <SchoolClassesPanel {...watch} schools={own} onChanged={() => setVersion(v => v + 1)}/>
+        : section === 'mapel' ? <SchoolSubjectsPanel {...watch}/>
+        : section === 'persetujuan' ? <section className="panel stack"><SchoolTeachers schools={own}/></section>
         : section === 'langganan-sekolah' ? <SchoolSubscription schools={own}/>
         : section === 'langganan' ? <MySubscription/>
         : section === 'orang' || section.startsWith('orang:')
