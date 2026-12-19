@@ -412,6 +412,17 @@ export function Workspace({ user }: { user: string }) {
   // Neraca saldo dibuat otomatis dari buku besar, jadi tetap terbuka. Laporan keuangan terkunci sampai tugas dikumpulkan.
   const hiddenReports: Section[] = ['worksheet', 'income', 'equity', 'balance', 'cashflow']
   const reportsHidden = role === 'student' && stagedBooks.includes(currentId)
+  // Halaman buku (Mode Jurnal, Mode Transaksi, Data awal, Akuntansi, Laporan) tanpa buku latihan yang dipilih.
+  // Keputusan Tewe 19 Des 2026: jangan lagi menawarkan "Buat perusahaan baru" (sistem lama); arahkan sesuai peran.
+  const noBook = staffRole || educator
+    ? <div className="panel stack"><p>{t('Halaman ini menampilkan buku latihan murid. Guru dan admin sekolah membuka buku murid lewat Kelas & Tugas › Daftar murid (klik nama buku di bawah nama murid), atau memilihnya di "Ruang praktik aktif" di kiri atas.',
+        'This page shows a student practice book. Teachers and school admins open a student book from Classes & Assignments › Students (click the book under the student name), or pick it under "Active practice workspace" at the top left.')}</p>
+      <div>{classes.length > 0
+        ? <button className="primary" onClick={() => setSection('roster')}>{t('Buka Daftar murid', 'Open students')}</button>
+        : <button className="primary" onClick={() => setSection('school')}>{t('Buat kelas dulu', 'Create a class first')}</button>}</div></div>
+    : <div className="stack"><Notice>{t('Anda belum punya buku latihan. Masukkan kode kelas dari guru di bawah ini; buku latihan dibuat otomatis begitu Anda masuk kelas.',
+        'You have no practice book yet. Enter the class code from your teacher below; your practice book is created automatically once you join the class.')}</Notice>
+      <JoinClass onJoined={company => { if (company) setSelected(company); refresh() }}/></div>
   const blockedReport = reportsHidden && hiddenReports.includes(section)
   const visible = links.filter(link => !(reportsHidden && hiddenReports.includes(link[0])) &&
     (link[0] !== 'company' || schools.length > 0 || canOpenSchool) && (link[0] !== 'school' || educator || staffRole) && (link[0] !== 'roster' || classes.length > 0))
@@ -477,9 +488,9 @@ export function Workspace({ user }: { user: string }) {
         {canOpenSchool && profile.account_role === 'school_admin' && (schools.length === 0 || !classes.some(c => schools.some(sc => sc.id === c.school_id))) &&
           <SchoolSetup schools={schools} classCount={classes.filter(c => schools.some(sc => sc.id === c.school_id)).length} onChanged={refresh}
             onOpenConsole={() => navigateTo(consolePath)}/>}
-        {!current && canOpenSchool && profile.account_role !== 'school_admin' && schools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat perusahaan beserta nama sekolah Anda. Setelah itu buat kelas di menu Sekolah dan kelas, lalu bagikan kode kelas ke murid.',
-          'Start by creating a company together with your school name. Then create classes under Schools and classes and share the class code with students.')}</p>
-          <div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>}
+        {!current && canOpenSchool && profile.account_role === 'teacher' && schools.length === 0 && teachingSchools.length === 0 && <div className="panel stack"><p>{t('Mulai dengan membuat kelas: gabung ke sekolah Anda dengan kode sekolah, atau buat sekolah sendiri bila sekolah Anda belum ada di KAS. Setelah itu bagikan kode kelas ke murid.',
+          'Start by creating a class: join your school with its school code, or create your own school if it is not on KAS yet. Then share the class code with students.')}</p>
+          <div><button className="primary" onClick={() => setSection('school')}>{t('Buat kelas','Create a class')}</button></div></div>}
         {current && <CommandCentre key={currentId} company={currentId} onNavigate={target => setSection(target)}/>}
         <div className="dash-grid">
         {schools.length > 0 && <DashboardCard
@@ -533,10 +544,10 @@ export function Workspace({ user }: { user: string }) {
       {openingTabs[section] && current && <OpeningBalances key={currentId} company={currentId} canPost={canPost} initialTab={openingTabs[section]}
         onTab={tab => setSection((Object.keys(openingTabs) as Section[]).find(key => openingTabs[key] === tab) ?? 'opening')} onNavigate={target => setSection(target)}/>}
       {section === 'government' && current && <Government key={currentId} company={currentId} template={current.template} canPost={canPost}/>}
-      {(cycleSections.includes(section) || transaksiSection(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government' || Boolean(openingTabs[section])) && !current && !loading && <Notice>{t('Pilih ruang praktik terlebih dahulu.', 'Select a practice workspace first.')}</Notice>}
+      {(cycleSections.includes(section) || transaksiSection(section) || ledgerSections.includes(section) || financeSections.includes(section) || tahap5Sections.includes(section) || section === 'government' || Boolean(openingTabs[section])) && !current && !loading && noBook}
       {accountingSection && !blockedReport && (current
         ? <Accounting key={currentId + ':' + section} company={currentId} section={section as 'accounts'} canManage={canManage} canSetup={canSetup} canPost={canPost}/>
-        : !loading && <div className="panel stack"><p>{t('Belum ada ruang praktik. Minta guru mendaftarkan Anda ke kelas, atau buat perusahaan baru.', 'No practice workspace yet. Ask a teacher to enroll you, or create a school.')}</p><div><button className="primary" onClick={() => setSection('company')}>{t('Buat perusahaan baru','Create a new company')}</button></div></div>)}
+        : !loading && noBook)}
     </main>
     <FaqPanel staff={staffRole || educator}/>
   </div>
