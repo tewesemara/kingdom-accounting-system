@@ -1385,7 +1385,7 @@ export { Editor as AssignmentEditor, AnswerSheet }
 
 type SetupDetail = { ok?: number; possible?: number; sections?: Record<string, { ok: number; possible: number; wrong?: string[] }> }
 // Soal "Siapkan data awal": murid mengisi di menu Data awal; setelah dinilai tampil hasil per bagian dan isian yang belum tepat.
-function SetupAnswer({ sections, detail }: { sections: SetupSection[]; detail?: SetupDetail }) {
+export function SetupAnswer({ sections, detail }: { sections: SetupSection[]; detail?: SetupDetail }) {
   const t = useT()
   const scored = detail?.sections
   return <div className="stack">
