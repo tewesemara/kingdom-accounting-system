@@ -897,6 +897,7 @@ fieldset.question,.report-group{min-width:0}
 .roster-toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}
 .roster-toolbar input[type=search]{flex:1 1 16rem}
 .roster-toolbar .field{min-width:7rem}
+.roster-toolbar [role=status]{display:inline-flex;align-items:center;gap:.3rem;align-self:center}
 .roster-toolbar button{display:inline-flex;gap:.35rem;align-items:center}
 .roster-table td,.roster-table th{white-space:nowrap}
 .score-pill{display:inline-block;min-width:2.6rem;text-align:center;border-radius:999px;padding:.05rem .5rem;font-weight:700;background:#eef2f7}
