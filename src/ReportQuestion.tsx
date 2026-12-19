@@ -32,7 +32,7 @@ export const reportPrompts: Record<ReportType, string> = {
   equity: 'Susunlah laporan perubahan modal: modal awal, laba (rugi) bersih, prive, dan modal akhir.',
   balance: 'Susunlah neraca: kelompokkan akun aset dan kewajiban, lalu isi modal akhir dan totalnya.',
 }
-const sectionNames: Record<string, Pair> = {
+export const sectionNames: Record<string, Pair> = {
   revenue: ['Pendapatan', 'Revenue'], cost_of_sales: ['Harga pokok penjualan', 'Cost of sales'], expense: ['Beban', 'Expenses'],
   other_income: ['Pendapatan lain-lain', 'Other income'], other_expense: ['Beban lain-lain', 'Other expenses'],
   asset: ['Aset', 'Assets'], liability: ['Kewajiban', 'Liabilities'],
@@ -47,12 +47,12 @@ const sections: Record<ReportType, string[]> = {
   trial: ['tb_d', 'tb_k'],
   equity: [],
 }
-const totalNames: Record<string, Pair> = {
+export const totalNames: Record<string, Pair> = {
   net_income: ['Laba (rugi) bersih', 'Net income (loss)'], opening: ['Modal awal', 'Opening capital'], drawing: ['Prive', 'Drawings'],
   ending: ['Modal akhir', 'Closing capital'], total_debit: ['Jumlah debit', 'Total debit'], total_credit: ['Jumlah kredit', 'Total credit'], total_assets: ['Total aset (aktiva)', 'Total assets'], total_liabilities: ['Total kewajiban', 'Total liabilities'],
   ending_equity: ['Modal akhir', 'Closing capital'], total_liabilities_equity: ['Total pasiva (kewajiban + modal)', 'Total liabilities and equity'],
 }
-const totals: Record<ReportType, string[]> = {
+export const reportTotals: Record<ReportType, string[]> = {
   income: ['net_income'], equity: ['opening', 'net_income', 'drawing', 'ending'],
   balance: ['total_assets', 'total_liabilities', 'ending_equity', 'total_liabilities_equity'], worksheet: ['net_income'], trial: ['total_debit', 'total_credit'],
 }
@@ -315,7 +315,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
           </div>
         </div>
       : <>{groups.map(group => groupBox(group))}
-        <div className="fields report-totals">{totals[spec.type].map(k => totalField(k))}</div></>}
+        <div className="fields report-totals">{reportTotals[spec.type].map(k => totalField(k))}</div></>}
     {filling && spec.type === 'balance' && <p className="muted">{t('Total terisi otomatis dari akun yang Anda pilih.', 'Totals fill in automatically from the accounts you pick.')}
       {' '}{balanced ? <span className="badge good">{t('Seimbang', 'Balanced')}</span> : <span className="badge warn">{t('Belum seimbang', 'Not balanced')}</span>}</p>}
     {autoTotals && !readOnly && <p className="muted">{spec.type === 'trial'
@@ -342,7 +342,7 @@ export function ReportAnswerForm({ assignment, itemNo, spec, accounts, company, 
       {key.rows.length > 0 && <DataTable headers={[t('Kelompok/kolom', 'Group/column'), t('Akun', 'Account'), t('Jumlah', 'Amount')]}
         rows={key.rows.map((r, i) => ({ key: String(i), cells: [t(...(sectionNames[r.section] ?? [r.section, r.section])), `${r.account_code} ${nameOf(r.account_code)}`, money(r.amount)] }))}/>}
       <DataTable headers={[t('Total', 'Total'), t('Jumlah', 'Amount')]}
-        rows={totals[spec.type].map(k => ({ key: k, cells: [t(...totalNames[k]), money(key.totals[k] ?? '0')] }))}/>
+        rows={reportTotals[spec.type].map(k => ({ key: k, cells: [t(...totalNames[k]), money(key.totals[k] ?? '0')] }))}/>
     </details>}
   </div>
 }

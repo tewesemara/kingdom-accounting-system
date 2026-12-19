@@ -7,18 +7,19 @@ import { tkaAkl, ukkDagang, ukkJasa, ukkPemerintah } from './ukk'
 import { NotaImage, QuestionTools, isAccountingSubject } from './QuestionTools'
 import { ActionForm, DataTable, Field, Language, Notice, errorText, useT } from './ui'
 import { splitScore } from './scoreSplit'
-import { ReportAnswerForm, SharedTrialBalance, showsTrial, trialKeyOf, collectReport, emptyReport, reportNames, reportPrompts, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
+import { ReportAnswerForm, SharedTrialBalance, showsTrial, trialKeyOf, collectReport, emptyReport, reportNames, reportPrompts, reportTotals, sectionNames, totalNames, type ReportAnswer, type ReportDetail, type ReportSpec, type ReportType } from './ReportQuestion'
 import { AmountInput } from './AmountInput'
 import { StudentLedger, type LedgerEntry } from './StudentLedger'
 import { buktiKeys, buktiMenus, buktiPrompt, cleanBukti, type Bukti, type MaterialContext } from './bukti'
 import { BuktiEditor, NotaCard } from './NotaCard'
 import { Transaksi } from './Transaksi'
 import type { NotaContext } from './QuestionTools'
+import { answerKeySheets, type ReportKey } from './answerKeyExport'
 
 type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
-  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null; subject: string | null; work_mode?: 'journal' | 'transaction' | 'mixed' }
-const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject,work_mode'
+  mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null; subject: string | null; work_mode?: 'journal' | 'transaction' | 'mixed'; key_after_submit?: boolean }
+const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject,work_mode,key_after_submit'
 type Material = { id: string; title: string }
 type ItemKind = 'case' | 'choice' | 'short' | 'report'
 type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null; document: Bukti | null }
@@ -242,6 +243,8 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
   const [mode, setMode] = useState<Assignment['mode']>(assignment?.mode ?? 'task')
   const [minutes, setMinutes] = useState(String(assignment?.duration_minutes ?? 60))
   const [shuffle, setShuffle] = useState(assignment?.shuffle ?? false)
+  // Kunci jawaban terbuka bagi murid segera setelah ia mengumpulkan (bahan belajar). Tugas baru: aktif.
+  const [keyAfter, setKeyAfter] = useState(assignment ? Boolean(assignment.key_after_submit) : true)
   const [material, setMaterial] = useState(assignment?.material_id ?? '')
   const [subject, setSubject] = useState(assignment?.subject ?? '')
   const [materials, setMaterials] = useState<Material[]>([])
@@ -409,6 +412,9 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
         final_check: drafts.some(d => d.kind === 'case') ? (finalPoints || '0').replace(',', '.') : '0', items,
       })) as string
       unwrap(await db.rpc('kas_assignment_mode', { target: id, new_mode: mode, minutes: mode === 'exam' ? Number(minutes) : null, shuffled: shuffle }))
+      const wantKey = mode === 'task' && keyAfter
+      if (wantKey !== Boolean(assignment?.key_after_submit))
+        unwrap(await db.rpc('kas_assignment_key_after', { target: id, enabled: wantKey }))
       if ((assignment?.material_id ?? '') !== material || (!assignment && material))
         unwrap(await db.rpc('kas_assignment_material', { target: id, material: material || null }))
       if ((assignment?.subject ?? '') !== subject.trim())
@@ -439,6 +445,9 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       </div>
       <label className="choice"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)}/>
         <span>{t('Acak urutan soal dan pilihan jawaban untuk setiap siswa', 'Shuffle question and option order for each student')}</span></label>
+      {mode === 'task' && <label className="choice"><input type="checkbox" checked={keyAfter} onChange={e => setKeyAfter(e.target.checked)}/>
+        <span>{t('Kirim kunci jawaban ke murid setelah ia mengumpulkan (jurnal, kertas kerja, dan laporan, bisa diunduh Excel untuk belajar). Bila tidak dicentang, kunci terbuka setelah tugas ditutup.',
+          'Send the answer key to each student after they submit (journals, worksheet and statements, downloadable as Excel for study). If unticked, the key opens when the assignment is closed.')}</span></label>}
       {mode === 'practice' && <p className="muted">{t('Latihan mandiri: kunci jawaban langsung terlihat setelah siswa mengumpulkan, siswa boleh mengulang, dan jurnal tidak diposting ke buku besar perusahaan latihan.',
         'Self-practice: the answer key shows right after submitting, students may retry, and journals are not posted to the practice company ledger.')}</p>}
       {mode === 'exam' && <p className="muted">{t('Waktu siswa dihitung sejak menekan Mulai. Jawaban tersimpan otomatis dan dikumpulkan saat waktu habis atau saat ujian ditutup.',
@@ -886,7 +895,9 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
           : a.mode === 'practice' ? <span className="badge good">{t('Latihan mandiri', 'Self-practice')}</span> : t('Tugas', 'Assignment'),
         <span className="title-subject"><span className={badgeClass(a.status)}>{t(...statusNames[a.status])}</span>
           <span className="badge" title={t('Mengikuti isi soal: soal bernota dikerjakan di Mode Transaksi, soal jurnal biasa di Mode Jurnal.',
-            'Follows the questions: questions with a document are done in Transaction Mode, plain journal questions in Journal Mode.')}>{t(...workModeNames[workModeOf(a)])}</span></span>,
+            'Follows the questions: questions with a document are done in Transaction Mode, plain journal questions in Journal Mode.')}>{t(...workModeNames[workModeOf(a)])}</span>
+          {a.mode === 'task' && a.key_after_submit && a.status !== 'closed' && <span className="badge good" title={t('Murid langsung mendapat kunci jawaban setelah mengumpulkan.', 'Students get the answer key right after submitting.')}>
+            {t('Kunci dikirim setelah kumpul', 'Key sent on submit')}</span>}</span>,
         a.due_at ? new Date(a.due_at).toLocaleString() : '—',
         <div className="actions">
           {a.status === 'draft' && <>
@@ -906,6 +917,11 @@ function TeacherView({ classes }: { classes: Classroom[] }) {
           }}>{t('Tutup', 'Close')}</button>}
           {a.status === 'closed' && <button className="link-button" onClick={() => void act(() => db.rpc('kas_assignment_status', { target: a.id, new_status: 'published' }))}>
             {t('Buka lagi', 'Reopen')}</button>}
+          {a.status === 'published' && a.mode === 'task' && <button className="link-button" onClick={() => {
+            if (a.key_after_submit || window.confirm(t('Kirim kunci jawaban ke murid yang sudah mengumpulkan? Murid yang mengumpulkan nanti juga langsung mendapat kuncinya. Murid yang belum mengumpulkan tidak bisa melihatnya.',
+              'Send the answer key to students who have submitted? Students who submit later get it right away too. Students who have not submitted cannot see it.')))
+              void act(() => db.rpc('kas_assignment_key_after', { target: a.id, enabled: !a.key_after_submit }))
+          }}>{a.key_after_submit ? t('Tahan kunci sampai ditutup', 'Hold key until closed') : t('Kirim kunci setelah mengumpulkan', 'Send key after submitting')}</button>}
         </div>,
       ] }))}/>
   </section>
@@ -931,6 +947,7 @@ function AsyncButton({ label, done, run, primary = false }: { label: string; don
 function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; user: string; onBack: () => void }) {
   const db = supabase!
   const t = useT()
+  const language = useContext(Language)
   const [items, setItems] = useState<Item[]>([])
   const [keys, setKeys] = useState<Key[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
@@ -1095,6 +1112,21 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
   const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   const scoreOf = (no: number) => scores.find(s => s.item_no === no)
   const keyOf = (no: number) => keys.find(k => k.item_no === no)?.answer
+  // Kunci jawaban terbuka: setelah ditutup, latihan mandiri, atau tugas yang kuncinya dikirim begitu murid mengumpulkan.
+  const keyOpen = done && (assignment.status === 'closed' || assignment.mode === 'practice' || (assignment.mode === 'task' && Boolean(assignment.key_after_submit)))
+  const downloadKey = async () => {
+    const reports = new Map<number, ReportKey>()
+    for (const item of items.filter(i => i.kind === 'report' && i.report))
+      reports.set(item.item_no, unwrap(await db.rpc('kas_report_key', { target: assignment.id, item: item.item_no })) as ReportKey)
+    const nameOf = (code: string) => { const a = accounts.find(x => x.code === code); return a ? (language === 'en' && a.name_en ? a.name_en : a.name) : '' }
+    const pair = (names: Record<string, [string, string]>, k: string) => names[k] ? t(...names[k]) : k
+    const sheets = answerKeySheets(items, new Map(keys.map(k => [k.item_no, k.answer])), reports, {
+      t, accountName: nameOf, section: k => pair(sectionNames, k), total: k => pair(totalNames, k),
+      report: k => pair(reportNames, k), totalsOf: k => reportTotals[k as ReportType] ?? [],
+    }, assignment.shuffle ? no => order.findIndex(i => i.item_no === no) + 1 : undefined)
+    await exportSheets(`${t('Kunci jawaban', 'Answer key')} - ${assignment.title.slice(0, 60)}`, sheets)
+    return true
+  }
   const grade = submission && submission.max_score && Number(submission.max_score) > 0
     ? (submission.teacher_grade !== null ? Number(submission.teacher_grade) : Math.round(Number(submission.auto_score) * 10000 / Number(submission.max_score)) / 100)
     : null
@@ -1125,6 +1157,10 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
       <div><span>{t('Poin otomatis', 'Auto points')}</span><strong>{Number(submission!.auto_score)} / {Number(submission!.max_score)}</strong></div>
       {submission!.final_earned !== null && <div><span>{t('Cek hasil akhir', 'Final check')}</span><strong>{Number(submission!.final_earned)} / {Number(assignment.final_points)}</strong></div>}
     </div>}
+    {keyOpen && keys.length + items.filter(i => i.kind === 'report').length > 0 && <div className="actions">
+      <Notice>{t('Kunci jawaban sudah dikirim untuk bahan belajar: lihat kunci di setiap soal, atau unduh semuanya (jurnal, kertas kerja/neraca lajur, dan laporan) sebagai file Excel.',
+        'The answer key is now available for study: see it under each question, or download everything (journals, worksheet and statements) as an Excel file.')}</Notice>
+      <AsyncButton label={t('Unduh kunci jawaban (Excel)', 'Download answer key (Excel)')} done={t('File kunci jawaban diunduh.', 'Answer key downloaded.')} run={downloadKey}/></div>}
     {done && showScores && submission!.teacher_note && <Notice>{t('Catatan guru', 'Teacher note')}: {submission!.teacher_note}</Notice>}
     {done && assignment.mode !== 'practice' && <Notice>{t('Jawaban jurnal Anda sudah diposting ke perusahaan latihan — lihat di Buku besar, Kertas kerja, dan laporan keuangan.',
       'Your journal answers were posted to your practice company — see the General ledger, Worksheet, and financial statements.')}</Notice>}
@@ -1179,7 +1215,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
           company={company} readOnly={!open} answer={answers[no]?.report ?? emptyReport()}
           setAnswer={report => setAnswers(a => ({ ...a, [no]: { report } }))}
           detail={s?.detail && 'possible' in s.detail ? s.detail as ReportDetail : null}
-          canSeeKey={done && (assignment.status === 'closed' || assignment.mode === 'practice')} sharedTrial={Boolean(sharedTrial)}
+          canSeeKey={keyOpen} sharedTrial={Boolean(sharedTrial)}
           extra={assignment.mode === 'practice' ? practiceLines : undefined} chain={chain}/>}
         {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
       </fieldset></Fragment>

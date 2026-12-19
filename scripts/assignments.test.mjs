@@ -92,6 +92,24 @@ test('student submission posts journals and is graded per line plus final check'
   await assert.rejects(db.query("select kas_answer_save($1,'{}')",[assignment]),/already_submitted/)
 })
 
+test('key after submit: only students who submitted see the key, before the teacher closes', async () => {
+  await acting('ani')
+  assert.equal(await scalar('select count(*)::int from assignment_keys where assignment_id=$1',[assignment]),0)
+  await assert.rejects(db.query('select kas_assignment_key_after($1,true)',[assignment]),/not_allowed/)
+  await acting('teacher')
+  await db.query('select kas_assignment_key_after($1,true)',[assignment])
+  await acting('ani')
+  assert.equal(await scalar('select count(*)::int from assignment_keys where assignment_id=$1',[assignment]),5)
+  await acting('budi')
+  assert.equal(await scalar('select count(*)::int from assignment_keys where assignment_id=$1',[assignment]),0)
+  await acting('other')
+  assert.equal(await scalar('select count(*)::int from assignment_keys'),0)
+  await acting('teacher')
+  await db.query('select kas_assignment_key_after($1,false)',[assignment])
+  await acting('ani')
+  assert.equal(await scalar('select count(*)::int from assignment_keys where assignment_id=$1',[assignment]),0)
+})
+
 test('teacher reviews results, overrides a grade, and closing reveals the key', async () => {
   await acting('teacher')
   const results = await rows('select display_name,status,final_grade::text from kas_assignment_results($1)',[assignment])
