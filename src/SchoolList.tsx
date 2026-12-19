@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Ban, Building2, ChevronDown, ChevronRight, RotateCcw, Search, Trash2, Users } from 'lucide-react'
+import { Ban, Building2, ChevronDown, ChevronRight, Crown, RotateCcw, Search, Trash2, Users } from 'lucide-react'
 import { supabase } from './data'
 import { staffChanged } from './Approvals'
 import { Notice, errorText, useT } from './ui'
@@ -74,6 +74,20 @@ export function OwnerSchoolList() {
         `${person.name} was removed from their role and blocked. The account is kept because it appears in journal or log history.`))
     changed()
   }
+  // Keputusan Tewe 19 Des 2026: guru bisa dijadikan admin sekolah, menggantikan admin lama yang kembali menjadi guru biasa.
+  async function promote(school: SchoolRow, teacher: Teacher) {
+    setError(''); setNotice('')
+    const before = school.held_by_owner ? '' : t(`\n\n${school.admin_name ?? 'Admin lama'} kembali menjadi guru biasa di sekolah ini. Kelas yang ia ajar tetap miliknya, tetapi ia tidak bisa lagi mengelola guru dan murid lain.`,
+      `\n\n${school.admin_name ?? 'The current admin'} goes back to being a regular teacher here. Their own classes stay theirs, but they can no longer manage other teachers and students.`)
+    if (!window.confirm(t(`Jadikan ${teacher.name} admin sekolah ${school.school_name}?`, `Make ${teacher.name} the school admin of ${school.school_name}?`) + before)) return
+    setBusy(teacher.user_id)
+    const r = await db.rpc('kas_admin_promote_teacher', { school: school.school_id, target: teacher.user_id })
+    setBusy('')
+    if (r.error) { setError(errorText(t, r.error.message)); return }
+    setNotice(t(`${teacher.name} sekarang admin sekolah ${school.school_name}.`, `${teacher.name} is now the school admin of ${school.school_name}.`)
+      + (r.data === 'replaced' ? ' ' + t(`${school.admin_name ?? 'Admin lama'} kini guru biasa.`, `${school.admin_name ?? 'The previous admin'} is now a regular teacher.`) : ''))
+    changed()
+  }
   const buttons = (person: Person) => <span className="badges school-actions">
     <button className="link-button" disabled={busy === person.id} onClick={() => void setBlocked(person, !person.blocked)}>
       {person.blocked ? <><RotateCcw size={14}/> {t('Aktifkan', 'Reactivate')}</> : <><Ban size={14}/> {t('Nonaktifkan', 'Deactivate')}</>}</button>
@@ -119,6 +133,8 @@ export function OwnerSchoolList() {
                 <span className="user-cell"><strong>{g.name}</strong><small>{g.email ?? '—'} · {g.classes} {t('kelas', g.classes === 1 ? 'class' : 'classes')}</small></span>
                 {status(g.blocked, g.status === 'pending')}
                 {buttons({ id: g.user_id, name: g.name, email: g.email, blocked: g.blocked, role: 'teacher' })}
+                {g.status === 'approved' && !g.blocked && <button className="link-button" disabled={busy === g.user_id} onClick={() => void promote(s, g)}>
+                  <Crown size={14}/> {t('Jadikan admin sekolah', 'Make school admin')}</button>}
               </li>)}</ul>}</td>
             <td className="num">{s.classes}</td>
             <td className="num">{s.students}</td>
