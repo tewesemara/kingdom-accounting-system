@@ -8,10 +8,10 @@ export const roleKey = 'kas-signup-role'
 // NIS murid yang mendaftar lewat Google: disimpan sampai akun aktif lalu dikirim ke profil.
 export const nisKey = 'kas-signup-nis'
 const nisPattern = /^[0-9A-Za-z./-]{1,30}$/
-import { GraduationCap, Presentation, School } from 'lucide-react'
+import { GraduationCap, MailCheck, Presentation, School } from 'lucide-react'
 import { Field, Notice, PasswordInput, useT } from './ui'
 
-type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset'
+type Mode = 'landing' | 'login' | 'register' | 'forgot' | 'reset' | 'check'
 export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered: () => void }) {
   const t = useT()
   const [mode, setMode] = useState<Mode>(() => pendingInviteCode() ? 'register' : 'landing')
@@ -21,7 +21,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
   const [busy, setBusy] = useState(false)
   const activeMode = recovery ? 'reset' : mode
   const title = {
-    landing: '',
+    landing: '', check: t('Cek email Anda', 'Check your email'),
     login: t('Masuk', 'Sign in'), register: t('Buat akun', 'Create account'),
     forgot: t('Lupa kata sandi', 'Forgot password'), reset: t('Atur kata sandi baru', 'Set a new password'),
   }[activeMode]
@@ -65,6 +65,23 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
     if (error) { setFailed(true); setNotice(error.message); setBusy(false) }
   }
   function navigate(next: Mode) { setNotice(''); setMode(next) }
+  // Alamat tujuan tautan konfirmasi: kembali ke KAS (dengan kode kelas bila murid datang dari undangan).
+  const confirmRedirect = () => pendingInviteCode() ? `${redirectTo}?kode=${pendingInviteCode()}` : redirectTo
+  // Kirim ulang email konfirmasi pendaftaran. Supabase membatasi pengiriman ulang (sekitar sekali per menit per alamat).
+  async function resendConfirmation() {
+    if (!supabase || !submittedEmail) return
+    setNotice(''); setFailed(false); setBusy(true)
+    const { error } = await supabase.auth.resend({ type: 'signup', email: submittedEmail, options: { emailRedirectTo: confirmRedirect() } })
+    setBusy(false)
+    if (error) {
+      setFailed(true)
+      setNotice(error.status === 429 || /security purposes|rate limit/i.test(error.message)
+        ? t('Email baru saja dikirim. Tunggu sekitar satu menit, lalu coba kirim ulang.', 'An email was just sent. Wait about a minute, then try again.')
+        : error.message)
+      return
+    }
+    setNotice(t(`Email konfirmasi dikirim ulang ke ${submittedEmail}.`, `Confirmation email sent again to ${submittedEmail}.`))
+  }
   function openEdition(action: 'register' | 'login') {
     setSubmittedEmail('')
     navigate(action)
@@ -88,12 +105,10 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
       }
       if (activeMode === 'register') {
         const { data, error } = await supabase.auth.signUp({ email, password,
-          options: { emailRedirectTo: pendingInviteCode() ? `${redirectTo}?kode=${pendingInviteCode()}` : redirectTo, data: { display_name: form.get('name'), edition: 'education', role, ...(role === 'student' ? { nis: nis.trim() } : {}) } } })
+          options: { emailRedirectTo: confirmRedirect(), data: { display_name: form.get('name'), edition: 'education', role, ...(role === 'student' ? { nis: nis.trim() } : {}) } } })
         if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') throw error
-        if (!data.session) setNotice(t(
-          'Jika ini akun baru, periksa email untuk konfirmasi. Jika sudah punya akun KAS, pilih Masuk dan gunakan email serta kata sandi yang sama.',
-          'If this is a new account, check your email to confirm it. If you already have a KAS account, select Sign in and use the same email and password.',
-        ))
+        // Akun baru menunggu konfirmasi email: ruang kerja baru terbuka setelah tautan di email diklik.
+        if (!data.session) setMode('check')
       } else if (activeMode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
         if (error) throw error
@@ -104,6 +119,11 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         onRecovered()
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
+        if (error?.code === 'email_not_confirmed') {
+          setMode('check')
+          setNotice(t('Email ini belum dikonfirmasi. Buka tautan di email dari KAS, atau kirim ulang emailnya.', 'This email is not confirmed yet. Open the link in the email from KAS, or send it again.'))
+          return
+        }
         if (error) throw error
       }
     } catch (error) { setFailed(true); setNotice(error instanceof Error ? error.message : String(error)) }
@@ -113,6 +133,27 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
         {activeMode === 'register' ? t('Daftar dengan Google', 'Sign up with Google') : t('Masuk dengan Google', 'Sign in with Google')}</button>
   if (activeMode === 'landing') return <Landing onLogin={() => openEdition('login')} onRegister={() => openEdition('register')}/>
+  if (activeMode === 'check') return <main className="auth-wrap"><section className="panel auth-card check-email">
+    <button className="link-button" onClick={() => navigate('landing')}>{t('Beranda', 'Home')}</button>
+    <p className="eyebrow">KAS Education</p>
+    <MailCheck size={44} className="check-email-icon" aria-hidden="true"/>
+    <h1>{title}</h1>
+    <p>{t('Kami mengirim tautan konfirmasi ke', 'We sent a confirmation link to')} <strong>{submittedEmail}</strong>.</p>
+    <ol className="check-email-steps">
+      <li>{t('Buka email dari KAS Education (cek juga folder Spam atau Promosi).', 'Open the email from KAS Education (also check Spam or Promotions).')}</li>
+      <li>{t('Klik tombol Konfirmasi email di dalamnya.', 'Click the Confirm email button in it.')}</li>
+      <li>{t('Anda otomatis masuk ke KAS. Akun guru dan admin sekolah lalu menunggu persetujuan.', 'You are signed in to KAS automatically. Teacher and school admin accounts then wait for approval.')}</li>
+    </ol>
+    <p className="muted">{t('Sebelum email dikonfirmasi, akun ini belum bisa masuk ke dasbor. Kalau email ini sudah pernah terdaftar, pilih Masuk.',
+      'Until the email is confirmed, this account cannot open the dashboard. If this email was already registered, choose Sign in.')}</p>
+    <button type="button" className="primary" disabled={busy || !supabase} onClick={() => void resendConfirmation()}>
+      {busy ? t('Mengirim…', 'Sending…') : t('Kirim ulang email', 'Send the email again')}</button>
+    {notice && <Notice error={failed}>{notice}</Notice>}
+    <div className="actions">
+      <button className="link-button" onClick={() => navigate('login')}>{t('Sudah konfirmasi? Masuk', 'Confirmed? Sign in')}</button>
+      <button className="link-button" onClick={() => navigate('register')}>{t('Salah email? Daftar ulang', 'Wrong email? Sign up again')}</button>
+    </div>
+  </section></main>
   return <main className="auth-wrap"><section className="panel auth-card">
     {!recovery && <button className="link-button" onClick={() => navigate('landing')}>{t('Beranda', 'Home')}</button>}
     {!recovery && activeMode !== 'login' && <p className="eyebrow">KAS Education</p>}

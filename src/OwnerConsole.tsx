@@ -1,4 +1,5 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
+import { OwnerRemovedStaff } from './RemovedStaff'
 import { OwnerAiBrain } from './OwnerAiBrain'
 import { OwnerSchoolList } from './SchoolList'
 import { OwnerSubscriptions } from './Subscription'
@@ -41,6 +42,9 @@ const adminActions: Record<string, [string, string]> = {
   user_updated: ['Admin mengubah data pengguna', 'Admin edited a user'], user_blocked: ['Admin menonaktifkan login pengguna', 'Admin blocked a user'],
   user_unblocked: ['Admin mengaktifkan kembali pengguna', 'Admin unblocked a user'], user_deleted: ['Admin menghapus akun', 'Admin deleted an account'],
   email_confirmed: ['Admin mengaktifkan email pengguna', 'Admin confirmed a user\'s email'],
+  staff_restored: ['Owner mengaktifkan kembali akun yang dihapus', 'Owner restored a removed account'],
+  email_released: ['Owner melepaskan email akun yang dihapus', 'Owner released a removed account\'s email'],
+  staff_purged: ['Owner menghapus total akun', 'Owner deleted an account completely'],
   ai_changed: ['Admin mengganti otak AI', 'Admin switched the AI'],
 }
 
@@ -260,6 +264,7 @@ export function OwnerConsole({ me }: { me: string }) {
     {section === 'langganan' && <OwnerSubscriptions/>}
     {section === 'persetujuan' && <><OwnerApprovals/><OwnerSchoolAdmins/></>}
     {section === 'pengguna' && <>
+    {level === 'super_admin' && <OwnerRemovedStaff/>}
     <section className="panel stack">
       <div className="actions spread"><h2>{t('Daftar pengguna', 'User list')} <span className="muted">({filtered.length}/{people.length})</span></h2>
         <button className="secondary" onClick={() => void exportExcel()} disabled={exporting || !filtered.length}><FileSpreadsheet size={16}/>{exporting ? t('Menyiapkan…', 'Preparing…') : t('Ekspor Excel', 'Export to Excel')}</button></div>
