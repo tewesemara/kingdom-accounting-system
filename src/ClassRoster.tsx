@@ -80,9 +80,37 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
   }, [seats])
   const unseated = (data?.students ?? []).filter(s => !seatOf.has(s.user_id))
 
+  // Denah tersimpan otomatis (permintaan Tewe 19 Des 2026): perubahan guru dikirim ~0,8 detik setelah berhenti mengubah,
+  // dan perubahan yang tertunda tetap dikirim saat pindah kelas atau meninggalkan halaman.
+  const pending = useRef<{ classroom: string; rows: number; cols: number; desk: number; seats: Seats; version: number } | null>(null)
+  const version = useRef(0)
+  const flush = useCallback(async () => {
+    const job = pending.current
+    if (!job) return
+    pending.current = null
+    setSaving(true); setError('')
+    const list = Object.entries(job.seats).map(([k, user_id]) => { const [seat_row, seat_col] = k.split(':').map(Number); return { user_id, seat_row, seat_col } })
+    const r = await db.rpc('kas_seats_save', { classroom: job.classroom, rows_count: job.rows, cols_count: job.cols, desk: job.desk, seats: list })
+    setSaving(false)
+    if (r.error) { setError(errorText(tRef.current, r.error.message)); return }
+    if (job.version === version.current) { setDirty(false); setMessage(tRef.current('Denah tersimpan otomatis.', 'Seating plan saved automatically.')) }
+  }, [db])
+  useEffect(() => {
+    if (!dirty || !data?.can_edit) return
+    pending.current = { classroom: classId, rows, cols, desk, seats, version: version.current }
+    const timer = window.setTimeout(() => { void flush() }, 800)
+    return () => window.clearTimeout(timer)
+  }, [dirty, data, classId, rows, cols, desk, seats, flush])
+  useEffect(() => () => { void flush() }, [classId, flush])
+  useEffect(() => {
+    const leave = () => { void flush() }
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [flush])
+
   if (!classes.length) return <section className="panel"><p>{t('Belum ada kelas. Buat kelas di menu Sekolah dan kelas, atau gabung kelas dengan kode dari guru.', 'No classes yet. Create one under Schools and classes, or join with a code from your teacher.')}</p></section>
 
-  const change = (next: Seats) => { setSeats(next); setDirty(true); setMessage('') }
+  const change = (next: Seats) => { version.current++; setSeats(next); setDirty(true); setMessage('') }
   function resize(r: number, c: number) {
     setRows(r); setCols(c)
     change(Object.fromEntries(Object.entries(seats).filter(([k]) => { const [a, b] = k.split(':').map(Number); return a <= r && b <= c })))
@@ -118,15 +146,6 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
     const order = students.map(s => s.user_id)
     if (mode === 'random') for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
     change(fillSeats(order, rows, cols))
-  }
-  async function save() {
-    setSaving(true); setError(''); setMessage('')
-    const list = Object.entries(seats).map(([k, user_id]) => { const [seat_row, seat_col] = k.split(':').map(Number); return { user_id, seat_row, seat_col } })
-    const r = await db.rpc('kas_seats_save', { classroom: classId, rows_count: rows, cols_count: cols, desk, seats: list })
-    setSaving(false)
-    if (r.error) { setError(errorText(t, r.error.message)); return }
-    setDirty(false); setMessage(t('Denah tersimpan.', 'Seating plan saved.'))
-    void load()
   }
   const room = classes.find(c => c.id === classId)
   function exportExcel() {
@@ -213,7 +232,7 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
         <div className="roster-toolbar">
           <Field label={t('Baris', 'Rows')}><input type="number" min={1} max={12} value={rows} onChange={e => resize(Math.min(12, Math.max(1, Number(e.target.value) || 1)), cols)}/></Field>
           <Field label={t('Kursi per baris', 'Seats per row')}><input type="number" min={1} max={12} value={cols} onChange={e => resize(rows, Math.min(12, Math.max(1, Number(e.target.value) || 1)))}/></Field>
-          <Field label={t('Satu meja', 'Desk')}><select value={desk} onChange={e => { setDesk(Number(e.target.value)); setDirty(true) }}>
+          <Field label={t('Satu meja', 'Desk')}><select value={desk} onChange={e => { version.current++; setDesk(Number(e.target.value)); setDirty(true) }}>
             <option value={1}>{t('1 murid', '1 student')}</option><option value={2}>{t('2 murid (berpasangan)', '2 students (pairs)')}</option><option value={3}>{t('3 murid', '3 students')}</option></select></Field>
         </div>
         <div className="roster-toolbar">
@@ -221,13 +240,12 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
           <button className="secondary" onClick={() => autoFill('random')}><Shuffle size={15}/>{t('Acak tempat duduk', 'Shuffle')}</button>
           <button className="secondary" onClick={() => change({})}><Eraser size={15}/>{t('Kosongkan', 'Clear')}</button>
           <button className="secondary" onClick={() => window.print()}><Printer size={15}/>{t('Cetak denah', 'Print')}</button>
-          <button className="primary" disabled={!dirty || saving} onClick={() => void save()}><Save size={15}/>{saving ? t('Menyimpan…', 'Saving…') : t('Simpan denah', 'Save plan')}</button>
+          <span className="muted" role="status"><Save size={15}/> {saving || dirty ? t('Menyimpan…', 'Saving…') : t('Tersimpan otomatis', 'Saved automatically')}</span>
         </div>
         <p className="muted">{t('Seret nama ke meja, atau klik nama lalu klik meja tujuan. Meja yang sudah terisi akan bertukar tempat.',
           'Drag a name onto a desk, or click a name then the target desk. Occupied desks swap places.')}</p>
         {capacity < students.length && <Notice>{t(`Kursi (${capacity}) lebih sedikit dari murid (${students.length}). Tambah baris atau kursi.`, `Fewer seats (${capacity}) than students (${students.length}). Add rows or seats.`)}</Notice>}
-        {dirty && <Notice>{t('Ada perubahan yang belum disimpan.', 'You have unsaved changes.')}</Notice>}
-        {message && <Notice>{message}</Notice>}
+        {message && !dirty && <p className="muted">{message}</p>}
       </> : <p className="muted">{seatOf.size ? t('Denah tempat duduk kelas Anda. Meja Anda ditandai.', 'Your class seating plan. Your seat is highlighted.')
         : t('Guru belum mengatur denah meja. Daftar teman sekelas ada di samping.', 'Your teacher has not arranged the seats yet. Your classmates are listed alongside.')}</p>}
       <div className="seat-layout">
