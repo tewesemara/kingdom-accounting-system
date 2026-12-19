@@ -54,7 +54,7 @@ test('guru melihat daftar murid lengkap dengan denah bawaan', async () => {
   assert.equal(r.students[1].seat_row, null)
 })
 
-test('guru menyimpan denah; murid hanya melihat nama dan meja', async () => {
+test('guru menyimpan denah; murid hanya melihat mejanya sendiri', async () => {
   await acting(guru)
   await db.query('select kas_seats_save($1,4,6,2,$2::jsonb)', [classroom, JSON.stringify([
     { user_id: rina, seat_row: 1, seat_col: 1 }, { user_id: budi, seat_row: 1, seat_col: 2 }])])
@@ -64,6 +64,9 @@ test('guru menyimpan denah; murid hanya melihat nama dan meja', async () => {
   assert.equal(r.seat_rows, 4)
   const me = r.students.find(s => s.me)
   assert.deepEqual([me.name, me.seat_row, me.seat_col, me.email, me.nis, me.average], ['Rina', 1, 1, null, null, null])
+  assert.deepEqual(r.students.map(s => s.name), ['Rina'], 'murid tidak melihat nama teman sekelas')
+  assert.deepEqual(r.taken, [[1, 2]], 'meja teman hanya posisinya')
+  assert.ok(!JSON.stringify(r).includes('Budi'))
   await assert.rejects(db.query('select kas_seats_save($1,4,6,2,$2::jsonb)', [classroom, '[]']), /not_allowed/)
   const direct = await rows('select * from class_seats').catch(() => [])
   assert.equal(direct.length, 0, 'tabel tidak bisa dibaca langsung')

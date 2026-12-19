@@ -393,8 +393,12 @@ export function Workspace({ user }: { user: string }) {
     void load()
     return () => { live = false }
   }, [db, user, version])
+  // Murid tidak melihat teman sekelas (keputusan Tewe 19 Des 2026): bagi murid menu Daftar murid hanya berisi mejanya sendiri.
+  const seatOnly = profile?.account_role !== 'teacher' && profile?.account_role !== 'school_admin'
+    && taughtClasses === 0 && schools.length === 0 && teachingSchools.length === 0
+  const linkLabel = (key: string, id: string, en: string): [string, string] => key === 'roster' && seatOnly ? ['Meja saya', 'My seat'] : [id, en]
   const title = links.find(link => link[0] === section)
-  const heading = section === 'mybooks' ? t('Buku saya', 'My books') : section === 'practice' ? (practiceView ? subjectLabel(practiceView.subject, t) : t('Ruang praktik', 'Practice rooms')) : title ? t(title[1], title[2]) : ''
+  const heading = section === 'mybooks' ? t('Buku saya', 'My books') : section === 'practice' ? (practiceView ? subjectLabel(practiceView.subject, t) : t('Ruang praktik', 'Practice rooms')) : title ? t(...linkLabel(title[0], title[1], title[2])) : ''
   const browserTitle = profile ? `${heading} · KAS Education` : 'KAS Education'
   useEffect(() => {
     document.title = browserTitle
@@ -454,7 +458,7 @@ export function Workspace({ user }: { user: string }) {
             <button className="nav-core" aria-expanded={expanded} data-active={active || undefined}
               onClick={() => setOpenGroup(expanded ? '' : group)}><GroupIcon size={18}/>{t(labelId, labelEn)}<ChevronDown className="nav-chevron" size={16}/></button>
             {expanded && <div className="nav-sub">{items.map(([key,id,en]) => <button key={key} aria-current={section === key ? 'page' : undefined}
-              onClick={() => { setSection(key); if (window.matchMedia('(max-width: 760px)').matches) setOpenGroup('') }}>{t(id,en)}</button>)}</div>}
+              onClick={() => { setSection(key); if (window.matchMedia('(max-width: 760px)').matches) setOpenGroup('') }}>{t(...linkLabel(key, id, en))}</button>)}</div>}
           </div>
         })}
       </nav>

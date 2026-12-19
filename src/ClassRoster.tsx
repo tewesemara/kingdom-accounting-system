@@ -6,13 +6,14 @@ import { Field, Notice, errorText, useT } from './ui'
 import { BookLinks } from './StudentBooks'
 import type { TreeBook } from './PracticeMenu'
 
-// Halaman Daftar murid: pemantauan per kelas + denah meja (guru mengatur, murid hanya melihat).
+// Halaman Daftar murid: pemantauan per kelas + denah meja (guru mengatur).
+// Murid hanya melihat mejanya sendiri; meja teman tampil terisi tanpa nama (kas_054).
 type Student = {
   user_id: string; name: string; me: boolean; seat_row: number | null; seat_col: number | null
   nis: string | null; email: string | null; last_sign_in: string | null
   submitted: number | null; average: number | null; journals: number | null
 }
-type Roster = { can_edit: boolean; assignments: number | null; seat_rows: number; seat_cols: number; desk_size: number; saved: boolean; students: Student[] }
+type Roster = { can_edit: boolean; assignments: number | null; seat_rows: number; seat_cols: number; desk_size: number; saved: boolean; taken?: [number, number][]; students: Student[] }
 type Seats = Record<string, string> // "baris:kolom" -> user_id
 
 const key = (r: number, c: number) => `${r}:${c}`
@@ -72,6 +73,7 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
   }, [db, classId])
   useEffect(() => { void load() }, [load])
 
+  const taken = useMemo(() => new Set((data?.taken ?? []).map(([r, c]) => key(r, c))), [data])
   const byId = useMemo(() => new Map((data?.students ?? []).map(s => [s.user_id, s])), [data])
   const seatOf = useMemo(() => {
     const m = new Map<string, [number, number]>()
@@ -149,15 +151,16 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
         const r = ri + 1, c = ci + 1
         const id = seats[key(r, c)]
         const s = id ? byId.get(id) : undefined
+        const other = !s && taken.has(key(r, c))
         const cells = []
         if (ci > 0 && ci % desk === 0) cells.push(<span key={`a${r}-${c}`} aria-hidden="true"/>)
-        cells.push(<button key={key(r, c)} type="button" className="seat" data-filled={s ? true : undefined} data-me={s?.me || undefined}
+        cells.push(<button key={key(r, c)} type="button" className="seat" data-filled={s || other ? true : undefined} data-me={s?.me || undefined}
           data-picked={id && picked === id ? true : undefined} data-desk-start={(ci % desk === 0) || undefined} data-desk-end={(ci % desk === desk - 1 || c === cols) || undefined}
           disabled={!data?.can_edit && !s} draggable={!!(data?.can_edit && s)}
           onDragStart={s ? e => dragStart(e, s.user_id) : undefined}
           onDragOver={data?.can_edit ? e => e.preventDefault() : undefined} onDrop={data?.can_edit ? e => drop(e, r, c) : undefined}
           onClick={() => clickSeat(r, c)} title={s ? `${s.name} · ${seatLabel(r, c)}` : seatLabel(r, c)}>
-          <small>{seatLabel(r, c)}</small>{s ? <strong>{s.name}</strong> : <em>{t('kosong', 'empty')}</em>}
+          <small>{seatLabel(r, c)}</small>{s ? <strong>{s.name}</strong> : other ? <em>{t('terisi', 'taken')}</em> : <em>{t('kosong', 'empty')}</em>}
         </button>)
         return cells
       }))}
@@ -228,7 +231,9 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
         {capacity < students.length && <Notice>{t(`Kursi (${capacity}) lebih sedikit dari murid (${students.length}). Tambah baris atau kursi.`, `Fewer seats (${capacity}) than students (${students.length}). Add rows or seats.`)}</Notice>}
         {dirty && <Notice>{t('Ada perubahan yang belum disimpan.', 'You have unsaved changes.')}</Notice>}
         {message && <Notice>{message}</Notice>}
-      </> : <p className="muted">{t('Denah tempat duduk kelas Anda. Meja Anda ditandai.', 'Your class seating plan. Your seat is highlighted.')}</p>}
+      </> : <p className="muted">{(() => { const me = students.find(s => s.me); const p = me && seatOf.get(me.user_id)
+        return p ? t(`Meja Anda: ${seatLabel(p[0], p[1])}. Meja teman hanya tampil sebagai "terisi".`, `Your seat: ${seatLabel(p[0], p[1])}. Classmates' desks show only as "taken".`)
+          : t('Guru belum menentukan meja Anda.', 'Your teacher has not assigned your seat yet.') })()}</p>}
       <div className="seat-layout">
         {grid}
         {data.can_edit && <aside className="seat-waiting" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); unseat(e.dataTransfer.getData('text/plain')) }}
