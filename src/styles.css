@@ -1303,3 +1303,6 @@ td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywh
 .setup-steps .panel::before,.setup-steps .panel::after,.panel .panel.school-setup::before,.panel .panel.school-setup::after{display:none}
 .setup-steps .panel>h2{display:none}
 .school-setup>h2{display:flex;align-items:center;gap:.45rem}
+.delete-blockers{border:1px solid #f0c4c0;background:#fff7f6}
+.delete-blockers h3{margin:0;color:#8f241e}
+.delete-blockers ul,.delete-blockers ol{margin:.35rem 0 0;padding-left:1.3rem;display:grid;gap:.3rem}

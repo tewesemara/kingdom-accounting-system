@@ -1,5 +1,6 @@
 import { OwnerApprovals, OwnerSchoolAdmins } from './Approvals'
 import { OwnerRemovedStaff } from './RemovedStaff'
+import { DeleteBlockersNotice, hasBlockers, type Blockers } from './DeleteBlockers'
 import { OwnerAiBrain } from './OwnerAiBrain'
 import { OwnerSchoolList } from './SchoolList'
 import { OwnerSubscriptions } from './Subscription'
@@ -104,6 +105,7 @@ export function OwnerConsole({ me }: { me: string }) {
   const [error, setError] = useState('')
   const [sent, setSent] = useState<{ text: string; error?: boolean } | null>(null)
   const [sending, setSending] = useState('')
+  const [blockedDelete, setBlockedDelete] = useState<{ person: PlatformUser; info: Blockers } | null>(null)
   const [loading, setLoading] = useState(true)
   const [updated, setUpdated] = useState<Date | null>(null)
   const [rawSection, setSection] = useConsoleSection('ringkasan')
@@ -194,6 +196,22 @@ export function OwnerConsole({ me }: { me: string }) {
       setError(messages[error.message] ?? error.message)
     } else refresh()
   }
+  // Hapus akun: periksa dulu apa yang menahannya, supaya Owner langsung tahu alasannya dan langkah berikutnya.
+  async function deleteUser(person: PlatformUser) {
+    setError(''); setBlockedDelete(null)
+    const check = await db.rpc('kas_admin_delete_blockers', { target: person.user_id })
+    if (!check.error && check.data && hasBlockers(check.data as Blockers)) {
+      setBlockedDelete({ person, info: check.data as Blockers })
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    if (!window.confirm(t(`Hapus akun ${person.display_name} (${person.email}) secara permanen?`, `Permanently delete ${person.display_name} (${person.email})?`))) return
+    const { error } = await db.rpc('kas_admin_delete_user', { target: person.user_id })
+    if (!error) { refresh(); return }
+    const again = await db.rpc('kas_admin_delete_blockers', { target: person.user_id })
+    if (!again.error && again.data && hasBlockers(again.data as Blockers)) setBlockedDelete({ person, info: again.data as Blockers })
+    else setError(error.message === 'not_allowed' ? t('Anda tidak berwenang mengelola akun ini.', 'You are not allowed to manage this account.') : error.message)
+  }
 
   // Kirim ulang email konfirmasi pendaftaran ke akun yang belum mengonfirmasi email.
   async function resendConfirmation(person: { user_id: string; display_name: string; email: string | null }) {
@@ -264,6 +282,13 @@ export function OwnerConsole({ me }: { me: string }) {
     {section === 'langganan' && <OwnerSubscriptions/>}
     {section === 'persetujuan' && <><OwnerApprovals/><OwnerSchoolAdmins/></>}
     {section === 'pengguna' && <>
+    {blockedDelete && <DeleteBlockersNotice name={blockedDelete.person.display_name} email={blockedDelete.person.email}
+      info={blockedDelete.info} blocked={blockedDelete.person.blocked}
+      onSchools={() => { setBlockedDelete(null); setSection('sekolah') }}
+      onBlock={() => { const p = blockedDelete.person; setBlockedDelete(null)
+        void act(() => db.rpc('kas_admin_block_user', { target: p.user_id, blocked: true }),
+          t(`Nonaktifkan login ${p.display_name}? Data akuntansinya tetap tersimpan.`, `Block ${p.display_name} from signing in? Their accounting data is kept.`)) }}
+      onClose={() => setBlockedDelete(null)}/>}
     {level === 'super_admin' && <OwnerRemovedStaff/>}
     <section className="panel stack">
       <div className="actions spread"><h2>{t('Daftar pengguna', 'User list')} <span className="muted">({filtered.length}/{people.length})</span></h2>
@@ -327,8 +352,7 @@ export function OwnerConsole({ me }: { me: string }) {
                 person.blocked ? undefined : t(`Nonaktifkan login ${person.display_name}? Data akuntansinya tetap tersimpan.`, `Block ${person.display_name} from signing in? Their accounting data is kept.`))}>
               {person.blocked ? <RotateCcw size={15}/> : <Ban size={15}/>}</button>
             <button className="icon-button danger" title={t('Hapus akun', 'Delete account')} aria-label={t('Hapus ', 'Delete ') + person.display_name}
-              onClick={() => void act(() => db.rpc('kas_admin_delete_user', { target: person.user_id }),
-                t(`Hapus akun ${person.display_name} (${person.email}) secara permanen?`, `Permanently delete ${person.display_name} (${person.email})?`))}><Trash2 size={15}/></button>
+              onClick={() => void deleteUser(person)}><Trash2 size={15}/></button>
           </>}
         </span></td>
         </tr>)}</tbody></table></div>}
