@@ -7,7 +7,7 @@ import { leaveOwner } from './OwnerGate'
 import { supabase } from './data'
 import { BookLinks, usePracticeBooks } from './StudentBooks'
 import { DataTable, Field, Notice, useT } from './ui'
-import { MySubscription, SchoolSubscription } from './Subscription'
+import { MySubscription, SchoolSubscription, useBillingVisible } from './Subscription'
 
 // Konsol per peran (keputusan Tewe, 16 Des 2026): admin sekolah mendapat Konsol Admin Sekolah untuk sekolahnya sendiri,
 // guru mendapat Konsol Guru untuk kelas yang ia ajar. Owner/admin KAS tetap memakai Konsol Owner; murid tidak punya konsol.
@@ -74,6 +74,7 @@ function SchoolAdminConsole({ user }: { user: string }) {
     return () => { live = false }
   }, [db, user, version])
   const own = schools ?? []
+  const billing = useBillingVisible()
   const items: ConsoleItem[] = [
     ...(own.length ? [
       { key: 'persetujuan', label: t('Persetujuan guru', 'Teacher approvals'), icon: UserCheck },
@@ -82,8 +83,8 @@ function SchoolAdminConsole({ user }: { user: string }) {
     ] : [{ key: 'persetujuan', label: t('Sekolah Anda', 'Your school'), icon: SchoolIcon }]),
     ...(taught.length ? [{ key: 'kelas-saya', label: t('Kelas yang saya ajar', 'Classes I teach'), icon: BookOpen,
       sub: taught.length > 1 ? taught.map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) : undefined }] : []),
-    ...(own.length ? [{ key: 'langganan-sekolah', label: t('Langganan sekolah', 'School subscription'), icon: CreditCard }] : []),
-    { key: 'langganan', label: t('Langganan saya', 'My subscription'), icon: CreditCard },
+    ...(billing && own.length ? [{ key: 'langganan-sekolah', label: t('Langganan sekolah', 'School subscription'), icon: CreditCard }] : []),
+    ...(billing ? [{ key: 'langganan', label: t('Langganan saya', 'My subscription'), icon: CreditCard }] : []),
   ]
   const section = shownSection(items, rawSection)
   const picked = section.startsWith('orang:') ? own.filter(s => 'orang:' + s.id === section) : own
@@ -122,10 +123,11 @@ function TeacherConsole() {
     void db.rpc('kas_teacher_classes').then(r => { if (!live) return; if (r.error) { setError(r.error.message); setClasses([]) } else setClasses((r.data ?? []) as TeacherClass[]) })
     return () => { live = false }
   }, [db])
+  const billing = useBillingVisible()
   const total = useMemo(() => new Set((classes ?? []).flatMap(c => c.students.map(s => s.user_id))).size, [classes])
   const items: ConsoleItem[] = [{ key: 'ringkasan', label: t('Semua kelas', 'All classes'), icon: LayoutDashboard,
     sub: (classes ?? []).map(c => ({ key: 'kelas:' + c.class_id, label: c.name, count: c.students.length })) },
-    { key: 'langganan', label: t('Langganan saya', 'My subscription'), icon: CreditCard }]
+    ...(billing ? [{ key: 'langganan', label: t('Langganan saya', 'My subscription'), icon: CreditCard }] : [])]
   const section = shownSection(items, rawSection)
   const one = (classes ?? []).filter(c => 'kelas:' + c.class_id === section)
   return <ConsoleLayout icon={BookOpen} name={consoleName(t, 'teacher')} eyebrow="KAS EDUCATION" items={items} section={section} onSection={setSection}>

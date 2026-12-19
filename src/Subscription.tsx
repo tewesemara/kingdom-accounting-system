@@ -39,6 +39,50 @@ function useMessage() {
   } as Record<string, string>)[message] ?? errorText(t, message)
 }
 
+// Menu langganan untuk guru dan admin sekolah tampil hanya setelah owner menyalakannya (Admin KAS selalu melihatnya).
+export function useBillingVisible() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    let live = true
+    void supabase?.rpc('kas_billing_visible').then(r => { if (live && !r.error) setVisible(r.data === true) })
+    return () => { live = false }
+  }, [])
+  return visible
+}
+
+function BillingSwitch() {
+  const t = useT()
+  const say = useMessage()
+  const [state, setState] = useState<{ visible: boolean; updated_by_name: string | null } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    try { setState(unwrap(await supabase!.rpc('kas_admin_billing_settings')) as { visible: boolean; updated_by_name: string | null }) }
+    catch (e) { setError(say(e instanceof Error ? e.message : String(e))) }
+  }, [say])
+  useEffect(() => { void load() }, [load])
+  async function flip() {
+    if (!state) return
+    const next = !state.visible
+    if (!window.confirm(next ? t('Tampilkan menu Langganan ke semua guru dan admin sekolah? Akses mereka tetap tidak dibatasi.', 'Show the Subscription menu to all teachers and school admins? Their access stays unrestricted.')
+      : t('Sembunyikan lagi menu Langganan dari guru dan admin sekolah?', 'Hide the Subscription menu from teachers and school admins again?'))) return
+    setBusy(true); setError('')
+    try { unwrap(await supabase!.rpc('kas_admin_set_billing_visible', { new_visible: next })); await load() }
+    catch (e) { setError(say(e instanceof Error ? e.message : String(e))) } finally { setBusy(false) }
+  }
+  if (!state) return error ? <Notice error>{error}</Notice> : null
+  return <section className="panel stack">
+    <div className="actions spread">
+      <div><h2>{t('Menu langganan untuk guru dan sekolah', 'Subscription menu for teachers and schools')}</h2>
+        <p className="muted">{state.visible ? t('Tampil: guru melihat Langganan saya, admin sekolah melihat Langganan sekolah.', 'Shown: teachers see My subscription, school admins see School subscription.')
+          : t('Tersembunyi: hanya Admin KAS yang melihat menu langganan. Guru dan sekolah tetap memakai KAS tanpa batas.', 'Hidden: only KAS admins see the subscription menus. Teachers and schools keep using KAS without limits.')}</p></div>
+      <button className={state.visible ? 'secondary' : 'primary'} disabled={busy} onClick={() => void flip()}>
+        {state.visible ? t('Sembunyikan menu', 'Hide menu') : t('Tampilkan menu', 'Show menu')}</button>
+    </div>
+    {error && <Notice error>{error}</Notice>}
+  </section>
+}
+
 export function usePlans() {
   const [plans, setPlans] = useState<Plan[]>([])
   useEffect(() => {
@@ -297,6 +341,7 @@ export function OwnerSubscriptions() {
   const targets = (k: string) => k === 'school' ? data.schools : data.teachers
   return <div className="stack">
     {error && <Notice error>{error}</Notice>}
+    <BillingSwitch/>
     <Notice>{t(`Tahap 1: belum ada pembayaran otomatis. Akun tanpa langganan memakai uji coba awal sampai ${date(data.early_trial_end)}. Catat pembayaran transfer dengan Tandai lunas.`,
       `Stage 1: no automatic payments yet. Accounts without a subscription use the early trial until ${date(data.early_trial_end)}. Record transfers with Mark paid.`)}</Notice>
     <section className="kpis" aria-label={t('Ringkasan langganan', 'Subscription summary')}>

@@ -1,4 +1,5 @@
 -- KAS 050: langganan tahap 1 (keputusan Tewe, 19 Des 2026): paket, langganan guru dan sekolah, faktur, dan kode webinar.
+-- Menu langganan tersembunyi dari guru dan sekolah sampai owner menampilkannya (permintaan Tewe, 19 Des 2026).
 -- Belum memungut uang: pembayaran dicatat owner (Tandai lunas). Semua akun memakai uji coba awal sampai 30 Juni 2027,
 -- dan batas paket baru ditampilkan, belum mengunci fitur. Hanya menambah tabel dan fungsi; data lama tidak diubah.
 
@@ -68,6 +69,36 @@ create table kas_private.promo_redemptions (
   redeemed_at timestamptz not null default now(),
   primary key (code, teacher_id)
 );
+
+-- Saklar tampil: menu langganan untuk guru dan admin sekolah. Bawaan tersembunyi; Admin KAS selalu melihatnya.
+create table kas_private.billing_settings (
+  id boolean primary key default true check (id),
+  visible boolean not null default false,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles on delete set null
+);
+insert into kas_private.billing_settings(id) values (true);
+
+create function public.kas_billing_visible() returns boolean
+language sql stable security definer set search_path='' as $$
+ select kas_private.is_admin() or coalesce((select visible from kas_private.billing_settings where id), false)
+$$;
+
+create function public.kas_admin_billing_settings() returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+ if not kas_private.is_admin() then raise exception 'not_allowed'; end if;
+ return (select jsonb_build_object('visible', b.visible, 'updated_at', b.updated_at, 'updated_by_name', p.display_name)
+   from kas_private.billing_settings b left join public.profiles p on p.id = b.updated_by where b.id);
+end $$;
+
+create function public.kas_admin_set_billing_visible(new_visible boolean) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ if not kas_private.is_admin() then raise exception 'not_allowed'; end if;
+ update kas_private.billing_settings set visible = coalesce(new_visible, false), updated_at = now(), updated_by = auth.uid() where id;
+ perform kas_private.admin_log(case when new_visible then 'billing_shown' else 'billing_hidden' end, null, null);
+end $$;
 
 -- Uji coba awal: semua guru dan sekolah memakai fitur penuh sampai tanggal ini.
 create function kas_private.early_trial_end() returns date language sql immutable as $$ select date '2027-06-30' $$;
@@ -292,6 +323,7 @@ begin
  foreach f in array array[
    'kas_private.teacher_plan(uuid)','kas_private.school_plan(uuid)','kas_private.invoice_json(kas_private.invoices)',
    'public.kas_my_subscription()','public.kas_school_subscription(uuid)','public.kas_redeem_code(text)',
+   'public.kas_billing_visible()','public.kas_admin_billing_settings()','public.kas_admin_set_billing_visible(boolean)',
    'public.kas_admin_subscriptions()','public.kas_admin_set_subscription(text,uuid,text,text,date,integer,text)',
    'public.kas_admin_create_invoice(text,uuid,text,bigint,date)','public.kas_admin_set_invoice(uuid,text,text)',
    'public.kas_admin_create_code(text,integer,integer,date)','public.kas_admin_set_code_active(text,boolean)']::regprocedure[]
@@ -300,6 +332,7 @@ begin
  end loop;
  foreach f in array array[
    'public.kas_my_subscription()','public.kas_school_subscription(uuid)','public.kas_redeem_code(text)',
+   'public.kas_billing_visible()','public.kas_admin_billing_settings()','public.kas_admin_set_billing_visible(boolean)',
    'public.kas_admin_subscriptions()','public.kas_admin_set_subscription(text,uuid,text,text,date,integer,text)',
    'public.kas_admin_create_invoice(text,uuid,text,bigint,date)','public.kas_admin_set_invoice(uuid,text,text)',
    'public.kas_admin_create_code(text,integer,integer,date)','public.kas_admin_set_code_active(text,boolean)']::regprocedure[]
