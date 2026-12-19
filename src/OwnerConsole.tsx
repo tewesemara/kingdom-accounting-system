@@ -282,43 +282,51 @@ export function OwnerConsole({ me }: { me: string }) {
           <option value="inactive">{t('Tidak aktif 14 hari', 'Inactive 14 days')}</option><option value="admin">Admin KAS</option></select></Field>
       </div>
       {sent && <Notice error={sent.error}>{sent.text}</Notice>}
-      <DataTable headers={[t('Pengguna', 'User'),'Status',t('Terdaftar', 'Registered'),t('Login terakhir', 'Last sign-in'),
-        t('Aktivitas terakhir', 'Last activity'),t('Perusahaan', 'Companies'),t('Jurnal', 'Journals'),t('Peran', 'Roles'),'']}
-        rows={filtered.map(person => ({ key: person.user_id, cells: [
-          <span className="user-cell"><strong>{person.display_name}</strong><small>{person.email ?? '—'}</small></span>,
-          <span className="badges">{person.confirmed
-            ? <span className="badge good">{t('Terkonfirmasi', 'Confirmed')}</span>
-            : <span className="badge warn">{t('Belum konfirmasi', 'Unconfirmed')}</span>}
-            {person.blocked && <span className="badge danger"><Ban size={13}/>{t('Diblokir', 'Blocked')}</span>}
-            {person.admin_level && <span className="badge admin"><ShieldCheck size={13}/>{person.admin_level === 'super_admin' ? 'Super Admin' : 'Admin'}</span>}</span>,
-          time(person.created_at), ago(person.last_sign_in_at), ago(person.last_activity), person.companies, person.journals,
-          person.roles.length ? person.roles.join(', ') : '—',
-          <span className="row-actions">
-            <button className="link-button" onClick={() => { setFocus(person.user_id); setSection('aktivitas') }}>{t('Aktivitas', 'Activity')}</button>
-            {!person.confirmed && person.email && <button className="icon-button" disabled={sending === person.user_id}
-              title={t('Kirim ulang email konfirmasi', 'Resend confirmation email')}
-              aria-label={t('Kirim ulang email konfirmasi ke ', 'Resend confirmation email to ') + person.display_name}
-              onClick={() => void resendConfirmation(person)}><Mail size={15}/></button>}
-            {!person.confirmed && person.manageable && <button className="icon-button"
-              title={t('Aktifkan langsung (tandai email terkonfirmasi)', 'Activate now (mark email confirmed)')}
-              aria-label={t('Aktifkan langsung ', 'Activate now ') + person.display_name}
-              onClick={() => void act(() => db.rpc('kas_admin_confirm_email', { target: person.user_id }),
-                t(`Aktifkan akun ${person.display_name} (${person.email ?? ''}) sekarang tanpa menunggu email konfirmasi?\n\nPastikan email itu benar milik orangnya. Setelah ini ia bisa langsung masuk dengan kata sandinya.`,
-                  `Activate ${person.display_name} (${person.email ?? ''}) now without the confirmation email?\n\nMake sure the email really belongs to them. They can then sign in with their password right away.`))}><MailCheck size={15}/></button>}
-            {person.manageable && <>
-              <button className="icon-button" title={t('Edit', 'Edit')} aria-label={t('Edit ', 'Edit ') + person.display_name}
-                onClick={() => setEditing(person)}><Pencil size={15}/></button>
-              <button className="icon-button" title={person.blocked ? t('Aktifkan kembali', 'Unblock') : t('Nonaktifkan login', 'Block sign-in')}
-                aria-label={(person.blocked ? t('Aktifkan kembali ', 'Unblock ') : t('Nonaktifkan ', 'Block ')) + person.display_name}
-                onClick={() => void act(() => db.rpc('kas_admin_block_user', { target: person.user_id, blocked: !person.blocked }),
-                  person.blocked ? undefined : t(`Nonaktifkan login ${person.display_name}? Data akuntansinya tetap tersimpan.`, `Block ${person.display_name} from signing in? Their accounting data is kept.`))}>
-                {person.blocked ? <RotateCcw size={15}/> : <Ban size={15}/>}</button>
-              <button className="icon-button danger" title={t('Hapus akun', 'Delete account')} aria-label={t('Hapus ', 'Delete ') + person.display_name}
-                onClick={() => void act(() => db.rpc('kas_admin_delete_user', { target: person.user_id }),
-                  t(`Hapus akun ${person.display_name} (${person.email}) secara permanen?`, `Permanently delete ${person.display_name} (${person.email})?`))}><Trash2 size={15}/></button>
-            </>}
-          </span>,
-        ] }))}/>
+      {!filtered.length ? <p className="empty">{t('Belum ada data.', 'No records yet.')}</p> :
+      <div className="people-table" role="region" aria-label={t('Daftar pengguna', 'User list')}>
+        <table><thead><tr><th scope="col">{t('Pengguna', 'User')}</th><th scope="col">{t('Waktu', 'Time')}</th>
+          <th scope="col" className="num">{t('Perusahaan', 'Companies')}</th><th scope="col" className="num">{t('Jurnal', 'Journals')}</th><th scope="col"><span className="sr-only">{t('Aksi', 'Actions')}</span></th></tr></thead>
+        <tbody>{filtered.map(person => <tr key={person.user_id}>
+          <td className="pt-user"><div className="pt-user-in"><span className="user-cell"><strong>{person.display_name}</strong><small>{person.email ?? '—'}</small></span>
+            <span className="badges">{person.confirmed
+              ? <span className="badge good">{t('Terkonfirmasi', 'Confirmed')}</span>
+              : <span className="badge warn">{t('Belum konfirmasi', 'Unconfirmed')}</span>}
+              {person.blocked && <span className="badge danger"><Ban size={13}/>{t('Diblokir', 'Blocked')}</span>}
+              {person.admin_level && <span className="badge admin"><ShieldCheck size={13}/>{person.admin_level === 'super_admin' ? 'Super Admin' : 'Admin'}</span>}</span>
+            {person.roles.length > 0 && <small className="pt-roles">{t('Peran', 'Roles')}: {person.roles.join(', ')}</small>}</div></td>
+          <td className="pt-time"><dl>
+            <div><dt>{t('Aktivitas', 'Activity')}</dt><dd>{ago(person.last_activity)}</dd></div>
+            <div><dt>Login</dt><dd>{ago(person.last_sign_in_at)}</dd></div>
+            <div><dt>{t('Daftar', 'Joined')}</dt><dd>{time(person.created_at)}</dd></div></dl></td>
+          <td className="num pt-count" data-label={t('Perusahaan', 'Companies')}>{person.companies}</td>
+          <td className="num pt-count" data-label={t('Jurnal', 'Journals')}>{person.journals}</td>
+          <td className="pt-actions">
+        <span className="row-actions">
+          <button className="link-button" onClick={() => { setFocus(person.user_id); setSection('aktivitas') }}>{t('Aktivitas', 'Activity')}</button>
+          {!person.confirmed && person.email && <button className="icon-button" disabled={sending === person.user_id}
+            title={t('Kirim ulang email konfirmasi', 'Resend confirmation email')}
+            aria-label={t('Kirim ulang email konfirmasi ke ', 'Resend confirmation email to ') + person.display_name}
+            onClick={() => void resendConfirmation(person)}><Mail size={15}/></button>}
+          {!person.confirmed && person.manageable && <button className="icon-button"
+            title={t('Aktifkan langsung (tandai email terkonfirmasi)', 'Activate now (mark email confirmed)')}
+            aria-label={t('Aktifkan langsung ', 'Activate now ') + person.display_name}
+            onClick={() => void act(() => db.rpc('kas_admin_confirm_email', { target: person.user_id }),
+              t(`Aktifkan akun ${person.display_name} (${person.email ?? ''}) sekarang tanpa menunggu email konfirmasi?\n\nPastikan email itu benar milik orangnya. Setelah ini ia bisa langsung masuk dengan kata sandinya.`,
+                `Activate ${person.display_name} (${person.email ?? ''}) now without the confirmation email?\n\nMake sure the email really belongs to them. They can then sign in with their password right away.`))}><MailCheck size={15}/></button>}
+          {person.manageable && <>
+            <button className="icon-button" title={t('Edit', 'Edit')} aria-label={t('Edit ', 'Edit ') + person.display_name}
+              onClick={() => setEditing(person)}><Pencil size={15}/></button>
+            <button className="icon-button" title={person.blocked ? t('Aktifkan kembali', 'Unblock') : t('Nonaktifkan login', 'Block sign-in')}
+              aria-label={(person.blocked ? t('Aktifkan kembali ', 'Unblock ') : t('Nonaktifkan ', 'Block ')) + person.display_name}
+              onClick={() => void act(() => db.rpc('kas_admin_block_user', { target: person.user_id, blocked: !person.blocked }),
+                person.blocked ? undefined : t(`Nonaktifkan login ${person.display_name}? Data akuntansinya tetap tersimpan.`, `Block ${person.display_name} from signing in? Their accounting data is kept.`))}>
+              {person.blocked ? <RotateCcw size={15}/> : <Ban size={15}/>}</button>
+            <button className="icon-button danger" title={t('Hapus akun', 'Delete account')} aria-label={t('Hapus ', 'Delete ') + person.display_name}
+              onClick={() => void act(() => db.rpc('kas_admin_delete_user', { target: person.user_id }),
+                t(`Hapus akun ${person.display_name} (${person.email}) secara permanen?`, `Permanently delete ${person.display_name} (${person.email})?`))}><Trash2 size={15}/></button>
+          </>}
+        </span></td>
+        </tr>)}</tbody></table></div>}
     </section>
     </>}
     {section === 'aktivitas' && <>
