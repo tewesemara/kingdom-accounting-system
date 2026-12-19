@@ -81,14 +81,14 @@ const schema = {
             properties: {
               kind: { type: 'STRING', enum: ['sales_invoice', 'purchase_invoice', 'customer_receipt', 'supplier_payment', 'cash_in', 'cash_out'] },
               number: { type: 'STRING' }, date: { type: 'STRING' }, party: { type: 'STRING' }, party_code: { type: 'STRING' },
-              cash: { type: 'BOOLEAN' }, terms: { type: 'STRING' }, tax_code: { type: 'STRING' }, freight: { type: 'NUMBER' },
+              cash: { type: 'BOOLEAN' }, terms: { type: 'STRING' }, tax_code: { type: 'STRING', enum: ['PPN', 'PPN-DPP', 'PPN-SEPULUH', 'BEBAS'] }, freight: { type: 'NUMBER' },
               cash_account: { type: 'STRING' }, note: { type: 'STRING' },
               lines: {
                 type: 'ARRAY',
                 items: {
                   type: 'OBJECT',
                   properties: { item_code: { type: 'STRING' }, account_code: { type: 'STRING' }, description: { type: 'STRING' },
-                    qty: { type: 'NUMBER' }, unit: { type: 'STRING' }, price: { type: 'NUMBER' }, discount_pct: { type: 'NUMBER' } },
+                    qty: { type: 'NUMBER' }, unit: { type: 'STRING' }, price: { type: 'NUMBER' }, discount_pct: { type: 'NUMBER' }, tax_code: { type: 'STRING', enum: ['PPN', 'PPN-DPP', 'PPN-SEPULUH', 'BEBAS'] } },
                   required: ['description', 'qty', 'price'],
                 },
               },
@@ -97,7 +97,7 @@ const schema = {
                 items: { type: 'OBJECT', properties: { invoice: { type: 'STRING' }, amount: { type: 'NUMBER' }, discount: { type: 'NUMBER' } }, required: ['invoice'] },
               },
             },
-            required: ['kind', 'number', 'date'],
+            required: ['kind', 'number', 'date', 'lines'],
           },
           box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } },
           lines: {
@@ -117,7 +117,7 @@ const schema = {
     company_type: { type: 'STRING' },
     company_name: { type: 'STRING' },
     inventory_system: { type: 'STRING', enum: ['periodic', 'perpetual'] },
-    tax_code: { type: 'STRING', enum: ['PPN', 'PPN-DPP', 'BEBAS'] },
+    tax_code: { type: 'STRING', enum: ['PPN', 'PPN-DPP', 'PPN-SEPULUH', 'BEBAS'] },
     doc_accounts: {
       type: 'ARRAY',
       items: {
@@ -190,13 +190,16 @@ const DOCUMENT_RULES = `MODE TRANSAKSI (input bukti seperti di MYOB): murid TIDA
 - "number": nomor dokumen persis seperti di naskah (bila tidak ada, buat berurutan FJ-001, FB-001, BKM-001, BKK-001, KM-001, KK-001). "date": YYYY-MM-DD.
 - "party": nama pelanggan/pemasok persis seperti di daftar pelanggan/pemasok; "party_code": kodenya bila ada. Kosongkan untuk penjualan tunai tanpa nama dan untuk kas masuk/keluar lain.
 - "cash": true bila dibayar tunai saat itu juga (nota kontan), false bila kredit. "terms": syarat pembayaran seperti "2/10, n/30" bila ada.
-- "tax_code": "PPN" = PPN 12% dari harga, "PPN-DPP" = PPN 12% x DPP 11/12 (sama dengan PPN 11% dari harga), "BEBAS" = tanpa PPN.
-- "lines" untuk faktur: satu baris per barang/jasa, "item_code" = kode barang di kartu persediaan (kosong untuk jasa atau bukan barang dagangan), "description", "qty", "unit", "price" = harga satuan SEBELUM PPN, "discount_pct" = diskon dagang dalam persen (0 bila tidak ada). Untuk jasa atau bukan barang dagangan isi "account_code" (akun pendapatan, beban, atau aset dari DAFTAR AKUN). Untuk "cash_in"/"cash_out": satu baris per akun lawan dengan "account_code", "description", "qty" 1, dan "price" = jumlah rupiahnya.
-- "freight": ongkos angkut yang ditanggung pembeli pada faktur pembelian (0 bila tidak ada).
+- "tax_code": "PPN" = PPN 12% dari harga, "PPN-DPP" = PPN 12% x DPP 11/12 (sama dengan PPN 11% dari harga), "PPN-SEPULUH" = PPN 10% dari harga (tarif lama, banyak dipakai naskah UKK), "BEBAS" = tanpa PPN. Pakai tarif yang tertulis di naskah.
+- "lines" WAJIB diisi untuk faktur (jangan kosong): salin setiap baris barang dari tabel faktur (kuantitas, kode barang, uraian, harga satuan). Satu baris per barang/jasa, "item_code" = kode barang di kartu persediaan (kosong untuk jasa atau bukan barang dagangan), "description", "qty", "unit", "price" = harga satuan SEBELUM PPN, "discount_pct" = diskon dagang dalam persen (0 bila tidak ada). Untuk jasa atau bukan barang dagangan isi "account_code" (akun pendapatan, beban, atau aset dari DAFTAR AKUN). Untuk "cash_in"/"cash_out": satu baris per akun lawan dengan "account_code", "description", "qty" 1, dan "price" = jumlah rupiahnya.
+- "freight": ongkos angkut yang ditanggung pembeli pada faktur pembelian (0 bila tidak ada). Pada faktur penjualan, pendapatan angkut/ongkos kirim yang ditagih ke pembeli (Freight Collected) menjadi satu baris tambahan dengan "account_code" akun pendapatan angkut, "qty" 1, "price" = jumlahnya, dan "tax_code" "BEBAS" bila tidak kena PPN (tanda N-T).
+- "tax_code" di baris hanya diisi bila pajak baris itu berbeda dari "tax_code" nota.
 - "settles" untuk "customer_receipt"/"supplier_payment": setiap faktur yang dilunasi: "invoice" = nomor faktur (atau "Saldo awal" bila melunasi saldo awal piutang/utang), "amount" = jumlah tagihan yang dilunasi termasuk PPN (sebelum potongan), "discount" = potongan tunai yang diambil (0 bila tidak).
 - "cash_account": kode akun bank dari DAFTAR AKUN bila dibayar lewat bank/cek; kosong bila lewat kas.
 - "note": keterangan singkat yang perlu dibaca murid, tanpa menyebut akun atau jurnal.
-Retur penjualan/pembelian, jurnal penyesuaian, dan memo tetap soal "case" biasa tanpa "document". Tetap isi "lines" kunci jurnal untuk setiap soal "case".
+Bukti kas masuk/keluar dipakai bila semua akun lawannya berada di satu sisi (kas keluar: semua akun lawan di debit; kas masuk: semua di kredit), misalnya pengisian kembali kas kecil (satu baris per beban dari voucher kas kecil), angsuran pinjaman dan bunganya, pelunasan kartu kredit. Pelunasan utang/piutang yang disertai denda memakai "cash_out"/"cash_in" dengan pihak pemasok/pelanggannya: satu baris akun utang/piutang dan satu baris denda.
+Retur penjualan/pembelian, jurnal penyesuaian, memo, dan transaksi yang punya akun lawan di dua sisi (misalnya gaji dipotong PPh, penjualan aset tetap dengan laba/rugi) tetap soal "case" biasa tanpa "document". Tetap isi "lines" kunci jurnal untuk setiap soal "case".
+Ganti juga tahun pada tanggal-tanggal di teks soal menjadi tahun buku tujuan agar sama dengan "tx_date".
 Isi juga "inventory_system" ("perpetual" atau "periodic" sesuai ketentuan naskah atau materi) dan "tax_code" (kode pajak yang paling sering dipakai).`
 
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max) : ''
@@ -275,7 +278,7 @@ Deno.serve(async req => {
       return `${clean(x.code, 30)} ${clean(x.name, 80)}${clean(x.unit, 20) ? ` (${clean(x.unit, 20)})` : ''}: stok awal ${Number(x.qty) || 0}, harga pokok Rp${Math.round(Number(x.unit_cost) || 0)} per unit`
     })
     const system = clean(body.inventory_system, 10) === 'perpetual' ? 'perpetual' : 'periodik'
-    const tax = ['PPN', 'PPN-DPP', 'BEBAS'].includes(clean(body.tax_code, 10)) ? clean(body.tax_code, 10) : 'PPN'
+    const tax = ['PPN', 'PPN-DPP', 'PPN-SEPULUH', 'BEBAS'].includes(clean(body.tax_code, 12)) ? clean(body.tax_code, 12) : 'PPN'
     parts = [{ text: `${accountText}
 
 ${DOCUMENT_RULES}
@@ -416,7 +419,7 @@ Aturan soal nota:
           }), title: clean(parsed.title, 160), instructions: typeof parsed.instructions === 'string' ? parsed.instructions.trim().slice(0, 4000) : '', company_type: clean(parsed.company_type, 60),
           company_name: clean(parsed.company_name, 100),
           inventory_system: parsed.inventory_system === 'perpetual' || parsed.inventory_system === 'periodic' ? parsed.inventory_system : '',
-          tax_code: ['PPN', 'PPN-DPP', 'BEBAS'].includes(parsed.tax_code) ? parsed.tax_code : '',
+          tax_code: ['PPN', 'PPN-DPP', 'PPN-SEPULUH', 'BEBAS'].includes(parsed.tax_code) ? parsed.tax_code : '',
           doc_accounts: Array.isArray(parsed.doc_accounts) ? parsed.doc_accounts.slice(0, 300) : [],
           opening: parsed.opening && typeof parsed.opening === 'object' && Array.isArray(parsed.opening.lines) ? { date: clean(parsed.opening.date, 10), label: clean(parsed.opening.label, 120), lines: parsed.opening.lines.slice(0, 300), total_debit: Number(parsed.opening.total_debit) || 0, total_credit: Number(parsed.opening.total_credit) || 0 } : null,
           account_map: Array.isArray(parsed.account_map) ? parsed.account_map.slice(0, 300) : [],

@@ -56,7 +56,7 @@ test('existing data keeps Mode Jurnal and periodic inventory by default', async 
   assert.equal(links.inventory_system, 'periodic')
   assert.equal(links.links.receivable.code, '1-1300')
   assert.equal(links.links.output_vat.code, '2-1500')
-  assert.deepEqual((await rows('select code from tax_codes order by sort')).map(r => r.code), ['PPN','PPN-DPP','BEBAS'])
+  assert.deepEqual((await rows('select code from tax_codes order by sort')).map(r => r.code), ['PPN','PPN-DPP','BEBAS','PPN-SEPULUH'])
   await assert.rejects(db.query("select kas_company_inventory_system($1,'perpetual')",[periodic]), /follows_material/)
 })
 

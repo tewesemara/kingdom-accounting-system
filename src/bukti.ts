@@ -7,7 +7,8 @@ import { cashJournal, earlyDiscount, hundredths, invoiceJournal, invoiceTotals, 
 
 export type BuktiKind = 'sales_invoice' | 'purchase_invoice' | 'customer_receipt' | 'supplier_payment' | 'cash_in' | 'cash_out'
 export const buktiKinds: BuktiKind[] = ['sales_invoice', 'purchase_invoice', 'customer_receipt', 'supplier_payment', 'cash_in', 'cash_out']
-export type BuktiLine = { item_code?: string; account_code?: string; description?: string; qty?: number | string; unit?: string; price?: number | string; discount_pct?: number | string }
+// tax_code per baris: hanya bila berbeda dari kode pajak nota (mis. pendapatan angkut yang tidak kena PPN = BEBAS).
+export type BuktiLine = { item_code?: string; account_code?: string; description?: string; qty?: number | string; unit?: string; price?: number | string; discount_pct?: number | string; tax_code?: string }
 export type BuktiSettle = { invoice?: string; amount?: number | string; discount?: number | string }
 export type Bukti = {
   kind: BuktiKind; number: string; date: string; party?: string; party_code?: string; cash?: boolean; terms?: string
@@ -18,7 +19,7 @@ export type MaterialContext = {
   accounts: { code: string; name: string; kind: string; is_header?: boolean; is_active?: boolean }[]
   inventory: 'periodic' | 'perpetual'
   taxCode: string
-  stock?: { code: string; name: string; method?: string; qty: string | number; unit_cost: string | number }[]
+  stock?: { code: string; name: string; unit?: string; method?: string; qty: string | number; unit_cost: string | number }[]
   contacts?: { kind: string; code?: string; name: string; amount?: string | number }[]
 }
 
@@ -26,6 +27,8 @@ export const taxCodes: TaxCode[] = [
   { code: 'PPN', name: 'PPN 12%', rate: '0.12', dpp_num: 1, dpp_den: 1 },
   { code: 'PPN-DPP', name: 'PPN 12% DPP 11/12', rate: '0.12', dpp_num: 11, dpp_den: 12 },
   { code: 'BEBAS', name: 'Bebas PPN', rate: '0', dpp_num: 0, dpp_den: 1 },
+  // Tarif lama yang masih dipakai banyak naskah UKK (kas_048).
+  { code: 'PPN-SEPULUH', name: 'PPN 10%', rate: '0.10', dpp_num: 1, dpp_den: 1 },
 ]
 // Menu Mode Transaksi tempat bukti diinput.
 export const buktiMenus: Record<BuktiKind, { section: 'sales' | 'purchases' | 'receipts' | 'payments' | 'cashdocs'; id: string; en: string; doc: [string, string] }> = {
@@ -82,6 +85,8 @@ export function cleanBukti(raw: unknown, year?: number): Bukti | null {
     line.price = num(y.price)
     const disc = num(y.discount_pct)
     if (disc && Number(disc) > 0) line.discount_pct = disc
+    const lineTax = cut(y.tax_code, 12).toUpperCase()
+    if (taxCodes.some(c => c.code === lineTax)) line.tax_code = lineTax
     return line.price !== '' && line.qty !== '' && Number(line.qty) > 0 ? [line] : []
   })
   if (Array.isArray(x.settles)) out.settles = x.settles.slice(0, 40).flatMap(s => {
@@ -113,7 +118,7 @@ const linkRules: Record<string, { kinds: string[]; patterns: string[]; code: str
   output_vat: { kinds: ['liability'], patterns: ['ppn keluaran', 'vat output', 'ppn outcome', 'ppn output', 'output vat'], code: '2-1500' },
   input_vat: { kinds: ['asset'], patterns: ['ppn masukan', 'vat input', 'ppn income', 'ppn input', 'input vat'], code: '1-1800' },
   inventory: { kinds: ['asset'], patterns: ['persediaan barang dagang', 'merchandise inventory', 'persediaan barang', 'persediaan', 'inventory%', 'persediaan barang dagang%'], code: '1-1700' },
-  cogs: { kinds: ['cost_of_sales', 'expense'], patterns: ['harga pokok penjualan', 'cost of goods sold', 'hpp', 'harga pokok penjualan%'], code: '5-1000' },
+  cogs: { kinds: ['cost_of_sales', 'expense'], patterns: ['harga pokok penjualan', 'cost of goods sold', 'cost of good sold', 'hpp', 'harga pokok penjualan%', 'cost of goods sold%', 'cost of good sold%', 'harga pokok%'], code: '5-1000' },
   purchases: { kinds: ['cost_of_sales', 'expense'], patterns: ['pembelian', 'purchases', 'purchase', 'pembelian barang dagang', 'pembelian barang'], code: '5-1100' },
   purchase_discount: { kinds: ['cost_of_sales', 'expense', 'revenue'], patterns: ['potongan pembelian', 'diskon pembelian', 'purchase discount%'], code: '5-1300' },
   freight_in: { kinds: ['cost_of_sales', 'expense'], patterns: ['beban angkut pembelian', 'ongkos angkut pembelian', 'biaya angkut pembelian', 'freight in', 'freight paid', 'freight-in'], code: '5-1400' },
@@ -201,7 +206,8 @@ export function buktiKeys(docs: Bukti[], ctx: MaterialContext): BuktiResult[] {
     if (seen.has(id)) problems.push(`Nomor ${d.number} dipakai dua kali untuk jenis bukti yang sama; murid tidak bisa menyimpan nomor yang sama dua kali. Ganti nomornya.`)
     seen.add(id)
     const need = (key: string) => { if (!links[key]) problems.push(`Akun terhubung "${key}" tidak ditemukan di daftar akun materi.`) }
-    const cashAccount = d.cash_account && known.has(d.cash_account) ? d.cash_account : links.cash
+    // Tanpa akun kas (mis. naskah hanya punya "Cash in Bank"), bukti kas memakai akun bank.
+    const cashAccount = d.cash_account && known.has(d.cash_account) ? d.cash_account : links.cash || links.bank
     let rows: JournalRow[] = [], total = 0n
     if (d.kind === 'sales_invoice' || d.kind === 'purchase_invoice') {
       const sale = d.kind === 'sales_invoice'
@@ -215,7 +221,7 @@ export function buktiKeys(docs: Bukti[], ctx: MaterialContext): BuktiResult[] {
           else problems.push(`Akun ${l.account_code} tidak ada di daftar akun materi.`)
         }
         if (!item && perpetual && !account) problems.push(`Barang "${l.item_code || l.description || '?'}" tidak ada di kartu persediaan materi; HPP tidak dihitung.`)
-        const line: DocLine = { qty: num(l.qty), price: num(l.price), discount_pct: num(l.discount_pct ?? '') || '', tax_code: tax === 'BEBAS' ? 'BEBAS' : tax, account }
+        const line: DocLine = { qty: num(l.qty), price: num(l.price), discount_pct: num(l.discount_pct ?? '') || '', tax_code: l.tax_code || tax, account }
         if (item) {
           const card = cards.get(item)!
           const q = hundredths(line.qty) ?? 0n
@@ -266,7 +272,7 @@ export function buktiKeys(docs: Bukti[], ctx: MaterialContext): BuktiResult[] {
       }
       if (!applied) problems.push('Bukti pelunasan tidak menyebut faktur dan jumlah yang dilunasi.')
       need(d.kind === 'customer_receipt' ? 'receivable' : 'payable')
-      if (discount) need(d.kind === 'customer_receipt' ? 'sales_discount' : perpetual ? 'inventory' : 'purchase_discount')
+      if (discount) need(d.kind === 'customer_receipt' ? 'sales_discount' : perpetual && !links.purchase_discount ? 'inventory' : 'purchase_discount')
       total = applied - discount
       rows = settlementJournal(d.kind, applied, discount, links, { cashAccount, perpetual })
     } else {
@@ -291,4 +297,207 @@ export function buktiPrompt(d: Bukti): string {
   const menu = buktiMenus[d.kind]
   const who = d.party ? (d.kind === 'sales_invoice' || d.kind === 'supplier_payment' ? ` kepada ${d.party}` : ` dari ${d.party}`) : ''
   return `${menu.doc[0]} No. ${d.number}${who}. Input bukti ini di Mode Transaksi › ${menu.id} dengan nomor bukti ${d.number}.`
+}
+
+// ------------------------------------------------------------------ Nota hasil baca naskah: perbaiki lalu cocokkan dengan kunci naskah
+// AI kadang hanya mengisi kepala nota (nomor, tanggal, pihak) tanpa baris barang, memakai tarif PPN yang salah, atau membuat nota
+// untuk transaksi yang tidak bisa diinput di Mode Transaksi (denda, potongan PPh, penjualan aset). Nota dilengkapi dari teks soal dan
+// kunci jurnal naskah, lalu kunci yang dihitung KAS dari nota dicocokkan dengan kunci naskah. Nota yang tetap tidak cocok dibuang dan
+// soalnya tetap soal jurnal biasa, supaya murid tidak pernah mendapat kunci yang berbeda dari naskah tanpa sepengetahuan guru.
+export type SettleItem = { prompt: string; lines: KeyLine[]; document?: Bukti }
+const normName = (s?: string) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const rupiahText = '(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:,\\d{1,2})?)'
+function keyMap(lines: KeyLine[]): Map<string, bigint> {
+  const m = new Map<string, bigint>()
+  for (const l of lines) {
+    const d = hundredths(num(l.debit)) ?? 0n, c = hundredths(num(l.credit)) ?? 0n
+    if (d) m.set(l.account_code + '|D', (m.get(l.account_code + '|D') ?? 0n) + d)
+    if (c) m.set(l.account_code + '|K', (m.get(l.account_code + '|K') ?? 0n) + c)
+  }
+  return m
+}
+// Akun yang berbeda antara dua kunci (akun|sisi).
+function keyDiff(a: KeyLine[], b: KeyLine[]): string[] {
+  const x = keyMap(a), y = keyMap(b)
+  return [...new Set([...x.keys(), ...y.keys()])].filter(k => (x.get(k) ?? 0n) !== (y.get(k) ?? 0n))
+}
+const amountOf = (l: KeyLine) => (hundredths(num(l.debit)) ?? 0n) || (hundredths(num(l.credit)) ?? 0n)
+const isDebit = (l: KeyLine) => (hundredths(num(l.debit)) ?? 0n) > 0n
+
+// Baris barang dari teks soal: "10 unit Printer Rp1.600.000 dan 7 unit Scanner @ Rp1.800.000".
+export function itemsFromPrompt(prompt: string, stock: NonNullable<MaterialContext['stock']>): BuktiLine[] {
+  const re = new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(unit|buah|pcs|set|rim|lusin|kodi|kg|box|dus|karton|lembar|botol|pak|pasang|ekor)?\\s+([^\\d,;%()]+?)\\s*(?:@|seharga|dengan harga|harga)?\\s*Rp\\.?\\s?${rupiahText}`, 'gi')
+  const out: BuktiLine[] = []
+  for (const m of prompt.matchAll(re)) {
+    const name = normName(m[3])
+    const found = stock.find(s => { const n = normName(s.name); return !!n && (name === n || name.endsWith(' ' + n) || name.includes(n)) })
+      ?? stock.find(s => normName(s.code) && name.includes(normName(s.code)))
+    if (!found) continue
+    const qty = num(m[1].replace(',', '.')), price = num(m[4])
+    if (!qty || !price) continue
+    out.push({ item_code: found.code, description: found.name.replace(/[“”"]+/g, '').trim(), qty, ...(m[2] ? { unit: m[2].toLowerCase() } : found.unit ? { unit: found.unit } : {}), price })
+  }
+  return out
+}
+
+function taxFromRate(vat: bigint, base: bigint): string | null {
+  if (base <= 0n) return null
+  if (vat === 0n) return 'BEBAS'
+  const per = Number(vat * 10000n / base) / 100   // persen, 2 desimal
+  return Math.abs(per - 10) < 0.05 ? 'PPN-SEPULUH' : Math.abs(per - 12) < 0.05 ? 'PPN' : Math.abs(per - 11) < 0.05 ? 'PPN-DPP' : null
+}
+
+// Lengkapi satu nota dari teks soal dan kunci naskah. Tidak mengubah nota yang sudah lengkap kecuali kode pajak/akun kas yang jelas salah.
+export function repairBukti(doc: Bukti, item: SettleItem, ctx: MaterialContext): Bukti {
+  const links = guessLinks(ctx.accounts)
+  const known = new Set(ctx.accounts.filter(a => !a.is_header && a.is_active !== false).map(a => a.code))
+  const d: Bukti = { ...doc, ...(doc.lines ? { lines: doc.lines.map(l => ({ ...l })) } : {}) }
+  const key = item.lines.filter(l => known.has(l.account_code))
+  const sale = d.kind === 'sales_invoice'
+  const cashLike = new Set([links.cash, links.bank, ...ctx.accounts.filter(a => a.kind === 'asset' && /\b(kas|cash|bank)\b/i.test(a.name)).map(a => a.code)].filter(Boolean))
+  // Akun kas/bank dari kunci naskah (cek = bank).
+  const wantCashDebit = d.kind === 'customer_receipt' || d.kind === 'cash_in' || (sale && d.cash)
+  const cashLine = key.find(l => cashLike.has(l.account_code) && isDebit(l) === wantCashDebit)
+  if (cashLine && (d.cash || !['sales_invoice', 'purchase_invoice'].includes(d.kind))) d.cash_account = cashLine.account_code
+  if (d.kind === 'sales_invoice' || d.kind === 'purchase_invoice') {
+    if (!d.lines?.length) {
+      const lines = itemsFromPrompt(item.prompt, ctx.stock ?? [])
+      if (lines.length) d.lines = lines
+    }
+    // Pendapatan angkut penjualan (ditanggung pembeli, tidak kena PPN) = baris akun pendapatan angkut di faktur.
+    const freightText = item.prompt.match(new RegExp(`(?:pendapatan angkut|ongkos (?:kirim|angkut)|biaya (?:kirim|angkut)|freight collected|jasa pengiriman|beban angkut)[^\\dR]*Rp\\.?\\s?${rupiahText}`, 'i'))
+    const freight = freightText ? hundredths(num(freightText[1])) ?? 0n : 0n
+    if (freight && d.lines?.length) {
+      if (sale && !d.lines.some(l => l.account_code)) {
+        const hit = key.find(l => !isDebit(l) && amountOf(l) === freight && ![links.sales, links.output_vat, links.receivable].includes(l.account_code))
+        if (hit) d.lines.push({ account_code: hit.account_code, description: ctx.accounts.find(a => a.code === hit.account_code)?.name ?? 'Pendapatan angkut', qty: '1', price: num(freightText![1]), tax_code: 'BEBAS' })
+      } else if (!sale && !num(d.freight ?? '')) d.freight = num(freightText![1])
+    }
+    // Tarif PPN dari kunci naskah: PPN / (jumlah baris kena pajak).
+    const base = (d.lines ?? []).filter(l => !l.tax_code || l.tax_code !== 'BEBAS')
+      .reduce((s, l) => s + roundDiv((hundredths(num(l.qty ?? '1')) ?? 100n) * (hundredths(num(l.price)) ?? 0n) * (10000n - (hundredths(num(l.discount_pct ?? '')) ?? 0n)), 1000000n), 0n)
+    const vatLine = key.find(l => l.account_code === (sale ? links.output_vat : links.input_vat))
+    const tax = taxFromRate(vatLine ? amountOf(vatLine) : 0n, base)
+    if (tax) d.tax_code = tax
+  } else if (d.kind === 'customer_receipt' || d.kind === 'supplier_payment') {
+    const control = d.kind === 'customer_receipt' ? links.receivable : links.payable
+    const ctl = key.find(l => l.account_code === control && isDebit(l) === (d.kind === 'supplier_payment'))
+    const discAccount = d.kind === 'customer_receipt' ? links.sales_discount : links.purchase_discount || (ctx.inventory === 'perpetual' ? links.inventory : '')
+    const disc = key.find(l => l.account_code === discAccount && isDebit(l) === (d.kind === 'customer_receipt'))
+    if (ctl && !(d.settles ?? []).some(s => num(s.amount ?? ''))) {
+      const invoice = item.prompt.match(/faktur\s+(?:no\.?\s*)?([A-Z]{1,6}[\w/-]*\d[\w/-]*)/i)?.[1] ?? d.settles?.[0]?.invoice ?? 'Saldo awal'
+      d.settles = [{ invoice, amount: money(amountOf(ctl)), ...(disc ? { discount: money(amountOf(disc)) } : { discount: '0' }) }]
+    }
+  } else {
+    // Kas masuk/keluar: akun lawan dari kunci naskah bila nota tidak punya baris atau barisnya tidak cocok.
+    const side = d.kind === 'cash_out'
+    const others = key.filter(l => !cashLike.has(l.account_code) && isDebit(l) === side)
+    const current = (d.lines ?? []).filter(l => l.account_code && known.has(l.account_code))
+    const sameAsKey = current.length && others.length === current.length && others.every(o => current.some(c => c.account_code === o.account_code && (hundredths(num(c.price)) ?? 0n) === amountOf(o)))
+    if (others.length && !sameAsKey) d.lines = others.map(o => {
+      const old = (d.lines ?? []).find(l => l.account_code === o.account_code)
+      return { account_code: o.account_code, description: old?.description || ctx.accounts.find(a => a.code === o.account_code)?.name || '', qty: '1', price: money(amountOf(o)) }
+    })
+  }
+  return d
+}
+
+export type SettleResult = { items: SettleItem[]; kept: number; dropped: { index: number; number: string; reason: string }[]; notes: { index: number; text: string }[] }
+// Lengkapi semua nota, hitung kuncinya berurutan, lalu pertahankan hanya nota yang kuncinya sama dengan kunci naskah.
+// Beda yang hanya pada HPP/persediaan faktur penjualan diterima (kartu persediaan KAS tidak memuat soal jurnal seperti retur), dengan catatan.
+export function settleDocuments(input: SettleItem[], ctx: MaterialContext): SettleResult {
+  const links = guessLinks(ctx.accounts)
+  const items = input.map(i => i.document ? { ...i, document: repairBukti(i.document, i, ctx) } : { ...i })
+  const dropped: SettleResult['dropped'] = [], notes: SettleResult['notes'] = []
+  const name = (code: string) => ctx.accounts.find(a => a.code === code)?.name ?? code
+  const rp = (v: string) => 'Rp' + Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 })
+  const converted = new Set<number>()
+  // Diulang sampai stabil: nota yang dibuang bisa mengubah kartu persediaan nota sesudahnya.
+  for (let round = 0; round < 4; round++) {
+    const withDocs = items.map((it, index) => ({ it, index })).filter(x => x.it.document)
+    if (!withDocs.length) break
+    const results = buktiKeys(withDocs.map(x => x.it.document!), ctx)
+    let changed = false
+    notes.length = 0
+    withDocs.forEach(({ it, index }, n) => {
+      const doc = it.document!, got = results[n]
+      const blocking = got.problems.filter(p => !/belum ada di persediaan materi/.test(p))
+      const diff = keyDiff(got.lines, it.lines)
+      const stockOnly = diff.length > 0 && doc.kind === 'sales_invoice' && diff.every(k => [links.cogs, links.inventory].includes(k.split('|')[0]))
+      let reason = ''
+      if (blocking.length) reason = blocking[0]
+      else if (diff.length && !stockOnly) {
+        const known = new Set(ctx.accounts.map(a => a.code))
+        const unknown = [...new Set(it.lines.map(l => l.account_code).filter(c => !known.has(c)))]
+        const missing = [...new Set(it.lines.map(l => l.account_code).filter(c => known.has(c) && !got.lines.some(g => g.account_code === c)))]
+        const list = (codes: string[]) => codes.slice(0, 3).map(c => known.has(c) ? `${c} ${name(c)}` : c).join(', ')
+        reason = unknown.length ? `kunci naskah memakai akun ${list(unknown)} yang tidak ada di daftar akun`
+          : missing.length ? `jurnalnya memakai akun ${list(missing)} yang tidak bisa dibuat dari nota Mode Transaksi`
+          : `jurnal dari nota berbeda dengan kunci naskah pada akun ${list([...new Set(diff.map(k => k.split('|')[0]))])}`
+      }
+      // Pelunasan dengan denda/biaya lain: coba sebagai bukti kas keluar/masuk dengan pemasok/pelanggannya (utang/piutang tetap per kontak).
+      if (reason && !blocking.length && (doc.kind === 'customer_receipt' || doc.kind === 'supplier_payment') && !converted.has(index)) {
+        converted.add(index)
+        const { settles: _s, lines: _l, ...head } = doc
+        items[index] = { ...it, document: repairBukti({ ...head, kind: doc.kind === 'customer_receipt' ? 'cash_in' : 'cash_out' }, it, ctx) }
+        changed = true
+        return
+      }
+      if (reason) {
+        dropped.push({ index, number: doc.number, reason })
+        items[index] = { prompt: it.prompt, lines: it.lines }
+        changed = true
+      } else if (stockOnly) {
+        const want = it.lines.find(l => l.account_code === links.cogs), have = got.lines.find(l => l.account_code === links.cogs)
+        notes.push({ index, text: `${doc.number}: HPP dihitung dari kartu persediaan KAS (${rp(have ? have.debit : '0')}), kunci naskah ${rp(want ? want.debit : '0')}. Bedanya karena transaksi persediaan sebelumnya (mis. retur) tetap soal jurnal.` })
+      }
+    })
+    if (!changed) break
+  }
+  return { items, kept: items.filter(i => i.document).length, dropped, notes }
+}
+
+// Jenis nota dari teks soal (untuk soal jurnal dari templat Excel atau AI yang tidak mengisi "document").
+// Retur, nota kredit/debit, penyesuaian, dan memo tetap soal jurnal (null).
+export function guessBukti(prompt: string, date: string, contacts: NonNullable<MaterialContext['contacts']>): Bukti | null {
+  const p = prompt.replace(/\s+/g, ' ')
+  if (/retur|nota (kredit|debit)|penyesuaian|memo|koreksi|penyusutan|kerugian piutang/i.test(p)) return null
+  const number = p.match(/\b(?:no\.?|nomor)\s*:?\s*([A-Z0-9][\w/.-]*\d[\w/-]*)/i)?.[1]?.replace(/[.,]$/, '')
+  if (!number || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  const low = p.toLowerCase()
+  const find = (kind: string) => contacts.filter(c => c.kind === kind).sort((a, b) => b.name.length - a.name.length).find(c => low.includes(c.name.toLowerCase()))
+  const terms = p.match(/\d+(?:[.,]\d+)?\s*\/\s*\d+\s*,?\s*(?:n|net)\s*\/?\s*\d+/i)?.[0]
+  const base = { number, date }
+  if (/faktur penjualan|nota penjualan|nota kontan|penjualan (kredit|tunai)/i.test(p)) {
+    const c = find('customer'), cash = /nota kontan|penjualan tunai|secara tunai|dibayar tunai/i.test(p)
+    const name = c?.name ?? p.match(/kepada ([A-Z][\w .&-]+?)(?= \d| untuk| sebanyak| atas|,|\.)/)?.[1]
+    if (!c && !cash) return null
+    return { ...base, kind: 'sales_invoice', ...(name ? { party: name } : {}), ...(c?.code ? { party_code: c.code } : {}), ...(cash ? { cash: true } : {}), ...(terms && !cash ? { terms } : {}) }
+  }
+  if (/faktur pembelian|nota pembelian|pembelian (kredit|tunai)/i.test(p)) {
+    const c = find('supplier'), cash = /pembelian tunai|secara tunai|dibayar tunai/i.test(p)
+    if (!c && !cash) return null
+    return { ...base, kind: 'purchase_invoice', ...(c ? { party: c.name, ...(c.code ? { party_code: c.code } : {}) } : {}), ...(cash ? { cash: true } : {}), ...(terms && !cash ? { terms } : {}) }
+  }
+  if (/penerimaan kas|kas masuk|kuitansi|menerima/i.test(p)) {
+    const c = find('customer')
+    if (c && /piutang|pelunasan|faktur/i.test(p)) return { ...base, kind: 'customer_receipt', party: c.name, ...(c.code ? { party_code: c.code } : {}) }
+    return { ...base, kind: 'cash_in' }
+  }
+  if (/pengeluaran kas|kas keluar|membayar|pembayaran|melunasi|pengisian/i.test(p)) {
+    const c = find('supplier')
+    if (c && /utang|hutang|pelunasan|faktur/i.test(p)) return { ...base, kind: 'supplier_payment', party: c.name, ...(c.code ? { party_code: c.code } : {}) }
+    return { ...base, kind: 'cash_out' }
+  }
+  return null
+}
+
+// Sistem persediaan dan kode pajak dari ketentuan naskah ("sistem persediaan perpetual", "PPN 10%").
+export function settingsFromText(text: string): { inventory?: 'periodic' | 'perpetual'; tax?: string } {
+  const out: { inventory?: 'periodic' | 'perpetual'; tax?: string } = {}
+  if (/perp[ea]c?tual/i.test(text)) out.inventory = 'perpetual'
+  else if (/periodi[kc]|sistem fisik/i.test(text)) out.inventory = 'periodic'
+  const rate = text.match(/PPN[^\d%]{0,20}(\d{1,2})\s*%/i)?.[1]
+  if (rate === '10') out.tax = 'PPN-SEPULUH'; else if (rate === '11') out.tax = 'PPN-DPP'; else if (rate === '12') out.tax = 'PPN'
+  return out
 }

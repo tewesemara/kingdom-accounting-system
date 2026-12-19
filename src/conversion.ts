@@ -416,3 +416,22 @@ export function sheetsToDraft(sheets: Record<string, string[][]>, fallbackYear: 
     stock: cleanStock((find('Persediaan awal') ?? []).slice(1).map(r => ({ code: r[0], name: r[1], unit: r[2], method: r[3], qty: r[4], unit_cost: r[5] }))),
   } }
 }
+
+// Akun akumulasi penyusutan yang sama dengan akun asetnya (naskah salah ketik, mis. 1-3401 dua kali) diganti dengan akun
+// akumulasi yang namanya cocok di daftar akun naskah (mis. "Equiptment Accumulated Depr." 1-3402).
+export function fixAssetAccounts(draft: Draft): { draft: Draft; fixed: string[] } {
+  const fixed: string[] = []
+  if (!draft.assets?.length || !draft.accounts.length) return { draft, fixed }
+  const accum = /accum|akum|penyusutan|depr/i
+  const assets = draft.assets.map(a => {
+    const known = draft.accounts.find(x => x.code === a.accum_account)
+    if (a.accum_account && a.accum_account !== a.asset_account && known && accum.test(known.name)) return a
+    const assetName = draft.accounts.find(x => x.code === a.asset_account)?.name ?? a.name
+    const word = assetName.toLowerCase().split(/[^a-z]+/).find(w => w.length > 3) ?? a.name.toLowerCase()
+    const hit = draft.accounts.find(x => x.code !== a.asset_account && accum.test(x.name) && x.name.toLowerCase().includes(word))
+    if (!hit) return a
+    fixed.push(`${a.code} ${a.name}: akun akumulasi ${a.accum_account || '(kosong)'} menjadi ${hit.code} ${hit.name}`)
+    return { ...a, accum_account: hit.code }
+  })
+  return { draft: { ...draft, assets }, fixed }
+}

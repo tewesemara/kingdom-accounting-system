@@ -6,7 +6,8 @@ import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
 import { cleanAccountMap, cleanDocAccounts, cleanOpening, mergeOpening, openingAccounts, recodeItems } from './docAccounts'
-import { draftFromExtract, draftToRaw, draftToSheets, kasControlCodes, openingLinesWithContacts, sheetsToDraft, type Draft } from './conversion'
+import { draftFromExtract, draftToRaw, draftToSheets, fixAssetAccounts, kasControlCodes, openingLinesWithContacts, sheetsToDraft, type Draft } from './conversion'
+import { guessBukti, settingsFromText, settleDocuments, type MaterialContext } from './bukti'
 import { ConversionReview, type MaterialChoice } from './ConversionReview'
 import { reportPrompts } from './ReportQuestion'
 import { checkItems, parseCsv, readDocxText, readXlsxSheets, rowsToItems, templateHeader, templateRows } from './questionImport'
@@ -153,6 +154,36 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   const cameraInput = useRef<HTMLInputElement>(null)
   const [queue, setQueue] = useState<Nota[]>([])
   const postable = accounts.filter(a => !a.is_header && a.is_active !== false)
+  // Sebelum tabel periksa: akun akumulasi aset yang salah ketik dibetulkan, dan (Mode Transaksi) setiap transaksi dijadikan nota yang
+  // dilengkapi dari teks soal dan kunci naskah. Nota hanya dipakai bila kunci yang dihitung KAS sama dengan kunci naskah.
+  const prepareReview = (input: Draft, meta?: AssignmentMeta): { draft: Draft; notes: string[]; meta?: AssignmentMeta } => {
+    const { draft, fixed } = fixAssetAccounts(input)
+    const notes = fixed.length ? [t(`Akun akumulasi penyusutan dibetulkan: ${fixed.join('; ')}.`, `Accumulated depreciation accounts fixed: ${fixed.join('; ')}.`)] : []
+    if (!(bukti && accounting)) return { draft, notes, meta }
+    const found = settingsFromText(`${draft.instructions}\n${meta?.instructions ?? ''}`)
+    const inventory: 'periodic' | 'perpetual' = (meta?.inventory === 'perpetual' || meta?.inventory === 'periodic' ? meta.inventory : found.inventory)
+      ?? (notaContext?.inventory === 'perpetual' ? 'perpetual' : 'periodic')
+    const tax = found.tax ?? meta?.tax ?? notaContext?.taxCode ?? 'PPN'
+    const own = draft.accounts.length > 0
+    const ctx: MaterialContext = { accounts: own ? draft.accounts : postable, inventory, taxCode: tax,
+      stock: own ? draft.stock ?? [] : notaContext?.stock ?? [], contacts: own ? draft.contacts ?? [] : notaContext?.contacts ?? [] }
+    const cases = draft.items.map((item, index) => ({ item, index })).filter(x => x.item.kind === 'case' && x.item.entry_kind === 'general')
+    const result = settleDocuments(cases.map(({ item }) => ({ prompt: item.prompt, lines: item.lines,
+      document: item.document ?? guessBukti(item.prompt, item.tx_date, ctx.contacts ?? []) ?? undefined })), ctx)
+    const items = draft.items.slice()
+    cases.forEach(({ index }, n) => {
+      const doc = result.items[n].document
+      const { document: _old, ...rest } = items[index]
+      items[index] = doc ? { ...rest, document: doc } : rest
+    })
+    const total = cases.length
+    notes.push(t(`Mode Transaksi: ${result.kept} dari ${total} transaksi menjadi nota yang diinput murid. Kunci jurnal setiap nota sama dengan kunci naskah${result.notes.length ? `, kecuali HPP pada ${result.notes.length} faktur penjualan yang dijelaskan di bawah` : ''} (persediaan ${inventory === 'perpetual' ? 'perpetual' : 'periodik'}, ${tax === 'PPN-SEPULUH' ? 'PPN 10%' : tax === 'PPN-DPP' ? 'PPN 12% DPP 11/12' : tax === 'BEBAS' ? 'tanpa PPN' : 'PPN 12%'}).`,
+      `Transaction Mode: ${result.kept} of ${total} transactions became documents whose journal matches the paper's key.`))
+    if (result.dropped.length) notes.push(t(`Tetap soal jurnal karena tidak bisa diinput sebagai nota: ${result.dropped.map(d => `${d.number} (${d.reason})`).join('; ')}.`,
+      `Kept as journal questions: ${result.dropped.map(d => `${d.number} (${d.reason})`).join('; ')}.`))
+    notes.push(...result.notes.map(n => n.text))
+    return { draft: { ...draft, items }, notes, meta: { title: meta?.title ?? draft.title, instructions: meta?.instructions ?? draft.instructions, overwrite: meta?.overwrite ?? false, inventory, tax } }
+  }
   const codes = postable.map(a => a.code)
 
   const finish = (raw: unknown, meta?: AssignmentMeta, extra: string[] = [], note?: string, known = codes, added: PackageItem[] = []) => {
@@ -329,10 +360,12 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       `Account codes adjusted for the subsidiary ledgers: ${ctl.swaps.map(([from, to, name]) => `${name} ${from} → ${to}`).join('; ')}.`))
     const swap = new Map(ctl.swaps.map(([from, to]) => [from, to]))
     const aiMap = new Map([...cleanAccountMap(mapping, codes)].map(([from, to]) => [swap.get(from) ?? from, to]))
-    setReview({ draft: ctl.draft, notes: note ? [note, ...notes] : notes, meta, aiMap })
+    const ready = prepareReview(ctl.draft, meta)
+    setReview({ draft: ready.draft, notes: [...(note ? [note] : []), ...notes, ...ready.notes], meta: ready.meta, aiMap })
   }
 
-  const reviewMeta = (r: Review): AssignmentMeta => ({ title: r.draft.title, instructions: r.draft.instructions, overwrite: r.meta?.overwrite ?? false })
+  const reviewMeta = (r: Review): AssignmentMeta => ({ title: r.draft.title, instructions: r.draft.instructions, overwrite: r.meta?.overwrite ?? false,
+    ...(r.meta?.inventory ? { inventory: r.meta.inventory } : {}), ...(r.meta?.tax ? { tax: r.meta.tax } : {}) })
 
   // Materi baru dari naskah: daftar akun naskah dipasang di perusahaan latihan setiap murid beserta jurnal saldo awal dari neraca saldonya.
   const useDocument = (r: Review, choice: MaterialChoice) => run(t('Membuat materi dari naskah…', 'Creating the material…'), async () => {
@@ -348,6 +381,11 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     if (failure) {
       const known = Object.keys(materialErrors).find(k => failure.message.includes(k))
       throw new Error(known ? t(...materialErrors[known]) : failure.message)
+    }
+    // Sistem persediaan dan kode pajak materi baru mengikuti naskah, supaya kunci nota Mode Transaksi sama dengan yang dihitung di tabel periksa.
+    if (r.meta?.inventory === 'perpetual' || r.meta?.inventory === 'periodic') {
+      const { error: settingsFailure } = await supabase!.rpc('kas_material_settings', { material: data as string, system: r.meta.inventory, tax: r.meta.tax || 'PPN' })
+      if (settingsFailure) console.warn('kas_material_settings', settingsFailure.message)
     }
     const list: Account[] = draft.accounts.map(a => ({ code: a.code, name: a.name, name_en: a.name, kind: a.kind, normal_balance: a.normal }))
     onMaterial({ id: data as string, title: choice.title, accounts: list, year })
@@ -388,7 +426,8 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       if (saved) {
         if (!saved.draft.items.length) throw new Error(t('Templat naskah tidak berisi soal.', 'The template has no questions.'))
         const notes = saved.year !== year ? [t(`Templat ini untuk tahun buku ${saved.year}, sedangkan tugas ini tahun ${year}. Ubah tanggalnya bila perlu.`, `This template is for ${saved.year}; the assignment uses ${year}.`)] : []
-        setReview({ draft: saved.draft, notes, aiMap: new Map() })
+        const ready = prepareReview(saved.draft)
+        setReview({ draft: ready.draft, notes: [...notes, ...ready.notes], meta: ready.meta, aiMap: new Map() })
       } else finish(rowsToItems(sheets.find(([n]) => n.trim().toLowerCase() === 'soal')?.[1] ?? sheets[0][1]))
     }
     else if (name.endsWith('.csv') || name.endsWith('.txt')) finish(rowsToItems(parseCsv(await file.text())))

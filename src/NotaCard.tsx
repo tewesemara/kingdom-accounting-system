@@ -16,8 +16,9 @@ export function NotaCard({ doc }: { doc: Bukti }) {
   const menu = buktiMenus[doc.kind]
   const invoice = doc.kind === 'sales_invoice' || doc.kind === 'purchase_invoice'
   const settle = doc.kind === 'customer_receipt' || doc.kind === 'supplier_payment'
-  const tax = taxCodes.find(c => c.code === (doc.tax_code ?? 'PPN'))
-  const lines = (doc.lines ?? []).map(l => ({ qty: num(l.qty), price: num(l.price), discount_pct: num(l.discount_pct ?? '') || '', tax_code: doc.tax_code ?? 'PPN', account: '' }))
+  const taxOf = (code: string) => taxCodes.find(c => c.code === code)
+  const docTax = doc.tax_code ?? 'PPN'
+  const lines = (doc.lines ?? []).map(l => ({ qty: num(l.qty), price: num(l.price), discount_pct: num(l.discount_pct ?? '') || '', tax_code: l.tax_code || docTax, account: '' }))
   const totals = invoice ? invoiceTotals(lines, taxCodes, doc.kind === 'purchase_invoice' ? sen(doc.freight) : 0n) : null
   const date = new Date(doc.date + 'T00:00').toLocaleDateString(language === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
   const otherParty = doc.kind === 'sales_invoice' || doc.kind === 'customer_receipt' ? t('Pelanggan', 'Customer') : t('Pemasok', 'Supplier')
@@ -31,11 +32,12 @@ export function NotaCard({ doc }: { doc: Bukti }) {
     </dl>
     {invoice && totals && <table className="statement nota-lines"><thead><tr><th>{t('Barang / jasa', 'Item / service')}</th><th className="num">{t('Kuantitas', 'Qty')}</th>
       <th className="num">{t('Harga', 'Price')}</th><th className="num">{t('Diskon', 'Disc')}</th><th className="num">{t('Jumlah', 'Amount')}</th></tr></thead>
-      <tbody>{(doc.lines ?? []).map((l, i) => <tr key={i}><td>{[l.item_code, l.description].filter(Boolean).join(' · ') || '—'}</td>
+      <tbody>{(doc.lines ?? []).map((l, i) => <tr key={i}><td>{[l.item_code, l.description].filter(Boolean).join(' · ') || '—'}
+        {l.tax_code === 'BEBAS' && docTax !== 'BEBAS' && <span className="muted"> ({t('tidak kena PPN', 'no VAT')})</span>}</td>
         <td className="num">{Number(num(l.qty) || 0).toLocaleString(language)} {l.unit ?? ''}</td><td className="num">{money(sen(l.price))}</td>
         <td className="num">{Number(num(l.discount_pct ?? '') || 0) ? `${Number(num(l.discount_pct ?? ''))}%` : ''}</td><td className="num">{money(totals.amounts[i] ?? 0n)}</td></tr>)}
         <tr className="total"><td colSpan={4}>{t('Subtotal', 'Subtotal')}</td><td className="num">{money(totals.subtotal)}</td></tr>
-        {totals.taxes.filter(x => x.tax).map(x => <tr key={x.code}><td colSpan={4}>{tax?.name ?? x.code}{x.dpp !== x.base ? ` (DPP ${money(x.dpp)})` : ''}</td><td className="num">{money(x.tax)}</td></tr>)}
+        {totals.taxes.filter(x => x.tax).map(x => <tr key={x.code}><td colSpan={4}>{taxOf(x.code)?.name ?? x.code}{x.dpp !== x.base ? ` (DPP ${money(x.dpp)})` : ''}</td><td className="num">{money(x.tax)}</td></tr>)}
         {totals.freight > 0n && <tr><td colSpan={4}>{t('Ongkos angkut', 'Freight')}</td><td className="num">{money(totals.freight)}</td></tr>}
         <tr className="grand"><td colSpan={4}>{t('Total', 'Total')}</td><td className="num">{money(totals.total)}</td></tr></tbody></table>}
     {settle && <table className="statement nota-lines"><thead><tr><th>{t('Untuk pelunasan', 'In payment of')}</th><th className="num">{t('Jumlah', 'Amount')}</th><th className="num">{t('Potongan', 'Discount')}</th></tr></thead>
@@ -76,7 +78,7 @@ export function BuktiEditor({ doc, onChange }: { doc: Bukti; onChange: (doc: Buk
     {invoice && <label className="choice"><input type="checkbox" checked={!!doc.cash} onChange={e => set({ cash: e.target.checked })}/>{t('Tunai', 'Cash')}</label>}
     {!settle && <div className="table-scroll"><table className="doc-lines"><thead><tr>
       {invoice && <th>{t('Kode barang', 'Item code')}</th>}<th>{t('Kode akun (jasa/lawan)', 'Account (service/other)')}</th><th>{t('Keterangan', 'Description')}</th>
-      {invoice && <th className="num">{t('Kuantitas', 'Qty')}</th>}<th className="num">{invoice ? t('Harga', 'Price') : t('Jumlah', 'Amount')}</th>{invoice && <th className="num">{t('Diskon %', 'Disc %')}</th>}<th/></tr></thead>
+      {invoice && <th className="num">{t('Kuantitas', 'Qty')}</th>}<th className="num">{invoice ? t('Harga', 'Price') : t('Jumlah', 'Amount')}</th>{invoice && <th className="num">{t('Diskon %', 'Disc %')}</th>}{invoice && <th>{t('Pajak baris', 'Line tax')}</th>}<th/></tr></thead>
       <tbody>{lines.map((l, i) => <tr key={i}>
         {invoice && <td><input value={l.item_code ?? ''} onChange={e => setLine(i, { item_code: e.target.value || undefined })}/></td>}
         <td><input value={l.account_code ?? ''} onChange={e => setLine(i, { account_code: e.target.value || undefined })}/></td>
@@ -84,6 +86,8 @@ export function BuktiEditor({ doc, onChange }: { doc: Bukti; onChange: (doc: Buk
         {invoice && <td><input inputMode="decimal" value={String(l.qty ?? '')} onChange={e => setLine(i, { qty: e.target.value })}/></td>}
         <td><input inputMode="decimal" value={String(l.price ?? '')} onChange={e => setLine(i, { price: e.target.value })}/></td>
         {invoice && <td><input inputMode="decimal" value={String(l.discount_pct ?? '')} onChange={e => setLine(i, { discount_pct: e.target.value })}/></td>}
+        {invoice && <td><select value={l.tax_code ?? ''} aria-label={t('Pajak baris', 'Line tax')} onChange={e => setLine(i, { tax_code: e.target.value || undefined })}>
+          <option value="">{t('Ikut nota', 'Same as document')}</option>{taxCodes.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}</select></td>}
         <td><button type="button" className="icon-button" aria-label={t('Hapus baris', 'Remove line')} onClick={() => set({ lines: lines.filter((_, j) => j !== i) })}><Trash2 size={16}/></button></td>
       </tr>)}</tbody></table></div>}
     {!settle && <div className="actions"><button type="button" className="secondary" onClick={() => set({ lines: [...lines, { description: '', qty: '1', price: '' }] })}><Plus size={16}/>{t('Tambah baris', 'Add line')}</button></div>}

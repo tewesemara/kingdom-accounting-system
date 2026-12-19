@@ -109,7 +109,8 @@ export function settlementJournal(kind: 'customer_receipt' | 'supplier_payment',
   return mergeJournal([
     { account: links.payable, debit: applied, credit: 0n, contact: true },
     { account: opts.cashAccount, debit: 0n, credit: cash },
-    { account: opts.perpetual ? links.inventory : links.purchase_discount, debit: 0n, credit: discount }])
+    // Perpetual: ke akun Potongan Pembelian bila ada (naskah UKK/MYOB), selain itu mengurangi Persediaan (kas_048).
+    { account: opts.perpetual && !links.purchase_discount ? links.inventory : links.purchase_discount, debit: 0n, credit: discount }])
 }
 
 // Kas masuk/keluar: tiap baris akun lawan, satu baris kas untuk totalnya.

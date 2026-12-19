@@ -62,6 +62,10 @@ async function scenario(system, method) {
     { kind: 'supplier_payment', number: 'BKK-1', date: '2026-12-12', party: 'PT Grosir', settles: [{ invoice: 'FB-1', amount: 500000 }] },
     { kind: 'cash_out', number: 'KK-1', date: '2026-12-13', lines: [{ account_code: expense, description: 'Listrik', price: 300000 }] },
     { kind: 'cash_in', number: 'KM-1', date: '2026-12-14', lines: [{ account_code: '3-1000', description: 'Setoran modal', price: 1000000 }] },
+    // kas_048: PPN 10%, baris ongkos kirim tanpa PPN, dan potongan pembelian (perpetual: ke akun Potongan Pembelian bila ada).
+    { kind: 'sales_invoice', number: 'FJ-3', date: '2026-12-15', party: 'Toko Sinar', tax_code: 'PPN-SEPULUH', lines: [{ item_code: 'BRG-01', qty: 2, price: 100000 },
+      { account_code: '4-1000', description: 'Ongkos kirim', qty: 1, price: 25000, tax_code: 'BEBAS' }] },
+    { kind: 'supplier_payment', number: 'BKK-2', date: '2026-12-16', party: 'PT Grosir', settles: [{ invoice: 'FB-2', amount: 500000, discount: 10000 }] },
   ].map(d => b.cleanBukti(d))
   const keys = b.buktiKeys(docs, { accounts, inventory: system, taxCode: 'PPN', stock: [{ code: 'BRG-01', name: 'Kemeja', method, qty: 0, unit_cost: 0 }] })
   for (const k of keys) assert.deepEqual(k.problems, [])
@@ -72,13 +76,13 @@ async function scenario(system, method) {
     let doc
     if (d.kind.endsWith('invoice')) doc = { kind: d.kind, number: d.number, date: d.date, contact_id: d.cash ? null : contact, is_cash: !!d.cash,
       freight: d.freight ?? '0', lines: d.lines.map(l => ({ item_id: l.item_code ? item : null, account_code: l.item_code ? null : l.account_code,
-        qty: l.qty, price: l.price, discount_pct: l.discount_pct ?? '0', tax_code: d.tax_code ?? 'PPN' })) }
+        qty: l.qty, price: l.price, discount_pct: l.discount_pct ?? '0', tax_code: l.tax_code ?? d.tax_code ?? 'PPN' })) }
     else if (d.kind === 'customer_receipt' || d.kind === 'supplier_payment') {
       // Murid mengisi potongan dari syarat pembayaran (KAS menyarankannya di formulir).
       const open = await rows('select invoice_id, outstanding::text from kas_open_items($1,$2)',[company, contact])
       const inv = open.find(o => o.invoice_id === ids[d.settles[0].invoice])
       const applied = d.settles[0].amount ?? inv.outstanding
-      const disc = d.terms ? (Number(applied) * 0.02).toFixed(2) : '0'
+      const disc = d.settles[0].discount !== undefined ? String(d.settles[0].discount) : d.terms ? (Number(applied) * 0.02).toFixed(2) : '0'
       doc = { kind: d.kind, number: d.number, date: d.date, contact_id: contact, settlements: [{ invoice_id: inv.invoice_id, applied, discount: disc }] }
     } else doc = { kind: d.kind, number: d.number, date: d.date, lines: d.lines.map(l => ({ account_code: l.account_code, amount: l.price })) }
     await db.query('select kas_document_post($1,$2,$3)',[company, request, JSON.stringify(doc)])

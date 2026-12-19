@@ -50,6 +50,9 @@ test('receipt, payment, cash in/out journals', () => {
   assert.deepEqual(rows(m.settlementJournal('customer_receipt', 109890000n, 1980000n, links, { cashAccount: '1-1100', perpetual: false })),
     [['1-1100','1079100.00','0.00',''], ['4-1200','19800.00','0.00',''], ['1-1300','0.00','1098900.00','kontak']])
   assert.deepEqual(rows(m.settlementJournal('supplier_payment', 100000000n, 2000000n, links, { cashAccount: '1-1200', perpetual: true })),
+    [['2-1100','1000000.00','0.00','kontak'], ['1-1200','0.00','980000.00',''], ['5-1300','0.00','20000.00','']])
+  // Perpetual tanpa akun Potongan Pembelian: potongan mengurangi Persediaan (kas_048).
+  assert.deepEqual(rows(m.settlementJournal('supplier_payment', 100000000n, 2000000n, { ...links, purchase_discount: '' }, { cashAccount: '1-1200', perpetual: true })),
     [['2-1100','1000000.00','0.00','kontak'], ['1-1200','0.00','980000.00',''], ['1-1700','0.00','20000.00','']])
   assert.deepEqual(rows(m.cashJournal('cash_out', [{ account: '6-1700', amount: 5000000n }], '1-1200')),
     [['6-1700','50000.00','0.00',''], ['1-1200','0.00','50000.00','']])
