@@ -107,6 +107,14 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
         const { data, error } = await supabase.auth.signUp({ email, password,
           options: { emailRedirectTo: confirmRedirect(), data: { display_name: form.get('name'), edition: 'education', role, ...(role === 'student' ? { nis: nis.trim() } : {}) } } })
         if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') throw error
+        // Email yang sudah terdaftar (lewat email atau Google): Supabase tidak mengirim email apa pun dan mengembalikan
+        // pengguna tanpa identitas. Arahkan ke Masuk, jangan ke halaman Cek email yang tidak akan pernah terisi.
+        if (error || (data.user && (data.user.identities?.length ?? 0) === 0)) {
+          setMode('login'); setFailed(false)
+          setNotice(t('Email ini sudah terdaftar di KAS, jadi tidak ada email konfirmasi yang dikirim. Silakan Masuk dengan email dan kata sandinya, atau pilih Masuk dengan Google bila dulu mendaftar lewat Google. Lupa kata sandi? Pilih Lupa kata sandi.',
+            'This email is already registered in KAS, so no confirmation email was sent. Sign in with its password, or choose Sign in with Google if you signed up with Google. Forgot the password? Choose Forgot password.'))
+          return
+        }
         // Akun baru menunggu konfirmasi email: ruang kerja baru terbuka setelah tautan di email diklik.
         if (!data.session) setMode('check')
       } else if (activeMode === 'forgot') {
