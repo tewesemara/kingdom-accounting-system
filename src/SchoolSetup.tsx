@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { BookOpen, CheckCircle2, Copy, School as SchoolIcon, UserPlus } from 'lucide-react'
 import { supabase, unwrap } from './data'
 import { ActionForm, Field, Notice, errorText, useT } from './ui'
@@ -110,6 +110,50 @@ export function SchoolSetup({ schools, classCount, teacherCount, onChanged, onOp
           </span>)}</div>
           {onOpenConsole && <div><button className="secondary" onClick={onOpenConsole}>{t('Buka Konsol Admin Sekolah', 'Open school admin console')}</button></div>}
         </>}
+      </li>
+    </ol>
+  </section>
+}
+
+// Guru yang belum terhubung ke sekolah mana pun (masukan Tewe, 19 Des 2026: "guru seharusnya bisa membuat kelas sendiri").
+// Dua jalan: gabung ke sekolah dengan kode sekolah (kelas dibuat setelah admin sekolah menyetujui), atau, bila akun guru
+// sudah disetujui, buat sekolah sendiri lalu langsung membuat kelas.
+export function TeacherStart({ approved, onChanged, join }: { approved: boolean; onChanged: () => void; join: ReactNode }) {
+  const db = supabase!
+  const t = useT()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function openSchool(form: FormData) {
+    setError(''); setBusy(true)
+    const r = await db.rpc('kas_school_open', { school_name: get(form, 'school') })
+    setBusy(false)
+    if (r.error) {
+      setError(r.error.message.includes('duplicate') ? t('Anda sudah punya sekolah dengan nama itu.', 'You already have a school with that name.') : errorText(t, r.error.message))
+      return
+    }
+    onChanged()
+  }
+  return <section className="stack school-setup">
+    <h2><BookOpen size={20} aria-hidden="true"/> {t('Buat kelas Anda', 'Create your class')}</h2>
+    <p className="muted">{t('Setiap kelas di KAS berada di sebuah sekolah. Pilih salah satu cara di bawah; setelah itu formulir Buat kelas muncul di halaman ini.',
+      'Every KAS class belongs to a school. Pick one of the options below; the Create class form then appears on this page.')}</p>
+    {error && <Notice error>{error}</Notice>}
+    <ol className="setup-steps">
+      <li data-state="now">
+        <div className="setup-head"><span className="setup-num" aria-hidden="true">A</span><strong>{t('Sekolah saya sudah ada di KAS', 'My school is already on KAS')}</strong></div>
+        {join}
+      </li>
+      <li data-state={approved ? 'now' : 'later'}>
+        <div className="setup-head"><span className="setup-num" aria-hidden="true">B</span><strong><SchoolIcon size={16} aria-hidden="true"/> {t('Sekolah saya belum ada di KAS', 'My school is not on KAS yet')}</strong></div>
+        {approved ? <>
+          <p className="muted">{t('Buat sekolah Anda sendiri dengan nama sekolah saja, lalu langsung buat kelas. Anda menjadi pengelola sekolah itu dan bisa mengajak guru lain dengan kode sekolah.',
+            'Create your school with just its name, then create classes right away. You manage that school and can invite other teachers with the school code.')}</p>
+          <form className="action-form" onSubmit={e => { e.preventDefault(); void openSchool(new FormData(e.currentTarget)) }}>
+            <fieldset disabled={busy}><div className="fields">
+              <Field label={t('Nama sekolah', 'School name')}><input name="school" required maxLength={120} placeholder="SMK Negeri 1 Denpasar"/></Field>
+            </div><button className="primary" type="submit">{busy ? t('Menyimpan…', 'Saving…') : t('Buat sekolah', 'Create school')}</button></fieldset>
+          </form>
+        </> : <p className="muted">{t('Bisa dipakai setelah akun guru Anda disetujui owner KAS atau admin sekolah.', 'Available once your teacher account is approved by the KAS owner or a school admin.')}</p>}
       </li>
     </ol>
   </section>
