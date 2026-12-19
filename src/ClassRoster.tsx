@@ -228,7 +228,8 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
         {capacity < students.length && <Notice>{t(`Kursi (${capacity}) lebih sedikit dari murid (${students.length}). Tambah baris atau kursi.`, `Fewer seats (${capacity}) than students (${students.length}). Add rows or seats.`)}</Notice>}
         {dirty && <Notice>{t('Ada perubahan yang belum disimpan.', 'You have unsaved changes.')}</Notice>}
         {message && <Notice>{message}</Notice>}
-      </> : <p className="muted">{t('Denah tempat duduk kelas Anda. Meja Anda ditandai.', 'Your class seating plan. Your seat is highlighted.')}</p>}
+      </> : <p className="muted">{seatOf.size ? t('Denah tempat duduk kelas Anda. Meja Anda ditandai.', 'Your class seating plan. Your seat is highlighted.')
+        : t('Guru belum mengatur denah meja. Daftar teman sekelas ada di samping.', 'Your teacher has not arranged the seats yet. Your classmates are listed alongside.')}</p>}
       <div className="seat-layout">
         {grid}
         {data.can_edit && <aside className="seat-waiting" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); unseat(e.dataTransfer.getData('text/plain')) }}
@@ -238,6 +239,12 @@ export function ClassRoster({ classes, books = [] }: { classes: Classroom[]; boo
             onDragStart={e => dragStart(e, s.user_id)} onClick={e => { e.stopPropagation(); setPicked(picked === s.user_id ? null : s.user_id) }}>{s.name}</button>)
             : <p className="muted">{t('Semua murid sudah dapat meja.', 'Everyone has a seat.')}</p>}
           {picked && seatOf.has(picked) && <p className="muted">{t('Klik di sini untuk melepas murid dari meja.', 'Click here to unseat the student.')}</p>}
+        </aside>}
+        {/* Murid melihat semua teman sekelasnya (keputusan Tewe 19 Des 2026), juga sebelum guru mengatur meja. */}
+        {!data.can_edit && <aside className="seat-waiting seat-classmates">
+          <h3>{t('Teman sekelas', 'Classmates')} ({students.length})</h3>
+          {students.map(s => { const p = seatOf.get(s.user_id)
+            return <span key={s.user_id} className="seat-chip" data-me={s.me || undefined}>{s.name}{s.me ? t(' (Anda)', ' (you)') : ''}{p ? ` · ${seatLabel(p[0], p[1])}` : ''}</span> })}
         </aside>}
       </div>
     </section>}

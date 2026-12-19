@@ -926,6 +926,8 @@ fieldset.question,.report-group{min-width:0}
 .seat-waiting{border:1px dashed #b9c7d8;border-radius:12px;padding:.7rem;display:flex;flex-wrap:wrap;gap:.4rem;align-content:start;min-height:120px;background:#fafcff}
 .seat-waiting h3{width:100%;margin:0 0 .2rem;font-size:.95rem}
 .seat-chip{min-height:0;padding:.3rem .6rem;border-radius:999px;background:#fff;border:1px solid #c7d3e2;color:#0b1a33;font-weight:500;font-size:.82rem;cursor:grab}
+.seat-classmates .seat-chip{cursor:default}
+.seat-classmates .seat-chip[data-me]{border-color:#f08a24;font-weight:700}
 @media (max-width:780px){
   .seat-layout{grid-template-columns:minmax(0,1fr)}
   .seat-plan{--aisle:8px;padding:.5rem}
