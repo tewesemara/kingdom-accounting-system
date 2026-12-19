@@ -5,8 +5,10 @@ import { BookOpen, Camera, FileDown, Receipt, Sparkles, Upload, X } from 'lucide
 import { supabase, type Account } from './data'
 import { Field, Notice, useT } from './ui'
 import type { PackageItem } from './ukk'
+type SetupItem = Extract<PackageItem, { kind: 'setup' }>
+const setupText = 'Siapkan data awal perusahaan sesuai naskah soal di menu Data awal: daftar akun, neraca saldo awal, piutang per pelanggan, utang per pemasok, persediaan awal, dan aset tetap. Nilai dihitung otomatis saat tugas dikumpulkan.'
 import { cleanAccountMap, cleanDocAccounts, cleanOpening, mergeOpening, openingAccounts, recodeItems } from './docAccounts'
-import { draftFromExtract, draftToRaw, draftToSheets, fixAssetAccounts, kasControlCodes, openingLinesWithContacts, sheetsToDraft, type Draft } from './conversion'
+import { draftFromExtract, draftToRaw, draftToSheets, fixAssetAccounts, kasControlCodes, openingLinesWithContacts, recodeDraft, sheetsToDraft, type Draft } from './conversion'
 import { guessBukti, settingsFromText, settleDocuments, type MaterialContext } from './bukti'
 import { ConversionReview, type MaterialChoice } from './ConversionReview'
 import { reportPrompts } from './ReportQuestion'
@@ -92,7 +94,7 @@ export async function cropNota(jpegBase64: string, box: unknown): Promise<Blob> 
 }
 
 // Naskah soal yang sudah diterjemahkan ke format KAS menunggu diperiksa guru sebelum soalnya dimasukkan (lihat ConversionReview).
-type Review = { draft: Draft; notes: string[]; meta?: AssignmentMeta; aiMap: Map<string, string> }
+type Review = { draft: Draft; notes: string[]; meta?: AssignmentMeta; aiMap: Map<string, string>; swaps?: [string, string, string][] }
 const monthEnd = (date: string) => { const [y, m] = date.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) }
 const materialErrors: Record<string, [string, string]> = {
   too_many_materials: ['Kelas ini sudah punya 20 materi, batas maksimal.', 'This class already has 20 materials.'],
@@ -110,7 +112,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   accounts: Account[]; year: number; room: number; first: number; mode: string; minutes: string; subject?: string | null
   classroom?: string
   onAdd: (items: PackageItem[], meta?: AssignmentMeta) => void
-  onMaterial?: (material: { id: string; title: string; accounts: Account[]; year: number }) => void
+  onMaterial?: (material: { id: string; title: string; accounts: Account[]; year: number; self_setup?: boolean }) => void
   // Dipanggil saat tabel periksa naskah/AI dibuka atau ditutup, agar editor tugas bisa menyembunyikan daftar soalnya.
   onReviewing?: (open: boolean) => void
   notaContext?: NotaContext
@@ -361,7 +363,7 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
     const swap = new Map(ctl.swaps.map(([from, to]) => [from, to]))
     const aiMap = new Map([...cleanAccountMap(mapping, codes)].map(([from, to]) => [swap.get(from) ?? from, to]))
     const ready = prepareReview(ctl.draft, meta)
-    setReview({ draft: ready.draft, notes: [...(note ? [note] : []), ...notes, ...ready.notes], meta: ready.meta, aiMap })
+    setReview({ draft: ready.draft, notes: [...(note ? [note] : []), ...notes, ...ready.notes], meta: ready.meta, aiMap, swaps: ctl.swaps })
   }
 
   const reviewMeta = (r: Review): AssignmentMeta => ({ title: r.draft.title, instructions: r.draft.instructions, overwrite: r.meta?.overwrite ?? false,
@@ -370,14 +372,16 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
   // Materi baru dari naskah: daftar akun naskah dipasang di perusahaan latihan setiap murid beserta jurnal saldo awal dari neraca saldonya.
   const useDocument = (r: Review, choice: MaterialChoice) => run(t('Membuat materi dari naskah…', 'Creating the material…'), async () => {
     if (!classroom || !onMaterial) throw new Error(t('Simpan tugas di kelas dulu.', 'Save the assignment in a class first.'))
-    const { draft } = r
+    // Murid mengisi data awal sendiri: kode akun naskah dipakai apa adanya (pertukaran kode piutang/utang dibatalkan), karena murid
+    // mengetik kode dari naskah dan buku pembantu kini mengenali akun piutang/utang dari namanya.
+    const draft = choice.selfSetup && r.swaps?.length ? recodeDraft(r.draft, new Map(r.swaps.map(([from, to]) => [to, from]))) : r.draft
     const opening = draft.opening?.lines.length ? { date: draft.opening.date, label: draft.opening.label, lines: openingLinesWithContacts(draft) } : null
     const { data, error: failure } = await supabase!.rpc('kas_material_from_document', {
       classroom, material_title: choice.title.slice(0, 80), account_template: draft.template,
       fiscal_year: year, company_name: draft.company.trim(), add_student_name: choice.addName, accounts: draft.accounts, opening,
       contacts: draft.contacts?.length ? draft.contacts : null,
       assets: draft.assets?.length ? draft.assets.map(a => ({ ...a, life_years: Number(a.life_years) })) : null,
-      stock: draft.stock?.length ? draft.stock : null })
+      stock: draft.stock?.length ? draft.stock : null, self_setup: choice.selfSetup })
     if (failure) {
       const known = Object.keys(materialErrors).find(k => failure.message.includes(k))
       throw new Error(known ? t(...materialErrors[known]) : failure.message)
@@ -388,17 +392,22 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
       if (settingsFailure) console.warn('kas_material_settings', settingsFailure.message)
     }
     const list: Account[] = draft.accounts.map(a => ({ code: a.code, name: a.name, name_en: a.name, kind: a.kind, normal_balance: a.normal }))
-    onMaterial({ id: data as string, title: choice.title, accounts: list, year })
+    onMaterial({ id: data as string, title: choice.title, accounts: list, year, self_setup: choice.selfSetup })
     const dates = draft.items.map(i => i.tx_date).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
     const last = dates[dates.length - 1] ?? opening?.date ?? `${year}-12-31`
     // Neraca lajur sementara tidak dipakai (nanti jadi tugas tersendiri); soal laporan: laba rugi, perubahan modal, neraca.
     const extra: PackageItem[] = choice.withReport ? (['income', 'equity', 'balance'] as const).map(type => ({ kind: 'report' as const, prompt: reportPrompts[type], points: '10', cp_element: 'F2', answer: {},
       report: { type, source: 'student' as const, from: `${year}-01-01`, to: monthEnd(last), show_trial: true } })) : []
-    const extraNote = opening
+    const sections = ['accounts', ...(opening ? ['opening'] : []), ...(draft.contacts?.length ? ['contacts'] : []), ...(draft.stock?.length ? ['stock'] : []), ...(draft.assets?.length ? ['assets'] : [])] as SetupItem['setup']['sections']
+    const setupItem: SetupItem[] = choice.selfSetup ? [{ kind: 'setup', prompt: setupText, points: '20', cp_element: null, answer: {}, setup: { sections } }] : []
+    const extraNote = choice.selfSetup
+      ? t(`Materi "${choice.title}" dibuat. Buku latihan murid dimulai kosong: murid mengisi sendiri daftar akun dan data awal di menu Data awal. Soal "Siapkan data awal" ditambahkan dan dinilai otomatis dari data naskah.`,
+        'Material created. Students start with an empty book and enter the opening data themselves; a graded "Set up opening data" question was added.')
+      : opening
       ? t(`Materi "${choice.title}" dibuat: ${draft.accounts.length} akun naskah dan saldo awal ${opening.label || opening.date} sudah ada di perusahaan latihan setiap murid. Tugas ini memakai materi tersebut.`,
         `Material created with ${draft.accounts.length} accounts and the opening balance.`)
       : t(`Materi "${choice.title}" dibuat dengan ${draft.accounts.length} akun naskah. Tugas ini memakai materi tersebut.`, `Material created with ${draft.accounts.length} accounts.`)
-    finish(draftToRaw(draft.items), reviewMeta(r), [], extraNote, draft.accounts.map(a => a.code), extra)
+    finish(draftToRaw(draft.items), reviewMeta(r), [], extraNote, draft.accounts.map(a => a.code), [...setupItem, ...extra])
     setReview(null)
   })
 

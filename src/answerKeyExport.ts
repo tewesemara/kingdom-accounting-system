@@ -6,7 +6,7 @@ import type { Cell, Sheet } from './excel'
 
 export type KeyLine = { account_code: string; debit: string; credit: string }
 export type KeyItem = {
-  item_no: number; kind: 'case' | 'choice' | 'short' | 'report'; prompt: string; tx_date: string | null
+  item_no: number; kind: 'case' | 'choice' | 'short' | 'report' | 'setup'; prompt: string; tx_date: string | null
   options: string[] | null; report: { type: string } | null
 }
 export type KeyAnswer = { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] }

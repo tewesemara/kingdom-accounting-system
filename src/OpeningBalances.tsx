@@ -1,20 +1,22 @@
-// Menu Saldo awal ala MYOB (Setup > Balances): neraca saldo awal per akun, rincian piutang per pelanggan,
-// utang per pemasok, dan cek aset tetap. Disimpan sebagai satu jurnal saldo awal 1 Januari (RPC kas_opening_save)
-// yang boleh disimpan ulang selama Januari belum dikunci dan belum ada jurnal sebelum tanggalnya.
+// Menu Data awal (Setup > Balances ala MYOB): neraca saldo awal per akun, rincian piutang per pelanggan,
+// utang per pemasok, persediaan awal per barang, dan cek aset tetap. Disimpan sebagai satu jurnal saldo awal bertanggal
+// awal bulan (RPC kas_opening_save, kas_051) yang boleh disimpan ulang selama bulannya belum dikunci dan belum ada jurnal sebelumnya.
+// Persediaan awal disimpan terpisah sebagai barang masuk "Saldo awal" (RPC kas_opening_stock_save).
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { supabase, unwrap, type Account } from './data'
 import { formatMoney } from './money'
 import { AmountInput } from './AmountInput'
 import { DataTable, Language, Notice, errorText, useT } from './ui'
-import { buildOpeningItems, controlKind, detailTotals, netByAccount, readOpening, toCents, type OpeningAmount, type OpeningDetail } from './opening'
+import { buildOpeningItems, detailTotals, fromCents, makeControlKind, netByAccount, readOpening, toCents, type ControlKind, type OpeningAmount, type OpeningDetail } from './opening'
 
 type Contact = { id: string; kind: 'customer' | 'supplier'; code: string; name: string }
 type AssetRow = { id: string; code: string; name: string; acquired_on: string; cost: string; asset_account: string; accum_account: string }
-type Tab = 'trial' | 'customer' | 'supplier' | 'assets'
+export type OpeningTab = 'trial' | 'customer' | 'supplier' | 'stock' | 'assets'
+type Tab = OpeningTab
 const profitKinds = ['revenue', 'cost_of_sales', 'expense', 'other_income', 'other_expense']
 
-export function OpeningBalances({ company, canPost, onNavigate }: { company: string; canPost: boolean; onNavigate: (section: 'assets' | 'accounts') => void }) {
+export function OpeningBalances({ company, canPost, onNavigate, initialTab = 'trial', onTab }: { company: string; canPost: boolean; onNavigate: (section: 'assets' | 'accounts') => void; initialTab?: Tab; onTab?: (tab: Tab) => void }) {
   const db = supabase!
   const t = useT()
   const language = useContext(Language)
@@ -23,13 +25,15 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
   const [contacts, setContacts] = useState<Contact[]>([])
   const [assets, setAssets] = useState<AssetRow[]>([])
   const [years, setYears] = useState<number[]>([])
-  const [lockedJan, setLockedJan] = useState<number[]>([])
+  const [lockedMonths, setLockedMonths] = useState<string[]>([])
+  const [links, setLinks] = useState<{ receivable?: string | null; payable?: string | null }>({})
   const [firstEntry, setFirstEntry] = useState('')
   const [saved, setSaved] = useState<{ date: string } | null>(null)
-  const [year, setYear] = useState(0)
+  const [date, setDate] = useState('')
   const [amounts, setAmounts] = useState<Record<string, OpeningAmount>>({})
   const [details, setDetails] = useState<OpeningDetail[]>([])
-  const [tab, setTab] = useState<Tab>('trial')
+  const [tab, setTab] = useState<Tab>(initialTab)
+  useEffect(() => setTab(initialTab), [initialTab])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -43,14 +47,15 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
     async function load() {
       setLoading(true); setError('')
       try {
-        const [coa, people, fixed, fiscal, periods, opening, first] = await Promise.all([
+        const [coa, people, fixed, fiscal, periods, opening, first, linked] = await Promise.all([
           db.from('chart_of_accounts').select('code,name,name_en,kind,is_header,is_active,normal_balance').eq('company_id', company).order('code').then(unwrap),
           db.from('contacts').select('id,kind,code,name').eq('company_id', company).order('code').then(unwrap),
           db.from('fixed_assets').select('id,code,name,acquired_on,cost::text,asset_account,accum_account').eq('company_id', company).order('code').then(unwrap),
           db.from('fiscal_years').select('year').eq('company_id', company).order('year').then(unwrap),
-          db.from('accounting_periods').select('year,month,locked').eq('company_id', company).eq('month', 1).then(unwrap),
+          db.from('accounting_periods').select('year,month,locked').eq('company_id', company).then(unwrap),
           db.from('journal_entries').select('id,entry_date').eq('company_id', company).eq('kind', 'opening').order('entry_date').limit(1).then(unwrap),
           db.from('journal_entries').select('entry_date').eq('company_id', company).neq('kind', 'opening').order('entry_date').limit(1).then(unwrap),
+          db.rpc('kas_links', { target: company }).then(r => r.error ? null : r.data as { links?: Record<string, { code: string | null }> } | null),
         ])
         const entry = (opening as { id: string; entry_date: string }[])[0]
         const lines = entry ? unwrap(await db.from('journal_lines').select('line_no,account_code,debit::text,credit::text,contact_id')
@@ -59,12 +64,14 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
         const yearList = (fiscal as { year: number }[]).map(y => y.year)
         setAccounts(coa as Account[]); setContacts(people as Contact[]); setAssets(fixed as AssetRow[])
         setYears(yearList)
-        setLockedJan((periods as { year: number; locked: boolean }[]).filter(p => p.locked).map(p => p.year))
+        setLockedMonths((periods as { year: number; month: number; locked: boolean }[]).filter(p => p.locked).map(p => `${p.year}-${String(p.month).padStart(2, '0')}`))
         setFirstEntry((first as { entry_date: string }[])[0]?.entry_date ?? '')
         setSaved(entry ? { date: entry.entry_date } : null)
-        setYear(entry ? Number(entry.entry_date.slice(0, 4)) : yearList[0] ?? 0)
+        setDate(entry ? entry.entry_date : yearList[0] ? `${yearList[0]}-01-01` : '')
+        const found = { receivable: linked?.links?.receivable?.code ?? null, payable: linked?.links?.payable?.code ?? null }
+        setLinks(found)
         let n = 0
-        const read = readOpening(lines, () => 'd' + ++n + Math.random().toString(36).slice(2, 6))
+        const read = readOpening(lines, () => 'd' + ++n + Math.random().toString(36).slice(2, 6), makeControlKind(coa as Account[], found))
         setAmounts(read.amounts); setDetails(read.details); setDirty(false)
       } catch (failure) {
         if (live) setError(failure instanceof Error ? failure.message : String(failure))
@@ -76,13 +83,14 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
 
   const balanceAccounts = useMemo(() => accounts.filter(a => !a.is_header && a.is_active !== false && !profitKinds.includes(a.kind)), [accounts])
   const codes = balanceAccounts.map(a => a.code)
-  const net = netByAccount(codes, amounts, details)
+  const kindOf: ControlKind = useMemo(() => makeControlKind(accounts, links), [accounts, links])
+  const net = netByAccount(codes, amounts, details, kindOf)
   const fromDetails = detailTotals(details)
   const totalDebit = Object.values(net).reduce((s, v) => v > 0n ? s + v : s, 0n)
   const totalCredit = Object.values(net).reduce((s, v) => v < 0n ? s - v : s, 0n)
   const difference = totalDebit - totalCredit
-  const date = year ? `${year}-01-01` : ''
-  const locked = lockedJan.includes(year) || (saved ? lockedJan.includes(Number(saved.date.slice(0, 4))) : false)
+  const locked = lockedMonths.includes(date.slice(0, 7)) || (saved ? lockedMonths.includes(saved.date.slice(0, 7)) : false)
+  const dateLabel = date ? new Date(date + 'T00:00:00').toLocaleDateString(language === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
   const tooLate = Boolean(firstEntry && date && firstEntry < date)
   const editable = canPost && !locked
   const name = (a: Account) => t(a.name, a.name_en)
@@ -95,15 +103,15 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
   async function save(clear = false) {
     setBusy(true); setError(''); setMessage('')
     try {
-      const items = clear ? [] : buildOpeningItems(codes, amounts, details)
+      const items = clear ? [] : buildOpeningItems(codes, amounts, details, kindOf)
       if (!clear) {
         if (!items.length) throw new Error(t('Isi saldo awal minimal pada dua akun.', 'Enter opening balances for at least two accounts.'))
         if (difference !== 0n) throw new Error('unbalanced')
       }
-      unwrap(await db.rpc('kas_opening_save', { target: company, booked_on: date || null, description: t('Saldo awal', 'Opening balance') + ' ' + year, items }))
+      unwrap(await db.rpc('kas_opening_save', { target: company, booked_on: date || null, description: t('Saldo awal per ', 'Opening balance at ') + dateLabel, items }))
       setMessage(clear ? t('Saldo awal dihapus.', 'Opening balance removed.')
-        : t(`Saldo awal tersimpan sebagai jurnal saldo awal 1 Januari ${year}. Neraca saldo, buku besar, buku pembantu, dan laporan keuangan sudah memakainya.`,
-          `Saved as the opening journal on January 1, ${year}. The trial balance, ledgers and statements now include it.`))
+        : t(`Saldo awal tersimpan sebagai jurnal saldo awal ${dateLabel}. Neraca saldo, buku besar, buku pembantu, dan laporan keuangan sudah memakainya.`,
+          `Saved as the opening journal on ${dateLabel}. The trial balance, ledgers and statements now include it.`))
       setConfirmClear(false)
       setVersion(v => v + 1)
     } catch (failure) {
@@ -118,37 +126,40 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
     ['trial', t('1. Neraca saldo awal', '1. Opening trial balance')],
     ['customer', t('2. Piutang per pelanggan', '2. Customer balances')],
     ['supplier', t('3. Utang per pemasok', '3. Supplier balances')],
-    ['assets', t('4. Aset tetap', '4. Fixed assets')],
+    ['stock', t('4. Persediaan awal', '4. Opening stock')],
+    ['assets', t('5. Aset tetap', '5. Fixed assets')],
   ]
-  const controlAccounts = (kind: 'customer' | 'supplier') => balanceAccounts.filter(a => controlKind(a.code) === kind)
+  const controlAccounts = (kind: 'customer' | 'supplier') => balanceAccounts.filter(a => kindOf(a.code) === kind)
+  const months = years.flatMap(y => Array.from({ length: 12 }, (_, m) => `${y}-${String(m + 1).padStart(2, '0')}-01`))
+  const monthLabel = (value: string) => new Date(value + 'T00:00:00').toLocaleDateString(language === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
   return <section className="panel stack opening-page">
-    <p className="muted">{t('Isi saldo awal: saldo setiap akun neraca, rincian piutang per pelanggan dan utang per pemasok. Saat disimpan, KAS membuat satu jurnal saldo awal bertanggal 1 Januari. Saldo awal bisa diubah lagi kapan saja selama periode Januari belum dikunci.',
-      'Enter opening balances. Saving creates one opening journal dated January 1, which you can change while January is unlocked.')}</p>
+    <p className="muted">{t('Isi data awal perusahaan: saldo setiap akun neraca, rincian piutang per pelanggan, utang per pemasok, persediaan awal per barang, dan aset tetap. Saat disimpan, KAS membuat satu jurnal saldo awal pada tanggal yang dipilih (awal bulan). Saldo awal bisa diubah lagi selama bulannya belum dikunci.',
+      'Enter the opening data. Saving creates one opening journal on the chosen first day of a month, which you can change while that month is unlocked.')}</p>
     <div className="opening-head">
       <label className="field">{t('Tanggal saldo awal', 'Opening date')}
-        <select value={year} disabled={!editable} onChange={e => { setYear(Number(e.target.value)); setDirty(true) }}>
-          {years.map(y => <option key={y} value={y}>1 Januari {y}</option>)}</select></label>
+        <select value={date} disabled={!editable} onChange={e => { setDate(e.target.value); setDirty(true) }}>
+          {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
       <p className={'opening-status' + (saved ? ' ok' : '')}>{saved
         ? <><CheckCircle2 size={16}/>{t(`Tersimpan sebagai jurnal saldo awal ${saved.date}.`, `Saved as the opening journal on ${saved.date}.`)}{dirty && <strong> {t('Ada perubahan yang belum disimpan.', 'Unsaved changes.')}</strong>}</>
         : <><CircleAlert size={16}/>{t('Belum ada saldo awal.', 'No opening balance yet.')}</>}</p>
     </div>
-    {locked && <Notice>{t('Periode Januari sudah dikunci, jadi saldo awal hanya bisa dilihat.', 'January is locked, so the opening balance is read-only.')}</Notice>}
-    {!locked && tooLate && <Notice error>{t(`Sudah ada jurnal bertanggal ${firstEntry}, sebelum 1 Januari ${year}. Pilih tahun buku yang lebih awal.`, `There is already a journal on ${firstEntry}, before January 1, ${year}.`)}</Notice>}
+    {locked && <Notice>{t('Periode bulan saldo awal sudah dikunci, jadi saldo awal hanya bisa dilihat.', 'The opening month is locked, so the opening balance is read-only.')}</Notice>}
+    {!locked && tooLate && <Notice error>{t(`Sudah ada jurnal bertanggal ${firstEntry}, sebelum ${dateLabel}. Pilih tanggal saldo awal yang lebih awal.`, `There is already a journal on ${firstEntry}, before ${dateLabel}.`)}</Notice>}
     {!canPost && <Notice>{t('Peran Anda hanya bisa melihat saldo awal.', 'Your role can only view opening balances.')}</Notice>}
 
     <div className="convert-tabs" role="tablist">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key}
-      className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
+      className={tab === key ? 'active' : ''} onClick={() => { setTab(key); onTab?.(key) }}>{label}</button>)}</div>
 
     {tab === 'trial' && <div className="convert-scroll"><table className="convert-table opening-table opening-trial">
       <thead><tr><th>{t('Kode', 'Code')}</th><th>{t('Nama akun', 'Account')}</th><th className="num">{t('Debit', 'Debit')}</th><th className="num">{t('Kredit', 'Credit')}</th></tr></thead>
       <tbody>{balanceAccounts.map(a => {
-        const kind = controlKind(a.code)
+        const kind = kindOf(a.code)
         const linked = kind && fromDetails[a.code] !== undefined
         const value = net[a.code] ?? 0n
         return <tr key={a.code}>
           <td>{a.code}</td>
-          <td>{name(a)}{linked && <button type="button" className="link-button opening-from" onClick={() => setTab(kind!)}>{kind === 'customer' ? t('dari rincian pelanggan', 'from customer details') : t('dari rincian pemasok', 'from supplier details')}</button>}</td>
+          <td>{name(a)}{linked && <button type="button" className="link-button opening-from" onClick={() => { setTab(kind!); onTab?.(kind!) }}>{kind === 'customer' ? t('dari rincian pelanggan', 'from customer details') : t('dari rincian pemasok', 'from supplier details')}</button>}</td>
           {linked
             ? <><td className="num">{value > 0n ? money(value) : ''}</td><td className="num">{value < 0n ? money(-value) : ''}</td></>
             : <><td><AmountInput aria-label={a.code + ' debit'} readOnly={!editable} value={amounts[a.code]?.debit ?? ''} onChange={v => setAmount(a.code, 'debit', v)} placeholder={a.normal_balance !== 'credit' ? '0' : ''}/></td>
@@ -171,12 +182,14 @@ export function OpeningBalances({ company, canPost, onNavigate }: { company: str
       onContacts={list => setContacts(list)}
       onDetails={next => { setDetails(next); setDirty(true); setMessage('') }}/>}
 
+    {tab === 'stock' && <StockOpening company={company} date={date} editable={editable} accounts={balanceAccounts} net={net} money={money}/>}
+
     {tab === 'assets' && <AssetCheck assets={assets.filter(a => !date || a.acquired_on < date)} accounts={balanceAccounts} net={net} money={money} onNavigate={() => onNavigate('assets')}/>}
 
     {error && <Notice error>{errorText(t, error)}</Notice>}
     {message && <Notice>{message}</Notice>}
     {missingContact && <Notice>{t('Ada rincian tanpa nama pelanggan/pemasok. Rincian itu tetap disimpan, tetapi tidak muncul di buku pembantu.', 'Some detail rows have no customer/supplier.')}</Notice>}
-    {editable && <div className="actions spread">
+    {editable && tab !== 'stock' && <div className="actions spread">
       <button type="button" className="primary" disabled={busy || tooLate || difference !== 0n || totalDebit === 0n} onClick={() => void save()}>
         {busy ? t('Menyimpan…', 'Saving…') : saved ? t('Simpan perubahan saldo awal', 'Save opening balance changes') : t('Simpan saldo awal', 'Save opening balance')}</button>
       {saved && (confirmClear
@@ -203,7 +216,7 @@ function ContactDetails({ kind, company, editable, contacts, controls, details, 
   const control = controls[0]?.code ?? ''
   const isCustomer = kind === 'customer'
   const update = (key: string, patch: Partial<OpeningDetail>) => onDetails(details.map(d => d.key === key ? { ...d, ...patch } : d))
-  if (!controls.length) return <Notice>{isCustomer ? t('Belum ada akun piutang usaha (kode 1-13xx) yang aktif.', 'No active receivable account (1-13xx).') : t('Belum ada akun utang usaha (kode 2-11xx) yang aktif.', 'No active payable account (2-11xx).')}</Notice>
+  if (!controls.length) return <Notice>{isCustomer ? t('Belum ada akun piutang usaha yang aktif. Tambahkan akun bernama "Piutang Usaha" atau "Piutang Dagang" di Daftar akun.', 'No active receivable account. Add an account named "Piutang Usaha" or "Piutang Dagang".') : t('Belum ada akun utang usaha yang aktif. Tambahkan akun bernama "Utang Usaha" atau "Utang Dagang" di Daftar akun.', 'No active payable account. Add an account named "Utang Usaha" or "Utang Dagang".')}</Notice>
   return <div className="stack">
     <p className="muted">{isCustomer
       ? t('Tulis sisa piutang setiap pelanggan pada tanggal saldo awal. Totalnya otomatis menjadi saldo akun Piutang Usaha di neraca saldo awal dan muncul di buku pembantu piutang.', 'Enter each customer’s balance. The total becomes the receivable account’s opening balance.')
@@ -270,5 +283,92 @@ function AssetCheck({ assets, accounts, net, money, onNavigate }: {
             : <span className="opening-diff"><CircleAlert size={15}/>{t('Selisih ', 'Differs by ') + money(opening > register ? opening - register : register - opening)}</span>] }
       })}/>}
     <div><button type="button" className="secondary" onClick={onNavigate}><Plus size={16}/>{t('Buka menu Aset tetap', 'Open Fixed assets')}</button></div>
+  </div>
+}
+
+type StockRow = { key: string; code: string; name: string; unit: string; method: 'fifo' | 'average'; qty: string; unit_cost: string }
+const plainNumber = (value: string) => { const n = Number(value); return Number.isFinite(n) ? String(n) : '0' }
+
+// Persediaan awal per barang: disimpan sebagai barang masuk "Saldo awal" di kartu persediaan (kas_opening_stock_save).
+// Totalnya dibandingkan dengan saldo awal akun persediaan di neraca saldo awal.
+function StockOpening({ company, date, editable, accounts, net, money }: {
+  company: string; date: string; editable: boolean; accounts: Account[]; net: Record<string, bigint>; money: (v: bigint) => string
+}) {
+  const t = useT()
+  const db = supabase!
+  const [rows, setRows] = useState<StockRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let live = true
+    setLoading(true); setError('')
+    db.rpc('kas_opening_stock', { target: company }).then(r => {
+      if (!live) return
+      if (r.error) { setError(r.error.message); setLoading(false); return }
+      const list = (r.data ?? []) as { code: string; name: string; unit: string; method: 'fifo' | 'average'; qty: string; unit_cost: string }[]
+      setRows(list.filter(i => Number(i.qty) > 0).map(i => ({ key: crypto.randomUUID(), code: i.code, name: i.name, unit: i.unit, method: i.method,
+        qty: plainNumber(i.qty), unit_cost: fromCents(toCents(plainNumber(i.unit_cost))) })))
+      setDirty(false); setLoading(false)
+    })
+    return () => { live = false }
+  }, [db, company, version])
+  const value = (r: StockRow) => {
+    const qty = Math.round(Number(r.qty || 0) * 100)
+    return Number.isFinite(qty) ? BigInt(qty) * toCents(r.unit_cost) / 100n : 0n
+  }
+  const total = rows.reduce((s, r) => s + value(r), 0n)
+  const stockAccounts = accounts.filter(a => /persediaan|inventory|merchandise/i.test(a.name + ' ' + (a.name_en ?? '')) && a.normal_balance !== 'credit')
+  const opening = stockAccounts.reduce((s, a) => s + (net[a.code] ?? 0n), 0n)
+  const update = (key: string, patch: Partial<StockRow>) => { setDirty(true); setMessage(''); setRows(list => list.map(r => r.key === key ? { ...r, ...patch } : r)) }
+  async function save() {
+    setBusy(true); setError(''); setMessage('')
+    try {
+      const items = rows.filter(r => r.code.trim() || r.name.trim()).map(r => ({ code: r.code.trim(), name: r.name.trim(), unit: r.unit.trim() || 'unit', method: r.method,
+        qty: plainNumber(r.qty), unit_cost: fromCents(toCents(r.unit_cost)) }))
+      unwrap(await db.rpc('kas_opening_stock_save', { target: company, booked_on: date, items }))
+      setMessage(t('Persediaan awal tersimpan di kartu persediaan sebagai barang masuk "Saldo awal".', 'Opening stock saved to the stock cards as "Saldo awal" receipts.'))
+      setVersion(v => v + 1)
+    } catch (failure) {
+      const text = failure instanceof Error ? failure.message : String(failure)
+      setError(text.includes('invalid_stock') ? t('Periksa lagi: setiap barang perlu kode unik (huruf/angka tanpa spasi), nama, jumlah lebih dari 0, dan harga satuan.', 'Each item needs a unique code, a name, a quantity above 0 and a unit cost.') : text)
+    } finally { setBusy(false) }
+  }
+  if (loading) return <p className="muted">{t('Memuat persediaan awal…', 'Loading opening stock…')}</p>
+  return <div className="stack">
+    <p className="muted">{t('Tulis barang dagangan yang ada di gudang pada tanggal saldo awal: kode, nama, satuan, jumlah, dan harga pokok per satuan. Barang ini masuk ke kartu persediaan sebagai saldo awal. Total nilainya sebaiknya sama dengan saldo akun Persediaan di neraca saldo awal.',
+      'List the goods on hand at the opening date. They go to the stock cards as the opening balance. The total should equal the inventory account’s opening balance.')}</p>
+    <div className="convert-scroll"><table className="convert-table opening-table opening-stock">
+      <thead><tr><th>{t('Kode', 'Code')}</th><th>{t('Nama barang', 'Item')}</th><th>{t('Satuan', 'Unit')}</th><th>{t('Metode', 'Method')}</th>
+        <th className="num">{t('Jumlah', 'Qty')}</th><th className="num">{t('Harga satuan', 'Unit cost')}</th><th className="num">{t('Nilai', 'Value')}</th><th></th></tr></thead>
+      <tbody>{rows.map(r => <tr key={r.key}>
+        <td><input aria-label={t('Kode', 'Code')} readOnly={!editable} maxLength={20} value={r.code} onChange={e => update(r.key, { code: e.target.value.replace(/\s/g, '') })} placeholder="BRG01"/></td>
+        <td><input aria-label={t('Nama barang', 'Item')} readOnly={!editable} maxLength={120} value={r.name} onChange={e => update(r.key, { name: e.target.value })}/></td>
+        <td><input aria-label={t('Satuan', 'Unit')} readOnly={!editable} maxLength={20} value={r.unit} onChange={e => update(r.key, { unit: e.target.value })} placeholder="unit"/></td>
+        <td><select aria-label={t('Metode', 'Method')} disabled={!editable} value={r.method} onChange={e => update(r.key, { method: e.target.value as StockRow['method'] })}>
+          <option value="fifo">FIFO</option><option value="average">{t('Rata-rata', 'Average')}</option></select></td>
+        <td><input aria-label={t('Jumlah', 'Qty')} readOnly={!editable} type="number" min="0" step="0.01" className="num" value={r.qty} onChange={e => update(r.key, { qty: e.target.value })}/></td>
+        <td><AmountInput aria-label={t('Harga satuan', 'Unit cost')} readOnly={!editable} value={r.unit_cost} onChange={v => update(r.key, { unit_cost: v })} placeholder="0"/></td>
+        <td className="num">{money(value(r))}</td>
+        <td>{editable && <button type="button" className="icon-button" aria-label={t('Hapus baris', 'Remove line')} onClick={() => { setDirty(true); setRows(list => list.filter(x => x.key !== r.key)) }}><Trash2 size={16}/></button>}</td>
+      </tr>)}</tbody>
+      <tfoot>
+        <tr><th colSpan={6}>{t('Total persediaan awal', 'Total opening stock')}</th><th className="num">{money(total)}</th><th></th></tr>
+        {stockAccounts.length > 0 && <tr><th colSpan={6}>{t('Saldo awal akun ', 'Opening balance of ') + stockAccounts.map(a => a.code + ' ' + t(a.name, a.name_en)).join(', ')}</th><th className="num">{money(opening)}</th><th></th></tr>}
+        {stockAccounts.length > 0 && <tr><th colSpan={8}><span className={opening === total ? 'opening-ok' : 'opening-diff'}>{opening === total
+          ? <><CheckCircle2 size={16}/>{t('Sama dengan neraca saldo awal', 'Matches the opening trial balance')}</>
+          : <><CircleAlert size={16}/>{t('Selisih dengan neraca saldo awal: ', 'Differs from the opening trial balance by: ') + money(opening > total ? opening - total : total - opening)}</>}</span></th></tr>}
+      </tfoot>
+    </table></div>
+    {editable && <div className="actions spread">
+      <button type="button" className="secondary" onClick={() => { setDirty(true); setRows(list => [...list, { key: crypto.randomUUID(), code: '', name: '', unit: 'unit', method: 'fifo', qty: '', unit_cost: '' }]) }}>
+        <Plus size={16}/>{t('Tambah barang', 'Add item')}</button>
+      <button type="button" className="primary" disabled={busy || !date || !dirty} onClick={() => void save()}>{busy ? t('Menyimpan…', 'Saving…') : t('Simpan persediaan awal', 'Save opening stock')}</button>
+    </div>}
+    {error && <Notice error>{error}</Notice>}
+    {message && <Notice>{message}</Notice>}
   </div>
 }

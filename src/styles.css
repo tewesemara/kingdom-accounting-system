@@ -1180,6 +1180,17 @@ td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywh
 .question-tools .mode-pick{border:2px solid var(--blue);border-radius:10px;padding:.6rem .9rem .75rem;background:var(--sky);display:grid;gap:.45rem;margin:0}
 .question-tools .mode-pick legend{font-weight:750;color:var(--navy);padding:0 .35rem}
 .question-tools .mode-pick .choice{align-items:flex-start}
+/* kas_051 Data awal: baris total tabel saldo awal/persediaan terang dan terbaca; kolom tabel persediaan awal. */
+.workspace[data-edition] .opening-table tfoot th{background:#eef5fa;color:#0f2740;font-family:inherit;letter-spacing:0;text-transform:none;font-size:.95rem;font-weight:700}
+.workspace[data-edition] .opening-table tfoot .opening-ok{color:#1f6b3a}
+.workspace[data-edition] .opening-table tfoot .opening-diff{color:#a3410f}
+.opening-stock td:nth-child(1){width:7.5rem}
+.opening-stock td:nth-child(2){min-width:13rem}
+.opening-stock td:nth-child(3){width:6.5rem}
+.opening-stock td:nth-child(4){width:10rem}
+.opening-stock td:nth-child(5){width:6.5rem}
+.opening-stock td:nth-child(6){width:10rem}
+.opening-stock td:last-child{width:3rem}
 
 /* ===== Langganan (tahap 1) ===== */
 .plan-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:.9rem}

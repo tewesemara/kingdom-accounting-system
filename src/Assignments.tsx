@@ -20,9 +20,17 @@ type Status = 'draft' | 'published' | 'closed'
 type Assignment = { id: string; class_id: string; title: string; instructions: string; due_at: string | null; status: Status; final_points: string
   mode: 'task' | 'exam' | 'practice'; duration_minutes: number | null; shuffle: boolean; material_id: string | null; subject: string | null; work_mode?: 'journal' | 'transaction' | 'mixed'; key_after_submit?: boolean }
 const assignmentColumns = 'id,class_id,title,instructions,due_at,status,final_points,mode,duration_minutes,shuffle,material_id,subject,work_mode,key_after_submit'
-type Material = { id: string; title: string }
-type ItemKind = 'case' | 'choice' | 'short' | 'report'
-type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null; document: Bukti | null }
+type Material = { id: string; title: string; self_setup?: boolean }
+type ItemKind = 'case' | 'choice' | 'short' | 'report' | 'setup'
+// Bagian soal "Siapkan data awal" (kas_051).
+type SetupSection = 'accounts' | 'opening' | 'contacts' | 'stock' | 'assets'
+const setupSections: [SetupSection, string, string][] = [
+  ['accounts', 'Daftar akun (kode, nama, jenis)', 'Chart of accounts'], ['opening', 'Neraca saldo awal (tanggal dan saldo tiap akun)', 'Opening trial balance'],
+  ['contacts', 'Piutang per pelanggan dan utang per pemasok', 'Customer and supplier balances'], ['stock', 'Persediaan awal per barang', 'Opening stock'],
+  ['assets', 'Aset tetap (tanggal beli, harga, umur, metode)', 'Fixed assets'],
+]
+const setupPrompt = 'Siapkan data awal perusahaan sesuai naskah soal di menu Data awal: daftar akun, neraca saldo awal, piutang per pelanggan, utang per pemasok, persediaan awal, dan aset tetap. Nilai dihitung otomatis saat tugas dikumpulkan.'
+type Item = { item_no: number; kind: ItemKind; prompt: string; tx_date: string | null; options: string[] | null; points: string; cp_element: string | null; entry_kind: 'general' | 'adjusting'; multi: boolean; image_path: string | null; report: ReportSpec | null; document: Bukti | null; setup?: { sections: SetupSection[] } | null }
 type KeyLine = { account_code: string; debit: string; credit: string }
 type Key = { item_no: number; answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
 type Answer = { lines?: KeyLine[]; choice?: number; choices?: number[]; text?: string; report?: ReportAnswer; document_id?: string; number?: string }
@@ -39,7 +47,7 @@ type Result = {
   started_at: string | null
 }
 type BankRow = { id: string; owner_id: string; kind: ItemKind; cp_element: string | null; prompt: string; item: Payload; shared: boolean; created_at: string }
-type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec; document?: Bukti
+type Payload = { kind: ItemKind; prompt: string; points: string; cp_element: string | null; tx_date?: string; options?: string[]; entry_kind?: 'general' | 'adjusting'; image?: string; report?: ReportSpec; document?: Bukti; setup?: { sections: SetupSection[] }
   answer: { lines?: KeyLine[]; choice?: number; choices?: number[]; accepted?: string[] } }
 type Line = { key: string; account_code: string; debit: string; credit: string }
 type Draft = {
@@ -48,6 +56,7 @@ type Draft = {
   report: { type: ReportType; source: 'student' | 'key'; from: string; to: string; show_trial: boolean; trial: Line[] }
   // Soal Mode Transaksi: nota yang diinput murid. autoKey = kunci dihitung otomatis dari nota (berhenti bila guru mengubah kuncinya sendiri).
   document: Bukti | null; autoKey: boolean
+  setup: SetupSection[]
 }
 type CpRow = { student_id: string; display_name: string; cp_element: string; earned: string; possible: string; percent: string | null; items: number }
 
@@ -66,12 +75,12 @@ const toReport = (spec: ReportSpec | null | undefined): Draft['report'] => !spec
   : spec.source === 'key' ? { ...newReport(spec.type), source: 'key', trial: toLines(spec.trial) }
   : { type: spec.type, source: 'student', from: spec.from, to: spec.to, show_trial: spec.show_trial, trial: [newLine(), newLine()] }
 const newDraft = (kind: ItemKind, year?: number, type?: ReportType): Draft => ({
-  key: crypto.randomUUID(), kind, prompt: kind === 'report' ? reportPrompts[type ?? 'income'] : '', points: kind === 'case' ? '10' : kind === 'report' ? '20' : '5',
+  key: crypto.randomUUID(), kind, prompt: kind === 'report' ? reportPrompts[type ?? 'income'] : kind === 'setup' ? setupPrompt : '', points: kind === 'case' ? '10' : kind === 'report' || kind === 'setup' ? '20' : '5',
   tx_date: '', lines: [newLine(), newLine()],
   options: ['', '', '', ''], choice: 0, multi: false, choices: [], accepted: '', cp_element: '', entry_kind: 'general', image: '',
-  report: newReport(type, year), document: null, autoKey: false,
+  report: newReport(type, year), document: null, autoKey: false, setup: setupSections.map(([k]) => k),
 })
-const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi,image_path,report,document'
+const itemColumns = 'item_no,kind,prompt,tx_date,options,points,cp_element,entry_kind,multi,image_path,report,document,setup'
 const toPayload = (d: Draft): Payload => ({
   kind: d.kind, prompt: d.prompt, points: d.points.replace(',', '.'), cp_element: d.cp_element || null,
   ...(d.kind === 'case' ? { tx_date: d.tx_date, entry_kind: d.entry_kind, ...(d.image ? { image: d.image } : {}), ...(d.document ? { document: cleanBukti(d.document) ?? d.document } : {}), answer: { lines: fromLines(d.lines) } } : {}),
@@ -80,6 +89,7 @@ const toPayload = (d: Draft): Payload => ({
   ...(d.kind === 'report' ? { answer: {}, report: d.report.source === 'key'
     ? { type: d.report.type, source: 'key', trial: fromLines(d.report.trial) }
     : { type: d.report.type, source: 'student', from: d.report.from, to: d.report.to, show_trial: d.report.show_trial } } : {}),
+  ...(d.kind === 'setup' ? { answer: {}, setup: { sections: d.setup } } : {}),
 } as Payload)
 // Pilihan kosong dibuang; indeks kunci dipetakan ulang ke urutan pilihan yang tersisa.
 function choicePayload(d: Draft) {
@@ -93,6 +103,7 @@ const fromPayload = (p: Payload): Draft => ({
   multi: Array.isArray(p.answer.choices), choices: p.answer.choices ?? [],
   accepted: (p.answer.accepted ?? []).join('\n'), cp_element: p.cp_element ?? '', entry_kind: p.entry_kind ?? 'general', image: p.image ?? '',
   report: toReport(p.report), document: p.kind === 'case' ? p.document ?? null : null, autoKey: p.kind === 'case' && !!p.document,
+  setup: p.setup?.sections?.length ? [...p.setup.sections] : setupSections.map(([k]) => k),
   ...(p.kind === 'case' && p.document ? { prompt: buktiPrompt(p.document), tx_date: p.document.date } : {}),
 })
 // Urutan acak yang tetap untuk satu siswa (ujian dengan opsi acak).
@@ -136,7 +147,7 @@ const statusNames: Record<string, [string, string]> = {
 }
 const kindNames: Record<ItemKind, [string, string]> = {
   case: ['Studi kasus (jurnal)', 'Case study (journal)'], choice: ['Pilihan ganda', 'Multiple choice'], short: ['Isian singkat', 'Short answer'],
-  report: ['Susun laporan keuangan', 'Prepare financial statements'],
+  report: ['Susun laporan keuangan', 'Prepare financial statements'], setup: ['Siapkan data awal', 'Set up opening data'],
 }
 const workModeNames: Record<string, [string, string]> = { journal: ['Mode Jurnal', 'Journal mode'], transaction: ['Mode Transaksi', 'Transaction mode'], mixed: ['Jurnal + Transaksi', 'Journal + Transaction'] }
 // Cara mengerjakan tugas mengikuti isi soal: soal bernota dikerjakan di Mode Transaksi, soal jurnal biasa di Mode Jurnal.
@@ -266,7 +277,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
     let live = true
     void (async () => {
       try {
-        const list = unwrap(await db.from('class_materials').select('id,title').eq('class_id', classroom).order('created_at')) as Material[]
+        const list = unwrap(await db.from('class_materials').select('id,title,self_setup').eq('class_id', classroom).order('created_at')) as Material[]
         if (live) setMaterials(list)
         if (assignment) {
           const [items, keys] = await Promise.all([
@@ -282,6 +293,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
               tx_date: item.tx_date ?? '', lines: toLines(key.lines), options: item.options ?? ['', '', '', ''],
               choice: key.choice ?? 0, multi: Array.isArray(key.choices), choices: key.choices ?? [], accepted: (key.accepted ?? []).join('\n'), cp_element: item.cp_element ?? '', entry_kind: item.entry_kind ?? 'general', image: item.image_path ?? '',
               report: toReport(item.report), document: item.document ?? null, autoKey: false,
+              setup: item.setup?.sections?.length ? [...item.setup.sections] : setupSections.map(([k]) => k),
             }
           }))
           setReady(true)
@@ -361,7 +373,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
     <QuestionTools accounts={accounts} year={year} first={drafts.filter(d => d.prompt.trim()).length + 1}
       room={100 - drafts.filter(d => d.prompt.trim()).length} mode={mode} minutes={minutes} subject={subject} classroom={classroom}
       onReviewing={setReviewing} notaContext={notaContext}
-      onMaterial={made => { setMaterials(list => [...list, { id: made.id, title: made.title }]); setAccounts(made.accounts); setYear(made.year); setMaterial(made.id) }}
+      onMaterial={made => { setMaterials(list => [...list, { id: made.id, title: made.title, self_setup: made.self_setup }]); setAccounts(made.accounts); setYear(made.year); setMaterial(made.id) }}
       onAdd={(items, meta) => {
         const added = items.map(fromPayload)
         setDrafts(list => [...list.filter(d => d.prompt.trim() !== ''), ...added].slice(0, 100))
@@ -369,7 +381,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
         // Soal dari AI juga mengisi judul dan petunjuk siswa (menimpa bila guru mencentang pilihannya, selain itu hanya bila masih kosong).
         if (meta?.title && (meta.overwrite || !title.trim())) setTitle(meta.title.slice(0, 160))
         if (meta?.instructions && (meta.overwrite || !instructions.trim())) setInstructions(meta.instructions.slice(0, 4000))
-        if (items.some(i => i.document)) setAiHint({ inventory: meta?.inventory, tax: meta?.tax })
+        if (items.some(i => 'document' in i && i.document)) setAiHint({ inventory: meta?.inventory, tax: meta?.tax })
       }}/>
     {reviewing && <p className="muted">{t('Judul, petunjuk, dan soal tugas muncul lagi di sini setelah Anda memilih tombol di bawah tabel periksa (memasukkan soal atau membatalkan).',
       'The assignment form returns here after you choose an action under the review table.')}</p>}
@@ -394,6 +406,11 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
       })
       if (badReport >= 0) throw new Error(t(`Soal ${badReport + 1}: periode laporan belum benar, atau neraca saldo dari guru belum seimbang.`,
         `Question ${badReport + 1}: the report period is invalid, or the teacher trial balance is not balanced.`))
+      const badSetup = drafts.findIndex(d => d.kind === 'setup' && !d.setup.length)
+      if (badSetup >= 0) throw new Error(t(`Soal ${badSetup + 1}: pilih minimal satu bagian data awal yang dinilai.`, `Question ${badSetup + 1}: choose at least one section to grade.`))
+      if (drafts.some(d => d.kind === 'setup') && !materials.find(m => m.id === material)?.self_setup)
+        throw new Error(t('Soal "Siapkan data awal" butuh materi yang dibuat dengan pilihan "Murid mengisi data awal sendiri". Pilih materi seperti itu di kolom Materi.',
+          'A "Set up opening data" question needs a material created with "Students enter the opening data themselves".'))
       const badDoc = drafts.findIndex(d => d.kind === 'case' && d.document && !cleanBukti(d.document))
       if (badDoc >= 0) throw new Error(t(`Soal ${badDoc + 1}: nota belum lengkap (jenis, nomor, dan tanggal wajib diisi).`, `Question ${badDoc + 1}: the source document needs a type, number and date.`))
       if (mode === 'exam' && !(Number(minutes) >= 5 && Number(minutes) <= 600)) throw new Error(t('Durasi ujian 5–600 menit.', 'Exam duration must be 5–600 minutes.'))
@@ -511,6 +528,14 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
         {d.kind === 'short' && <Field label={t('Jawaban yang diterima (satu per baris; huruf besar/kecil dan spasi berlebih diabaikan)',
           'Accepted answers (one per line; case and extra spaces are ignored)')}>
           <textarea rows={2} value={d.accepted} onChange={e => change(d.key, { accepted: e.target.value })}/></Field>}
+        {d.kind === 'setup' && <div className="stack">
+          <p className="muted">{t('Murid mengisi data awal sendiri di menu Data awal pada buku latihan materi ini. Saat tugas dikumpulkan, KAS membandingkan isinya dengan data awal materi (kunci) untuk setiap bagian yang dicentang. Poin dibagi sebanding dengan isian yang tepat.',
+            'Students enter the opening data under Opening data in their practice book. On submit, KAS compares it with the material data for each ticked section.')}</p>
+          {setupSections.map(([k, id, en]) => <label className="choice" key={k}><input type="checkbox" checked={d.setup.includes(k)}
+            onChange={e => change(d.key, { setup: e.target.checked ? [...d.setup, k] : d.setup.filter(x => x !== k) })}/><span>{t(id, en)}</span></label>)}
+          {!materials.find(m => m.id === material)?.self_setup && <Notice>{t('Materi yang dipilih belum memakai pilihan "Murid mengisi data awal sendiri", jadi buku murid sudah berisi data awal dari guru. Buat materi baru dengan pilihan itu (Kelas > Materi kelas, atau Impor naskah), lalu pilih materinya di atas.',
+            'The chosen material already gives students the opening data. Create a material with "Students enter the opening data themselves" and choose it above.')}</Notice>}
+        </div>}
         {d.kind === 'report' && <div className="stack">
           <div className="fields">
             <Field label={t('Laporan yang disusun', 'Statement to prepare')}><select value={d.report.type} onChange={e => {
@@ -553,7 +578,7 @@ function Editor({ assignment, classroom, subjects, onDone }: { assignment: Assig
           <button type="button" className="secondary" disabled={index === drafts.length - 1} onClick={() => move(index, 1)}>↓ {t('Turun', 'Down')}</button>
           <button type="button" className="secondary" disabled={drafts.length <= 1} onClick={() => setDrafts(list => list.filter(x => x.key !== d.key))}>
             <Trash2 size={16}/>{t('Hapus soal', 'Delete question')}</button>
-          {d.kind !== 'report' && <button type="button" className="secondary" onClick={async () => {
+          {d.kind !== 'report' && d.kind !== 'setup' && <button type="button" className="secondary" onClick={async () => {
             setBankMessage('')
             try { unwrap(await db.rpc('kas_bank_add', { items: [toPayload(d)], share: false })); setBankMessage(t(`Soal ${index + 1} disimpan ke bank soal.`, `Question ${index + 1} saved to the question bank.`)) }
             catch (e) { setBankMessage(errorText(t, e instanceof Error ? e.message : String(e))) }
@@ -1217,6 +1242,7 @@ function AnswerSheet({ assignment, user, onBack }: { assignment: Assignment; use
           detail={s?.detail && 'possible' in s.detail ? s.detail as ReportDetail : null}
           canSeeKey={keyOpen} sharedTrial={Boolean(sharedTrial)}
           extra={assignment.mode === 'practice' ? practiceLines : undefined} chain={chain}/>}
+        {item.kind === 'setup' && <SetupAnswer sections={item.setup?.sections ?? []} detail={s?.detail as SetupDetail | undefined}/>}
         {item.kind === 'case' && key?.lines && <details><summary>{t('Kunci jawaban', 'Answer key')}</summary><KeyLines lines={key.lines}/></details>}
       </fieldset></Fragment>
     })}
@@ -1356,3 +1382,19 @@ export function Assignments({ user, classes, schools }: { user: string; classes:
 
 // Dipakai pratinjau (demo dengan data contoh) dan pengujian tampilan.
 export { Editor as AssignmentEditor, AnswerSheet }
+
+type SetupDetail = { ok?: number; possible?: number; sections?: Record<string, { ok: number; possible: number; wrong?: string[] }> }
+// Soal "Siapkan data awal": murid mengisi di menu Data awal; setelah dinilai tampil hasil per bagian dan isian yang belum tepat.
+export function SetupAnswer({ sections, detail }: { sections: SetupSection[]; detail?: SetupDetail }) {
+  const t = useT()
+  const scored = detail?.sections
+  return <div className="stack">
+    <p className="muted">{t('Kerjakan di menu Data awal (Daftar akun, Neraca saldo awal, Piutang per pelanggan, Utang per pemasok, Persediaan awal, Aset tetap) pada buku latihan tugas ini. Yang dinilai:',
+      'Work under Opening data in this assignment’s practice book. Graded sections:')}</p>
+    <ul className="setup-sections">{setupSections.filter(([k]) => sections.includes(k)).map(([k, id, en]) => {
+      const part = scored?.[k]
+      return <li key={k}>{t(id, en)}{part && <> {' '}<span className={part.ok === part.possible ? 'badge good' : part.ok > 0 ? 'badge warn' : 'badge danger'}>{part.ok} / {part.possible}</span>
+        {part.wrong && part.wrong.length > 0 && <span className="muted"> · {t('belum tepat: ', 'not yet right: ')}{part.wrong.slice(0, 12).join(', ')}{part.wrong.length > 12 ? ` (+${part.wrong.length - 12})` : ''}</span>}</>}</li>
+    })}</ul>
+  </div>
+}

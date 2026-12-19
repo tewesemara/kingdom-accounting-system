@@ -4,9 +4,13 @@ import { supabase, today, unwrap, type Account, type Audit, type Entry, type Led
 import { cents, formatMoney } from './money'
 import { ActionForm, DataTable, Field, Language, Notice, useT } from './ui'
 import { AmountInput } from './AmountInput'
+import { makeControlKind, type ControlKind } from './opening'
 
-type Section = 'accounts' | 'journal' | 'ledger' | 'trial' | 'income' | 'balance' | 'periods' | 'audit'
-type Props = { company: string; section: Section; canPost: boolean; canManage: boolean }
+type Section = 'accounts' | 'journal' | 'jr-general' | 'jr-adjusting' | 'jr-closing' | 'ledger' | 'trial' | 'income' | 'balance' | 'periods' | 'audit'
+// canSetup: boleh mengubah daftar akun (admin sekolah, atau murid pada buku latihan "data awal diisi sendiri", kas_051).
+type Props = { company: string; section: Section; canPost: boolean; canManage: boolean; canSetup?: boolean }
+// Menu Mode jurnal: tiap halaman mencatat satu jenis jurnal dan menampilkan jurnal jenis itu.
+const entryPages: Record<string, string[]> = { 'jr-general': ['general'], 'jr-adjusting': ['adjusting'], 'jr-closing': ['closing', 'reversal'] }
 export const kinds = [
   ['asset', 'Aset', 'Assets'], ['liability', 'Kewajiban', 'Liabilities'], ['equity', 'Ekuitas', 'Equity'],
   ['revenue', 'Pendapatan', 'Income'], ['cost_of_sales', 'Harga pokok penjualan', 'Cost of sales'],
@@ -37,13 +41,11 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
 
 type Line = { key: string; account_code: string; debit: string; credit: string; contact_id: string }
 const newLine = (): Line => ({ key: crypto.randomUUID(), account_code: '', debit: '', credit: '', contact_id: '' })
-// Baris akun kontrol piutang (1-13xx) memakai pelanggan, utang usaha (2-11xx) memakai pemasok.
-const contactKind = (code: string) => code.startsWith('1-13') ? 'customer' : code.startsWith('2-11') ? 'supplier' : null
 const validAmount = /^[0-9]{1,18}([.,][0-9]{1,2})?$/
 const normalizeAmount = (amount: string) => (amount || '0').replace(',', '.')
 
-export function JournalForm({ company, accounts, onChange, initialKind = 'general', defaultDate }: {
-  company: string; accounts: Account[]; onChange: () => void; initialKind?: string; defaultDate?: string
+export function JournalForm({ company, accounts, onChange, initialKind = 'general', defaultDate, fixedKind = false }: {
+  company: string; accounts: Account[]; onChange: () => void; initialKind?: string; defaultDate?: string; fixedKind?: boolean
 }) {
   const t = useT()
   const language = useContext(Language)
@@ -51,12 +53,19 @@ export function JournalForm({ company, accounts, onChange, initialKind = 'genera
   const [request, setRequest] = useState(() => crypto.randomUUID())
   const [kind, setKind] = useState(initialKind)
   const [contacts, setContacts] = useState<{ id: string; kind: string; code: string; name: string }[]>([])
+  const [links, setLinks] = useState<{ receivable?: string | null; payable?: string | null }>({})
   useEffect(() => {
     let live = true
     void supabase!.from('contacts').select('id,kind,code,name').eq('company_id', company).order('code')
       .then(r => { if (live && !r.error) setContacts(r.data ?? []) })
+    void supabase!.rpc('kas_links', { target: company }).then(r => {
+      const found = r.data as { links?: Record<string, { code: string | null }> } | null
+      if (live && !r.error) setLinks({ receivable: found?.links?.receivable?.code ?? null, payable: found?.links?.payable?.code ?? null })
+    })
     return () => { live = false }
   }, [company])
+  // Baris akun piutang usaha memakai pelanggan, utang usaha memakai pemasok (dikenali dari akun terhubung atau nama akun).
+  const contactKind: ControlKind = makeControlKind(accounts, links)
   const total = (side: 'debit' | 'credit') => lines.reduce((sum, line) => (
     line[side] && validAmount.test(line[side]) ? sum + cents(normalizeAmount(line[side])) : sum
   ), 0n)
@@ -81,8 +90,8 @@ export function JournalForm({ company, accounts, onChange, initialKind = 'genera
     onChange()
   }}>
     <div className="fields">
-      <Field label={t('Jenis jurnal', 'Journal type')}><select value={kind} onChange={e => setKind(e.target.value)}>
-        {transactionKinds.filter(k => k[0] !== 'reversal').map(([value, id, en]) => <option key={value} value={value}>{t(id, en)}</option>)}</select></Field>
+      {!fixedKind && <Field label={t('Jenis jurnal', 'Journal type')}><select value={kind} onChange={e => setKind(e.target.value)}>
+        {transactionKinds.filter(k => k[0] !== 'reversal').map(([value, id, en]) => <option key={value} value={value}>{t(id, en)}</option>)}</select></Field>}
       <Field label={t('Tanggal', 'Date')}><input type="date" name="date" required defaultValue={defaultDate ?? today()}/></Field>
       <Field label={t('Keterangan', 'Description')}><input name="memo" maxLength={240} required/></Field>
     </div>
@@ -145,7 +154,7 @@ function StatementTable({ rows, headers }: { rows: StatementRow[]; headers: stri
   </table></div>
 }
 
-export function Accounting({ company, section, canPost, canManage }: Props) {
+export function Accounting({ company, section, canPost, canManage, canSetup = canManage }: Props) {
   const t = useT()
   const language = useContext(Language)
   const db = supabase!
@@ -186,7 +195,7 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
           const first = data.find(item => !item.is_header)
           if (section === 'ledger' && !account && first) setAccount(first.code)
         }
-        if (section === 'journal') {
+        if (section === 'journal' || entryPages[section]) {
           const data = await allRows<Entry>((start,end) => db.from('journal_entries').select('id,entry_date,memo,kind,reverses').eq('company_id', company)
             .order('entry_date', { ascending: false }).order('created_at', { ascending: false }).order('id').range(start,end), () => active)
           if (active) { setEntries(data); setPostedLines({}) }
@@ -251,6 +260,14 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
   const headers = new Set(accounts.filter(a => a.is_header).map(a => a.code))
   const reportRows = trial.filter(row => !headers.has(row.code))
   const [showZero, setShowZero] = useState(false)
+  const [editing, setEditing] = useState<Account | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState('')
+  const pageKinds = entryPages[section]
+  const shownEntries = pageKinds ? entries.filter(e => pageKinds.includes(e.kind)) : entries
+  const accountError = (failure: unknown) => {
+    const text = failure instanceof Error ? failure.message : String(failure)
+    return text.includes('account_in_use') ? t('Akun ini sudah dipakai di jurnal, saldo awal, atau aset, jadi kode dan jenisnya tidak bisa diubah dan akunnya tidak bisa dihapus. Nama akun tetap bisa diubah.', 'This account is already used, so its code and type cannot change and it cannot be deleted. You can still rename it.') : text
+  }
   const statement = buildStatement(section === 'income' ? 'income' : 'balance', reportRows, t, money)
   return <section className="panel stack">
     {dateFiltered && <div className="fields">
@@ -263,18 +280,32 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
     {!validRange && dateFiltered && <Notice error>{t('Pilih rentang tanggal yang valid.', 'Choose a valid date range.')}</Notice>}
     {loading && <p role="status">{t('Memuat…', 'Loading…')}</p>}
     {section === 'accounts' && <>
-      {canManage && <details><summary>{t('Tambah akun', 'Add account')}</summary><ActionForm label={t('Simpan akun', 'Save account')} onSubmit={async form => {
+      {canSetup && !canManage && <p className="muted">{t('Susun daftar akun perusahaan ini sendiri sesuai soal: tambah akun, ubah kode atau nama, dan hapus akun yang tidak dipakai.', 'Build this company’s chart of accounts yourself: add, change and delete accounts.')}</p>}
+      {canSetup && editing && <ActionForm key={editing.code} label={t('Simpan perubahan akun', 'Save account changes')} onSubmit={async form => {
+        try {
+          unwrap(await db.rpc('kas_account_edit', { target: company, account_code: editing.code, new_code: formText(form, 'code'), name_id: formText(form, 'name'),
+            account_kind: formText(form, 'kind'), header: form.get('header') === 'on', balance: null }))
+        } catch (failure) { throw new Error(accountError(failure)) }
+        setEditing(null); refresh()
+      }}><h3>{t('Ubah akun ', 'Edit account ') + editing.code}</h3><div className="fields">
+        <Field label={code}><input name="code" pattern="[0-9]-?[0-9]{2,11}" defaultValue={editing.code} required/></Field>
+        <Field label={t('Nama akun', 'Account name')}><input name="name" maxLength={120} defaultValue={editing.name} required/></Field>
+        <Field label={type}><select name="kind" defaultValue={editing.kind}>{kinds.map(([value, id, en]) => <option key={value} value={value}>{t(id,en)}</option>)}</select></Field>
+        <label className="check"><input type="checkbox" name="header" defaultChecked={editing.is_header}/>{t('Akun induk (header, tidak bisa diposting)', 'Header account (not postable)')}</label>
+      </div><button type="button" className="secondary" onClick={() => setEditing(null)}>{t('Batal', 'Cancel')}</button></ActionForm>}
+      {canSetup && <details open={!canManage && accounts.length === 0}><summary>{t('Tambah akun', 'Add account')}</summary><ActionForm label={t('Simpan akun', 'Save account')} onSubmit={async form => {
         unwrap(await db.rpc('kas_account', { target: company, account_code: formText(form, 'code'), name_id: formText(form, 'name'),
-          name_en: formText(form, 'english'), account_kind: formText(form, 'kind'), header: form.get('header') === 'on' }))
+          name_en: formText(form, 'english') || formText(form, 'name'), account_kind: formText(form, 'kind'), header: form.get('header') === 'on' }))
         refresh()
       }}><div className="fields">
         <Field label={code}><input name="code" pattern="[0-9]-?[0-9]{2,11}" placeholder="1-1150" required/></Field>
-        <Field label={t('Nama Indonesia', 'Indonesian name')}><input name="name" maxLength={120} required/></Field>
-        <Field label={t('Nama Inggris', 'English name')}><input name="english" maxLength={120} required/></Field>
+        <Field label={t('Nama akun', 'Account name')}><input name="name" maxLength={120} required/></Field>
+        <Field label={t('Nama Inggris (boleh kosong)', 'English name (optional)')}><input name="english" maxLength={120}/></Field>
         <Field label={type}><select name="kind">{kinds.map(([value, id, en]) => <option key={value} value={value}>{t(id,en)}</option>)}</select></Field>
         <label className="check"><input type="checkbox" name="header"/>{t('Akun induk (header, tidak bisa diposting)', 'Header account (not postable)')}</label>
       </div></ActionForm></details>}
-      {!loading && !error && <DataTable headers={[code,label,type,t('Saldo normal', 'Normal balance'),'Status']} rows={accounts.map(a => ({
+      {!loading && !error && accounts.length === 0 && <Notice>{t('Daftar akun masih kosong. Mulai dengan menambahkan akun pertama sesuai soal.', 'The chart of accounts is empty. Add the first account.')}</Notice>}
+      {!loading && !error && accounts.length > 0 && <DataTable headers={[code,label,type,t('Saldo normal', 'Normal balance'),'Status', ...(canSetup ? [''] : [])]} rows={accounts.map(a => ({
         key: a.code, cells: [a.is_header ? <strong>{a.code}</strong> : a.code,
           a.is_header ? <strong>{t(a.name,a.name_en)}</strong> : <span className="indent">{t(a.name,a.name_en)}</span>,
           kinds.find(k => k[0] === a.kind)?.slice(1)[language === 'id' ? 0 : 1] ?? a.kind,
@@ -282,12 +313,21 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
           a.is_header ? t('Induk', 'Header') : canManage ? <button className="link-button" onClick={async () => {
             try { unwrap(await db.rpc('kas_account_active', { target: company, account_code: a.code, active: !a.is_active })); refresh() }
             catch (error) { setError(error instanceof Error ? error.message : String(error)) }
-          }}>{a.is_active ? t('Aktif', 'Active') : t('Nonaktif', 'Inactive')}</button> : a.is_active ? t('Aktif', 'Active') : t('Nonaktif', 'Inactive')],
+          }}>{a.is_active ? t('Aktif', 'Active') : t('Nonaktif', 'Inactive')}</button> : a.is_active ? t('Aktif', 'Active') : t('Nonaktif', 'Inactive'),
+          ...(canSetup ? [<span className="actions">
+            <button className="link-button" onClick={() => { setEditing(a); window.scrollTo({ top: 0 }) }}>{t('Ubah', 'Edit')}</button>
+            {confirmDelete === a.code
+              ? <><button className="link-button danger" onClick={async () => {
+                  try { unwrap(await db.rpc('kas_account_delete', { target: company, account_code: a.code })); setConfirmDelete(''); refresh() }
+                  catch (failure) { setConfirmDelete(''); setError(accountError(failure)) }
+                }}>{t('Ya, hapus', 'Yes, delete')}</button><button className="link-button" onClick={() => setConfirmDelete('')}>{t('Batal', 'Cancel')}</button></>
+              : <button className="icon-button" aria-label={t('Hapus akun ', 'Delete account ') + a.code} onClick={() => setConfirmDelete(a.code)}><Trash2 size={15}/></button>}
+          </span>] : [])],
       }))}/>}
     </>}
-    {section === 'journal' && <>
-      {canPost && <details><summary>{t('Catat jurnal atau saldo awal', 'Record journal or opening balance')}</summary>
-        <JournalForm company={company} accounts={accounts} onChange={refresh}/></details>}
+    {(section === 'journal' || pageKinds) && <>
+      {section === 'journal' && <p className="muted">{t('Halaman ini hanya menampilkan hasil kerja. Jurnal dicatat di menu Mode jurnal (atau Mode transaksi), saldo awal di menu Data awal.', 'This page only shows the results. Record journals under Journal mode, opening balances under Opening data.')}</p>}
+      {pageKinds && canPost && <div><JournalForm key={section} company={company} accounts={accounts} onChange={refresh} initialKind={pageKinds[0]} fixedKind/></div>}
       {reverse && <ActionForm key={reverse.id} label={t('Posting jurnal pembalik', 'Post reversal')} onSubmit={async form => {
         unwrap(await db.rpc('kas_reverse', { target: company, request_id: reverseRequest, original: reverse.id,
           booked_on: formText(form, 'date'), description: formText(form, 'memo') }))
@@ -297,14 +337,14 @@ export function Accounting({ company, section, canPost, canManage }: Props) {
         <Field label={date}><input name="date" type="date" min={reverse.entry_date} defaultValue={today()} required/></Field>
         <Field label={memo}><input name="memo" defaultValue={t('Pembalik: ', 'Reversal: ') + reverse.memo.slice(0, 225)} maxLength={240} required/></Field>
       </div><button type="button" className="secondary" onClick={() => setReverse(null)}>{t('Batal', 'Cancel')}</button></ActionForm>}
-      {!loading && !error && <><div className="actions spread"><p className="muted">{t(`${entries.length} jurnal, terbaru di atas. Klik keterangan untuk melihat jurnalnya.`, `${entries.length} journal entries, newest first. Click a description to see its lines.`)}</p>
-        {entries.length > 0 && <button className="secondary" onClick={() => setExpanded(old => old.size === entries.length ? new Set() : new Set(entries.map(e => e.id)))}>
-          {expanded.size === entries.length ? t('Tutup semua jurnal', 'Collapse all') : t('Tampilkan semua jurnal', 'Expand all')}</button>}</div>
-      <DataTable headers={[date,memo,type,t('Koreksi', 'Correction')]} rows={entries.map(entry => ({
+      {!loading && !error && <><div className="actions spread"><p className="muted">{t(`${shownEntries.length} jurnal, terbaru di atas. Klik keterangan untuk melihat jurnalnya.`, `${shownEntries.length} journal entries, newest first. Click a description to see its lines.`)}</p>
+        {shownEntries.length > 0 && <button className="secondary" onClick={() => setExpanded(old => old.size === shownEntries.length ? new Set() : new Set(shownEntries.map(e => e.id)))}>
+          {expanded.size === shownEntries.length ? t('Tutup semua jurnal', 'Collapse all') : t('Tampilkan semua jurnal', 'Expand all')}</button>}</div>
+      <DataTable headers={[date,memo,type,t('Koreksi', 'Correction')]} rows={shownEntries.map(entry => ({
         key: entry.id, cells: [entry.entry_date, <button className="link-button wrap-text" aria-expanded={expanded.has(entry.id)}
           onClick={() => toggleEntry(entry.id)}>{entry.memo}</button>,
           transactionKinds.find(k => k[0] === entry.kind)?.[language === 'id' ? 1 : 2] ?? entry.kind,
-          canPost && (entry.kind === 'general' || entry.kind === 'adjusting') && !entries.some(e => e.reverses === entry.id)
+          canPost && pageKinds && (entry.kind === 'general' || entry.kind === 'adjusting') && !entries.some(e => e.reverses === entry.id)
             ? <button className="secondary" onClick={() => { setReverse(entry); setReverseRequest(crypto.randomUUID()) }}>{t('Balik jurnal', 'Reverse')}</button> : '—'],
         // Rincian jurnal tampil tepat di bawah baris yang diklik, supaya soal dan jawabannya bisa dicek berdampingan.
         detail: expanded.has(entry.id) ? <div className="stack journal-detail">

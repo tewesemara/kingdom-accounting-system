@@ -7,9 +7,26 @@ export type OpeningDetail = { key: string; contact_id: string; account_code: str
 export type OpeningItem = { account_code: string; debit: string; credit: string; contact_id?: string }
 export type PostedOpeningLine = { account_code: string; debit: string; credit: string; contact_id: string | null }
 
-// Akun kontrol: piutang usaha 1-13xx dirinci per pelanggan, utang usaha 2-11xx per pemasok.
-export const controlKind = (code: string): 'customer' | 'supplier' | null =>
-  code.startsWith('1-13') ? 'customer' : code.startsWith('2-11') ? 'supplier' : null
+export type ControlKind = (code: string) => 'customer' | 'supplier' | null
+// Akun kontrol bawaan: piutang usaha 1-13xx dirinci per pelanggan, utang usaha 2-11xx per pemasok.
+export const controlKind: ControlKind = code => code.startsWith('1-13') ? 'customer' : code.startsWith('2-11') ? 'supplier' : null
+export const receivableName = (name: string) => /^(piutang (usaha|dagang)|accounts receivable|trade receivable)/i.test(name.trim())
+export const payableName = (name: string) => /^(h?utang (usaha|dagang)|accounts payable|trade payable)/i.test(name.trim())
+// Sama dengan kas_private.control_kind (kas_051): akun terhubung, nama akun (piutang/utang usaha atau dagang),
+// atau kode 1-13xx / 2-11xx yang bernama piutang/utang. Jadi naskah dengan kode lain (1-1200 Piutang Dagang) tetap dikenali.
+export function makeControlKind(accounts: { code: string; name: string; kind: string }[], links: { receivable?: string | null; payable?: string | null } = {}): ControlKind {
+  const byCode = new Map(accounts.map(a => [a.code, a]))
+  return code => {
+    if (!code) return null
+    if (code === links.receivable) return 'customer'
+    if (code === links.payable) return 'supplier'
+    const a = byCode.get(code)
+    if (!a) return null
+    if (a.kind === 'asset' && (receivableName(a.name) || (code.startsWith('1-13') && /piutang/i.test(a.name)))) return 'customer'
+    if (a.kind === 'liability' && (payableName(a.name) || (code.startsWith('2-11') && /(^| )h?utang/i.test(a.name)))) return 'supplier'
+    return null
+  }
+}
 
 export function toCents(value: string): bigint {
   const text = (value || '0').replace(',', '.')
@@ -33,23 +50,23 @@ export function detailTotals(details: OpeningDetail[]): Record<string, bigint> {
 }
 
 // Saldo bersih (debit − kredit) per akun yang dipakai: akun kontrol yang punya rincian mengikuti total rinciannya.
-export function netByAccount(codes: string[], amounts: Record<string, OpeningAmount>, details: OpeningDetail[]): Record<string, bigint> {
+export function netByAccount(codes: string[], amounts: Record<string, OpeningAmount>, details: OpeningDetail[], kindOf: ControlKind = controlKind): Record<string, bigint> {
   const fromDetails = detailTotals(details)
   const net: Record<string, bigint> = {}
   for (const code of codes) {
-    const kind = controlKind(code)
+    const kind = kindOf(code)
     if (kind && fromDetails[code] !== undefined) net[code] = kind === 'customer' ? fromDetails[code] : -fromDetails[code]
     else net[code] = toCents(amounts[code]?.debit ?? '') - toCents(amounts[code]?.credit ?? '')
   }
   return net
 }
 
-export function buildOpeningItems(codes: string[], amounts: Record<string, OpeningAmount>, details: OpeningDetail[]): OpeningItem[] {
+export function buildOpeningItems(codes: string[], amounts: Record<string, OpeningAmount>, details: OpeningDetail[], kindOf: ControlKind = controlKind): OpeningItem[] {
   const fromDetails = detailTotals(details)
-  const net = netByAccount(codes, amounts, details)
+  const net = netByAccount(codes, amounts, details, kindOf)
   const items: OpeningItem[] = []
   for (const code of codes) {
-    const kind = controlKind(code)
+    const kind = kindOf(code)
     if (kind && fromDetails[code] !== undefined) {
       for (const d of details) {
         const value = toCents(d.amount)
@@ -68,12 +85,12 @@ export function buildOpeningItems(codes: string[], amounts: Record<string, Openi
 }
 
 // Jurnal saldo awal yang sudah ada -> isian formulir. Baris akun kontrol yang membawa kontak menjadi rincian.
-export function readOpening(lines: PostedOpeningLine[], newKey: () => string): { amounts: Record<string, OpeningAmount>; details: OpeningDetail[] } {
+export function readOpening(lines: PostedOpeningLine[], newKey: () => string, kindOf: ControlKind = controlKind): { amounts: Record<string, OpeningAmount>; details: OpeningDetail[] } {
   const net: Record<string, bigint> = {}
   const details: OpeningDetail[] = []
   for (const line of lines) {
     const value = toCents(line.debit) - toCents(line.credit)
-    const kind = controlKind(line.account_code)
+    const kind = kindOf(line.account_code)
     if (kind && line.contact_id) {
       details.push({ key: newKey(), contact_id: line.contact_id, account_code: line.account_code, amount: fromCents(kind === 'customer' ? value : -value) })
     } else net[line.account_code] = (net[line.account_code] ?? 0n) + value
@@ -85,10 +102,10 @@ export function readOpening(lines: PostedOpeningLine[], newKey: () => string): {
     amounts[code] = value > 0n ? { debit: fromCents(value), credit: '' } : { debit: '', credit: fromCents(-value) }
   }
   for (const code of Object.keys(amounts)) {
-    if (controlKind(code) && details.some(d => d.account_code === code)) {
+    if (kindOf(code) && details.some(d => d.account_code === code)) {
       // Rincian menentukan saldo akun kontrol; sisa tanpa kontak menjadi baris rincian tanpa nama agar tidak hilang.
       const value = net[code]
-      details.push({ key: newKey(), contact_id: '', account_code: code, amount: fromCents(controlKind(code) === 'customer' ? value : -value) })
+      details.push({ key: newKey(), contact_id: '', account_code: code, amount: fromCents(kindOf(code) === 'customer' ? value : -value) })
       delete amounts[code]
     }
   }

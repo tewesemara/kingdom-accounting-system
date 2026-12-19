@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { accountStub, editOpeningLines, kasControlCodes, cleanAssets, cleanContacts, cleanStock, draftIssues, missingCodes, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
+import { accountStub, editOpeningLines, kasControlCodes, recodeDraft, cleanAssets, cleanContacts, cleanStock, draftIssues, missingCodes, draftToRaw, draftToSheets, matchCurrent, openingLinesWithContacts, sheetsToDraft, templateMark, toDraftItems } from '../src/conversion.ts'
 import { checkItems } from '../src/questionImport.ts'
 
 const sample = () => ({
@@ -190,4 +190,26 @@ test('piutang/utang usaha naskah dipindah ke kode 1-13xx / 2-11xx, akun yang ter
   assert.equal(draftIssues(draft, 2026).filter(i => i.section === 'contacts').length, 0)
   assert.equal(openingLinesWithContacts(draft).find(l => l.contact === 'C-01').account_code, '1-1300')
   assert.equal(kasControlCodes(draft).swaps.length, 0)
+})
+
+test('data awal diisi murid: pertukaran kode dibatalkan, piutang naskah tetap dikenali dari namanya', () => {
+  const d = {
+    title: 'x', instructions: '', company: 'UD', template: 'trading',
+    accounts: [
+      { code: '1-1100', name: 'Kas', kind: 'asset', normal: 'debit' },
+      { code: '1-1200', name: 'Piutang Dagang', kind: 'asset', normal: 'debit' },
+      { code: '1-1300', name: 'Persediaan Barang Dagang', kind: 'asset', normal: 'debit' },
+      { code: '3-1100', name: 'Modal', kind: 'equity', normal: 'credit' },
+    ],
+    opening: { date: '2026-12-01', label: 'NS', lines: [
+      { account_code: '1-1200', debit: '42', credit: '0' }, { account_code: '1-1300', debit: '64', credit: '0' }, { account_code: '3-1100', debit: '0', credit: '106' }] },
+    items: toDraftItems([{ kind: 'case', prompt: 'x', tx_date: '2026-12-02', lines: [{ account_code: '1-1100', debit: 1, credit: 0 }, { account_code: '1-1200', debit: 0, credit: 1 }] }], 2026),
+    contacts: [{ kind: 'customer', code: 'C-01', name: 'Toko', amount: '42' }], assets: [], stock: [],
+  }
+  const { draft, swaps } = kasControlCodes(d)
+  const back = recodeDraft(draft, new Map(swaps.map(([from, to]) => [to, from])))
+  assert.equal(back.accounts.find(a => a.code === '1-1200').name, 'Piutang Dagang')
+  assert.deepEqual(back.items[0].lines.map(l => l.account_code), ['1-1100', '1-1200'])
+  assert.equal(openingLinesWithContacts(back).find(l => l.contact === 'C-01').account_code, '1-1200')
+  assert.equal(draftIssues(back, 2026).filter(i => i.section === 'contacts').length, 0)
 })
