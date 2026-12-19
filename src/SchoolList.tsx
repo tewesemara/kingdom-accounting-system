@@ -88,6 +88,19 @@ export function OwnerSchoolList() {
       + (r.data === 'replaced' ? ' ' + t(`${school.admin_name ?? 'Admin lama'} kini guru biasa.`, `${school.admin_name ?? 'The previous admin'} is now a regular teacher.`) : ''))
     changed()
   }
+  // Sekolah tanpa kelas bisa dihapus langsung dari barisnya (dulu tombolnya tersembunyi di dalam "Kelas & murid").
+  async function removeSchool(school: SchoolRow) {
+    setError(''); setNotice('')
+    if (!window.confirm(t(`Hapus sekolah "${school.school_name}"? Sekolah ini belum punya kelas. Perusahaan contoh dan undangan admin sekolah ini ikut terhapus.`,
+      `Delete school "${school.school_name}"? It has no classes. Its sample companies and admin invite are deleted too.`))) return
+    setBusy(school.school_id)
+    const r = await db.rpc('kas_school_delete', { school: school.school_id })
+    setBusy('')
+    if (r.error) { setError(errorText(t, r.error.message)); return }
+    setNotice(t(`Sekolah ${school.school_name} dihapus.`, `School ${school.school_name} deleted.`))
+    if (open === school.school_id) setOpen(null)
+    changed()
+  }
   const buttons = (person: Person) => <span className="badges school-actions">
     <button className="link-button" disabled={busy === person.id} onClick={() => void setBlocked(person, !person.blocked)}>
       {person.blocked ? <><RotateCcw size={14}/> {t('Aktifkan', 'Reactivate')}</> : <><Ban size={14}/> {t('Nonaktifkan', 'Deactivate')}</>}</button>
@@ -119,7 +132,9 @@ export function OwnerSchoolList() {
             <td><span className="user-cell"><strong>{s.school_name}</strong>
               <small>{t('Kode', 'Code')}: <span className="code">{s.join_code ?? '—'}</span></small>
               <button className="link-button" aria-expanded={open === s.school_id} onClick={() => setOpen(open === s.school_id ? null : s.school_id)}>
-                {open === s.school_id ? <ChevronDown size={14}/> : <ChevronRight size={14}/>} {t('Kelas & murid', 'Classes & students')}</button></span></td>
+                {open === s.school_id ? <ChevronDown size={14}/> : <ChevronRight size={14}/>} {t('Kelas & murid', 'Classes & students')}</button>
+              {s.classes === 0 && <button className="link-button danger-link" disabled={busy === s.school_id} onClick={() => void removeSchool(s)}>
+                <Trash2 size={14}/> {t('Hapus sekolah', 'Delete school')}</button>}</span></td>
             <td>{s.held_by_owner
               ? <span className="user-cell"><span className="badge warn">{t('Belum ada admin', 'No admin yet')}</span>
                 <small>{s.invite_email ? t(`Diundang: ${s.invite_email}`, `Invited: ${s.invite_email}`) : t('Undang admin di "Sekolah yang menunggu admin"', 'Invite one under "Schools waiting for an admin"')}</small></span>
