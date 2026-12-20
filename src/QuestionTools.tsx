@@ -538,10 +538,12 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
 
   return <div className="question-tools stack">
     <div className="actions">
-      <button type="button" className={open === 'ai' ? 'primary' : 'secondary'} onClick={() => setOpen(o => o === 'ai' ? '' : 'ai')}><Sparkles size={16}/>{t('Buat soal otomatis', 'Generate questions')}</button>
+      <button type="button" className={open === 'ai' ? 'primary' : 'secondary'} onClick={() => setOpen(o => o === 'ai' ? '' : 'ai')}><Sparkles size={16}/>{t('Buat soal otomatis', 'Generate questions')}<span className="badge warn beta-badge">Beta</span></button>
       <button type="button" className={open === 'file' ? 'primary' : 'secondary'} onClick={() => setOpen(o => o === 'file' ? '' : 'file')}><Upload size={16}/>{t('Impor soal (foto, PDF, Excel, Word)', 'Import questions (photo, PDF, Excel, Word)')}</button>
     </div>
     {open === 'ai' && <div className="stack">
+      <p className="notice beta-note">{t('Fitur AI masih tahap Beta: kadang lambat (sampai sekitar 2 menit) atau gagal saat server AI sedang sibuk. Bila gagal, coba lagi beberapa menit kemudian, atau pakai template Excel di Impor soal yang langsung jadi tanpa AI. Selalu periksa soal dan kuncinya sebelum diterbitkan.',
+        'AI features are in Beta: they can be slow (up to about 2 minutes) or fail when the AI server is busy. If that happens, try again in a few minutes, or use the Excel template under Import questions, which works without AI. Always check the questions and keys before publishing.')}</p>
       <p className="muted">{subject ? t(`Mata pelajaran tugas: ${subject}.`, `Assignment subject: ${subject}.`) : t('Tugas ini belum punya mata pelajaran.', 'This assignment has no subject yet.')}</p>
       <label className="choice"><input type="checkbox" checked={accounting} onChange={e => setAccountingChoice(e.target.checked)}/>
         {t('Soal akuntansi (ada soal jurnal dan memakai daftar akun)', 'Accounting questions (journal entries and chart of accounts)')}</label>
@@ -594,6 +596,8 @@ export function QuestionTools({ accounts, year, room, first, mode, minutes, subj
         <span className="muted">{t('Memakai Gemini gratis. Soal dan kunci tetap wajib diperiksa guru sebelum diterbitkan.', 'Uses free Gemini. Always review questions and keys before publishing.')}</span></div>
     </div>}
     {open === 'file' && <div className="stack">
+      <p className="notice beta-note">{t('Impor dari foto, PDF, dan Word memakai AI (tahap Beta): kadang lambat (sampai sekitar 2 menit) atau gagal saat server AI sedang sibuk. Bila gagal, coba lagi beberapa menit kemudian, atau pakai template Excel yang langsung jadi tanpa AI. Selalu periksa soal dan kuncinya sebelum diterbitkan.',
+        'Photo, PDF and Word import uses AI (Beta): it can be slow (up to about 2 minutes) or fail when the AI server is busy. If that happens, try again in a few minutes, or use the Excel template, which works without AI. Always check the questions and keys before publishing.')}</p>
       <p className="muted">{t('Foto soal (JPG/PNG), PDF, dan Word (.docx) dibaca dengan AI. PDF dibaca seluruhnya; PDF hasil scan dibaca 10 halaman per kali. Naskah akuntansi (mis. soal UKK) diterjemahkan dulu ke format KAS dan ditampilkan untuk diperiksa; hasilnya bisa disimpan sebagai templat Excel KAS. Excel (.xlsx) atau CSV dibaca langsung tanpa AI bila memakai template.',
         'Photos, PDF and Word files are read with AI (whole PDF; scanned pages 10 at a time). Excel/CSV in the template format is read directly without AI.')}</p>
       <label className="choice"><input type="checkbox" checked={accounting} onChange={e => setAccountingChoice(e.target.checked)}/>

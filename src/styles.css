@@ -1330,3 +1330,9 @@ td .link-button.wrap-text{white-space:normal;text-align:left;overflow-wrap:anywh
 }
 .people-table .pt-group-in{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .45rem}
 .people-table .pt-group-in small{margin-left:.2rem}
+/* Label Beta untuk fitur AI pembuat soal, dan tautan kebijakan privasi. */
+.beta-badge{margin-left:.35rem;font-size:.66rem;letter-spacing:.04em;text-transform:uppercase}
+.notice.beta-note{background:#fff8e8;color:#6b4407;font-size:.9rem;align-items:flex-start}
+.landing-footer a{color:inherit;text-decoration:underline}
+.privacy-consent{font-size:.85rem;margin:.6rem 0 0}
+.privacy-consent a{color:#135bb0;text-decoration:underline}

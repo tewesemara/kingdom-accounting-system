@@ -208,6 +208,7 @@ export function Auth({ recovery, onRecovered }: { recovery: boolean; onRecovered
       <p className="muted auth-divider">{t('atau daftar dengan Google (isi kode kelas dan NIS di atas dulu)', 'or sign up with Google (fill in the class code and NIS above first)')}</p>
       {googleButton}
     </div>}
+    {activeMode === 'register' && <p className="muted privacy-consent">{t('Dengan mendaftar, Anda menyetujui ', 'By signing up you agree to the ')}<a href="privasi.html" target="_blank" rel="noopener">{t('Kebijakan privasi KAS', 'KAS privacy policy')}</a>.</p>}
     {notice && <Notice error={failed}>{notice}</Notice>}
     {!recovery && <div className="actions">
       {activeMode !== 'login' && <button className="link-button" onClick={() => navigate('login')}>{t('Masuk', 'Sign in')}</button>}
