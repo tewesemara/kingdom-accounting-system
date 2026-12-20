@@ -317,6 +317,6 @@ export function Landing({ onLogin, onRegister }: { onLogin: () => void; onRegist
       </div>
     </section>
 
-    <footer className="lp-wrap landing-footer"><span>KAS Education · V0.18</span><span>kas.kingdombali.com</span></footer>
+    <footer className="lp-wrap landing-footer"><span>KAS Education · V0.18</span><a href="privasi.html">{t('Kebijakan privasi', 'Privacy policy')}</a><span>kas.kingdombali.com</span></footer>
   </main>
 }
