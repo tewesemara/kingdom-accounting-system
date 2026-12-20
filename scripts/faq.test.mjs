@@ -15,6 +15,10 @@ test('pertanyaan umum dijawab dari FAQ yang tepat', () => {
     ['akun manufaktur apa saja', /manufaktur/i],
     ['salah input jurnal', /salah posting/i],
     ['cara hitung bop', /tarif BOP/i],
+    ['lupa kata sandi', /lupa kata sandi/i],
+    ['cara membatalkan bukti transaksi', /membatalkan bukti/i],
+    ['beda mode jurnal dan mode transaksi', /Mode Transaksi/i],
+    ['impor soal dari pdf', /mengimpor soal/i],
   ]
   for (const [query, expected] of cases) {
     const [best] = rankFaq(faq, query)
